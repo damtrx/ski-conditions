@@ -13,6 +13,15 @@
       g('lifts', function(v) { setText('#lifts', v || '--'); });
       g('runs', function(v) { setText('#runs', v || '--'); });
       g('ph', function(v) { setText('#ph', v || ''); });
+      g('snow', function(v) { setText('#snow', v || '--'); });
+      g('nsnow', function(v) { setText('#nsnow', v || '--'); });
+      g('temps', function(v) {
+        var p = (v || '').split('|'), live = p.length > 1 ? page === 0 : false, fc = p.length > 1 ? false : page === 0;
+        setText('#ltop', p.length > 1 ? 'TOP °C' : 'NOW °C'); setText('#lbase', p.length > 1 ? 'BASE °C' : 'IN 3H °C');
+        if (p.length > 1) { setText('#ttop', p[0]); setText('#tbase', p[1]); setText('#wind', p[2] ? 'WIND TOP ' + p[2] + ' KM/H' : ''); }
+        vis('#ttop', live, '8%'); vis('#tbase', live, '50%'); vis('#wind', live, '20%');
+        vis('#wnow', fc, '8%'); vis('#w3h', fc, '50%'); vis('#wtype', fc, '20%');
+      });
       g('link', function(v) { setStyle('#ph', 'color', v === 2 ? '#00D7FF' : (v === 1 ? '#FFD400' : '#888888')); });
     }
     function showPage() {
@@ -21,6 +30,7 @@
         vis('#p' + i, page === i);
       }
       vis('#ph', page === 0, '15%');
+      showName();
       showMap(); showNav();
     }
     function nextPage() { page = (page + 1) % PAGES; showPage(); }
@@ -63,6 +73,8 @@
     subs.push($.subscribe('Zapp/{zapp_index}/Output/away', function() { showName(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/ph', function() { showName(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/lifts', function() { showName(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/temps', function() { showName(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/snow', function() { showName(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/navVer', function() { showMap(); showNav(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/liftNames', function() { showNav(); }));
   "
@@ -71,33 +83,35 @@
   ">
   <div id="suuntoplus">
 
-    <!-- PAGE 0: resort + weather (weather is what the Suunto app synced) -->
+    <!-- PAGE 0: conditions. Phone (SkiBridge) values when linked, else map counts + watch forecast -->
     <div id="p0" style="top:0px;left:0px;width:100%;height:100%;">
-      <div id="rname" class="sp-t-m" style="top:7%;left:10%;width:80%;height:9%;text-align:center;color:#00D7FF;">SKI CONDITIONS</div>
-      <div id="away" class="sp-t-s" style="top:16%;left:15%;width:70%;height:7%;text-align:center;color:#888888;"></div>
-
-      <div class="sp-t-s" style="top:23%;left:8%;width:42%;height:8%;text-align:center;">LIFTS</div>
-      <div class="sp-t-s" style="top:23%;left:50%;width:42%;height:8%;text-align:center;">RUNS</div>
-      <div id="lifts" class="sp-t-l" style="top:30%;left:8%;width:42%;height:18%;text-align:center;">--</div>
-      <div id="runs" class="sp-t-l" style="top:30%;left:50%;width:42%;height:18%;text-align:center;">--</div>
-
-      <div style="top:49%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
-
-      <div class="sp-t-s" style="top:51%;left:8%;width:42%;height:8%;text-align:center;">NOW °C</div>
-      <div class="sp-t-s" style="top:51%;left:50%;width:42%;height:8%;text-align:center;">IN 3H °C</div>
-      <div class="sp-d-s f-num" style="top:58%;left:8%;width:42%;height:18%;text-align:center;">
+      <div id="rname" class="sp-t-m" style="top:6%;left:12%;width:76%;height:9%;text-align:center;color:#00D7FF;">SKI CONDITIONS</div>
+      <div id="away" class="sp-t-s" style="top:14%;left:18%;width:64%;height:7%;text-align:center;color:#888888;"></div>
+      <div id="lliftl" class="sp-t-s" style="top:21%;left:8%;width:42%;height:7%;text-align:center;color:#888888;">LIFTS</div>
+      <div id="lrunl" class="sp-t-s" style="top:21%;left:50%;width:42%;height:7%;text-align:center;color:#888888;">RUNS</div>
+      <div id="lifts" class="sp-t-l" style="top:27%;left:8%;width:42%;height:12%;text-align:center;">--</div>
+      <div id="runs" class="sp-t-l" style="top:27%;left:50%;width:42%;height:12%;text-align:center;">--</div>
+      <div style="top:40%;left:8%;width:84%;height:2px;background-color:rgba(0,215,255,0.5);"></div>
+      <div class="sp-t-s" style="top:42%;left:8%;width:42%;height:7%;text-align:center;color:#888888;">SNOW CM</div>
+      <div class="sp-t-s" style="top:42%;left:50%;width:42%;height:7%;text-align:center;color:#888888;">NEW 24H</div>
+      <div id="snow" class="sp-t-l" style="top:48%;left:8%;width:42%;height:12%;text-align:center;">--</div>
+      <div id="nsnow" class="sp-t-l" style="top:48%;left:50%;width:42%;height:12%;text-align:center;">--</div>
+      <div style="top:61%;left:8%;width:84%;height:2px;background-color:rgba(0,215,255,0.5);"></div>
+      <div id="ltop" class="sp-t-s" style="top:63%;left:8%;width:42%;height:7%;text-align:center;color:#888888;">TOP °C</div>
+      <div id="lbase" class="sp-t-s" style="top:63%;left:50%;width:42%;height:7%;text-align:center;color:#888888;">BASE °C</div>
+      <div id="ttop" class="sp-t-l" style="top:69%;left:8%;width:42%;height:12%;text-align:center;">--</div>
+      <div id="tbase" class="sp-t-l" style="top:69%;left:50%;width:42%;height:12%;text-align:center;">--</div>
+      <!-- watch forecast, shown in the same slots when the phone has no weather -->
+      <div id="wnow" class="sp-t-l" style="top:69%;left:2000px;width:42%;height:12%;text-align:center;">
         <eval input="/Weather/Future/0.temp" outputFormat="Temperature_Fourdigits" default="--" />
       </div>
-      <div class="sp-d-s f-num" style="top:58%;left:50%;width:42%;height:18%;text-align:center;">
+      <div id="w3h" class="sp-t-l" style="top:69%;left:2000px;width:42%;height:12%;text-align:center;">
         <eval input="/Weather/Future/3.temp" outputFormat="Temperature_Fourdigits" default="--" />
       </div>
-      <div class="sp-t-s" style="top:76%;left:8%;width:42%;height:8%;text-align:center;color:#00D7FF;">
+      <div id="wind" class="sp-t-s" style="top:81%;left:20%;width:60%;height:7%;text-align:center;color:#00D7FF;"></div>
+      <div id="wtype" class="sp-t-s" style="top:81%;left:2000px;width:60%;height:7%;text-align:center;color:#00D7FF;">
         <eval input="/Weather/Future/0.weatherType" outputFormat="keyValue 0=CLEAR|1=FEW CLOUDS|2=CLOUDY|3=OVERCAST|4=SHOWERS|5=RAIN|6=THUNDER|7=SNOW|8=FOG" default="" />
       </div>
-      <div class="sp-t-s" style="top:76%;left:50%;width:42%;height:8%;text-align:center;color:#00D7FF;">
-        <eval input="/Weather/Future/3.weatherType" outputFormat="keyValue 0=CLEAR|1=FEW CLOUDS|2=CLOUDY|3=OVERCAST|4=SHOWERS|5=RAIN|6=THUNDER|7=SNOW|8=FOG" default="" />
-      </div>
-      
     </div>
 
     <!-- PAGE 1: piste map + your position -->
@@ -125,7 +139,7 @@
     </div>
 
     <!-- Phone (SkiBridge) line: snow / link state, on the conditions page -->
-    <div id="ph" class="sp-t-s" style="top:85%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">NO PHONE</div>
+    <div id="ph" class="sp-t-s" style="top:88%;left:20%;width:60%;height:6%;text-align:center;color:#888888;">NO PHONE</div>
 
     <!-- Tap: next page (on the route page: next lift) -->
     <div style="top:0px;left:0px;width:100%;height:100%;" onTap="if (page === 2) { $.put('/Zapp/{zapp_index}/Event', 5, null, 'int32'); } else { nextPage(); }"></div>

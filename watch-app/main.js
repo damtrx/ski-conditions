@@ -63,18 +63,17 @@ var loadExt = function(ix) {
 
 // Phone data (when linked) overrides the counts from the bundled map.
 var writePhone = function(output) {
-  var s = '';
-  output.link = conOn ? (d.hasData ? 2 : 1) : 0;
+  var ph = d.hasData;
+  output.link = conOn ? (ph ? 2 : 1) : 0;
   if (d.liftsOpen !== undefined) output.lifts = d.liftsOpen + '/' + (d.liftsTotal !== undefined ? d.liftsTotal : mapLifts);
   else output.lifts = mapLifts === undefined ? '--' : '' + mapLifts;
   if (d.runsOpen !== undefined) output.runs = d.runsOpen + '/' + (d.runsTotal !== undefined ? d.runsTotal : mapRuns);
   else output.runs = mapRuns === undefined ? '--' : '' + mapRuns;
-  if (d.hasData) {
-    if (d.snowTop !== undefined) s += 'SNOW ' + d.snowTop + ' CM';
-    if (d.newSnow) s += (s ? '  ' : '') + 'NEW ' + d.newSnow;
-    if (!s && d.tTop !== undefined) s = 'TOP ' + d.tTop + ' C';
-  }
-  output.ph = conOn ? (s || 'PHONE LINKED') : 'NO PHONE';
+  output.snow = (ph && d.snowTop !== undefined) ? d.snowTop + (d.snowBase !== undefined ? '/' + d.snowBase : '') : '';
+  output.nsnow = (ph && d.newSnow !== undefined) ? '' + d.newSnow : '';
+  // "top|base|wind", empty when the phone has no weather: the page then shows the watch forecast
+  output.temps = (ph && d.tTop !== undefined) ? d.tTop + '|' + (d.tBase !== undefined ? d.tBase : '--') + '|' + (d.windTop !== undefined ? d.windTop : '') : '';
+  output.ph = conOn ? (ph ? 'LIVE FROM PHONE' : 'PHONE LINKED') : 'NO PHONE';
   if (!R && nm) output.name = nm;
 };
 
