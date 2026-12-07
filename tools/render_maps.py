@@ -14,7 +14,8 @@ from PIL import Image, ImageDraw
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIZE = 466
 INSET = 0.13            # keep the drawing inside the round screen
-OVERPASS = "https://overpass-api.de/api/interpreter"
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter"]
 COLORS = {               # European piste colours; black runs drawn light grey so they show on black
     "novice": (60, 200, 90), "easy": (40, 120, 255), "intermediate": (255, 50, 40),
     "advanced": (215, 215, 215), "expert": (215, 215, 215), "freeride": (255, 150, 0),
@@ -27,13 +28,13 @@ LIFTS = {"cable_car", "gondola", "mixed_lift", "chair_lift", "drag_lift", "t-bar
 
 def overpass(q):
     data = urllib.parse.urlencode({"data": q}).encode()
-    for attempt in range(4):
+    for attempt in range(9):
         try:
-            req = urllib.request.Request(OVERPASS, data, {"User-Agent": "ski-conditions-map-render/0.1"})
+            req = urllib.request.Request(OVERPASS[attempt % len(OVERPASS)], data, {"User-Agent": "ski-conditions-map-render/0.1"})
             return json.load(urllib.request.urlopen(req, timeout=180))
         except Exception as e:
             print("overpass retry", attempt, e, file=sys.stderr)
-            time.sleep(20)
+            time.sleep(15)
     raise SystemExit("overpass failed")
 
 
