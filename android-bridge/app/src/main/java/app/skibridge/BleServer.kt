@@ -2,15 +2,19 @@ package app.skibridge
 
 import android.annotation.SuppressLint
 import android.bluetooth.*
-import android.bluetooth.le.AdvertiseCallback
 import android.bluetooth.le.AdvertiseData
-import android.bluetooth.le.AdvertiseSettings
+import android.bluetooth.le.AdvertisingSet
+import android.bluetooth.le.AdvertisingSetCallback
+import android.bluetooth.le.AdvertisingSetParameters
 import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
 import android.util.Log
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -38,19 +42,26 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
     private val gattCallback = object : BluetoothGattServerCallback() {
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
             Log.i(TAG, "link ${device.address} state=$newState status=$status")
-            lastEvent = if (newState == BluetoothProfile.STATE_CONNECTED) "watch linked, waiting for it to subscribe" else "watch link closed"
-            if (newState == BluetoothProfile.STATE_DISCONNECTED) synchronized(subscribers) { subscribers.remove(device) }
-            // Many phones end a connectable advert when a central connects. The watch's pairing step
-            // connects, drops and scans again, so keep advertising all the time.
-            main.postDelayed({ restartAdvertising() }, 300)
+            val up = newState == BluetoothProfile.STATE_CONNECTED
+            lastEvent = if (up) "watch linked, waiting for it to subscribe" else "watch link closed"
+            log((if (up) "connect " else "disconnect ") + short(device) + " bond=" + bondName(device) + (if (status != 0) " status=$status" else ""))
+            if (!up) synchronized(subscribers) { subscribers.remove(device) }
+            // The controller stops a connectable advert when a central connects. The watch's search
+            // connects, drops and scans again, so turn the SAME advertising set back on. Starting a new
+            // advert would give the phone a new random address, and the watch would lose it.
+            main.postDelayed({ resumeAdvertising() }, 300)
             main.post { report() }
         }
 
+        override fun onMtuChanged(device: BluetoothDevice, mtu: Int) { log("mtu $mtu " + short(device)) }
+
         override fun onCharacteristicReadRequest(device: BluetoothDevice, requestId: Int, offset: Int, c: BluetoothGattCharacteristic) {
+            log("read char " + short(device))
             server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, byteArrayOf())
         }
 
         override fun onDescriptorReadRequest(device: BluetoothDevice, requestId: Int, offset: Int, d: BluetoothGattDescriptor) {
+            log("read cccd " + short(device))
             val on = synchronized(subscribers) { device in subscribers }
             val v = if (on) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE else BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
             server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, v)
@@ -64,6 +75,7 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
                 val enable = value != null && value.isNotEmpty() && (value[0].toInt() and 1) == 1
                 synchronized(subscribers) { if (enable) subscribers.add(device) else subscribers.remove(device) }
                 Log.i(TAG, "notifications ${if (enable) "on" else "off"} for ${device.address}")
+                log((if (enable) "subscribe " else "unsubscribe ") + short(device))
                 lastEvent = if (enable) "watch subscribed" else "watch unsubscribed"
             }
             if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, value)
@@ -79,9 +91,30 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
     var onSubscribed: (() -> Unit)? = null
     @Volatile var lastEvent = "advertising"
 
-    private val advCallback = object : AdvertiseCallback() {
-        override fun onStartSuccess(settingsInEffect: AdvertiseSettings) { report() }
-        override fun onStartFailure(errorCode: Int) { onState("Advertising failed ($errorCode)") }
+    private var advSet: AdvertisingSet? = null
+    private val events = ArrayDeque<String>()
+    private val clock = SimpleDateFormat("HH:mm:ss", Locale.US)
+
+    private fun log(e: String) {
+        val line = clock.format(Date()) + " " + e
+        synchronized(events) { events.addLast(line); while (events.size > 8) events.removeFirst() }
+        main.post { report() }
+    }
+
+    private fun short(d: BluetoothDevice) = d.address.takeLast(5)
+    private fun bondName(d: BluetoothDevice) = when (d.bondState) {
+        BluetoothDevice.BOND_BONDED -> "yes"; BluetoothDevice.BOND_BONDING -> "pairing"; else -> "no"
+    }
+
+    private val advCallback = object : AdvertisingSetCallback() {
+        override fun onAdvertisingSetStarted(set: AdvertisingSet?, txPower: Int, status: Int) {
+            if (status == ADVERTISE_SUCCESS) { advSet = set; log("advertising on") }
+            else { onState("Advertising failed ($status)"); log("advertising failed $status") }
+        }
+        override fun onAdvertisingEnabled(set: AdvertisingSet?, enable: Boolean, status: Int) {
+            if (status != ADVERTISE_SUCCESS && status != ADVERTISE_FAILED_ALREADY_STARTED) { log("re-advertise failed $status, new advert"); advSet = null; restartAdvertising() }
+        }
+        override fun onAdvertisingSetStopped(set: AdvertisingSet?) { if (set == advSet) advSet = null }
     }
 
     fun start() {
@@ -104,28 +137,39 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
 
     private fun startAdvertising() {
         val adapter = manager.adapter ?: return
-        val settings = AdvertiseSettings.Builder()
-            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
-            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
-            .setConnectable(true).setTimeout(0).build()
+        // Legacy, connectable, scannable advert at a fast interval (like the ESP32 bridge's).
+        val params = AdvertisingSetParameters.Builder()
+            .setLegacyMode(true).setConnectable(true).setScannable(true)
+            .setInterval(AdvertisingSetParameters.INTERVAL_LOW)
+            .setTxPowerLevel(AdvertisingSetParameters.TX_POWER_MEDIUM)
+            .build()
         val data = AdvertiseData.Builder()
             .setIncludeDeviceName(false)
             .addServiceUuid(ParcelUuid(SERVICE))   // goes out as AD type 0x07, which the watch scans for
             .build()
         // Like the working ESP32 bridge: UUID in the advert, device name in the scan response
         val scan = AdvertiseData.Builder().setIncludeDeviceName(true).build()
-        adapter.bluetoothLeAdvertiser?.startAdvertising(settings, data, scan, advCallback)
+        adapter.bluetoothLeAdvertiser?.startAdvertisingSet(params, data, scan, null, null, 0, 0, advCallback)
             ?: onState("This phone can't advertise BLE")
+    }
+
+    /** Turn the existing advertising set back on: same address, so the watch can find the phone again. */
+    private fun resumeAdvertising() {
+        if (server == null) return
+        val set = advSet ?: return restartAdvertising()
+        try { set.enableAdvertising(true, 0, 0) } catch (e: Exception) { restartAdvertising() }
     }
 
     private fun restartAdvertising() {
         if (server == null) return
-        try { manager.adapter?.bluetoothLeAdvertiser?.stopAdvertising(advCallback) } catch (_: Exception) {}
+        try { manager.adapter?.bluetoothLeAdvertiser?.stopAdvertisingSet(advCallback) } catch (_: Exception) {}
+        advSet = null
         startAdvertising()
     }
 
     fun stop() {
-        try { manager.adapter?.bluetoothLeAdvertiser?.stopAdvertising(advCallback) } catch (_: Exception) {}
+        try { manager.adapter?.bluetoothLeAdvertiser?.stopAdvertisingSet(advCallback) } catch (_: Exception) {}
+        advSet = null
         server?.close(); server = null
         synchronized(subscribers) { subscribers.clear() }
     }
@@ -160,6 +204,7 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
 
     private fun report() {
         val n = watchCount()
-        onState((if (n > 0) "Watch connected" else "Waiting for watch") + " ($lastEvent)")
+        val log = synchronized(events) { events.joinToString("\n") }
+        onState((if (n > 0) "Watch connected" else "Waiting for watch") + " ($lastEvent)" + if (log.isEmpty()) "" else "\n$log")
     }
 }

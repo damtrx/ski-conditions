@@ -63,7 +63,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Configuration.getInstance().userAgentValue = "SkiBridge/0.2 (personal ski map)"
+        Configuration.getInstance().userAgentValue = "SkiBridge/0.3 (personal ski map)"
         Configuration.getInstance().osmdroidBasePath = File(filesDir, "osmdroid")
         Configuration.getInstance().osmdroidTileCache = File(cacheDir, "tiles")
         val dp = resources.displayMetrics.density
