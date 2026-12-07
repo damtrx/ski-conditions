@@ -2,7 +2,7 @@ name: Render piste maps
 on:
   workflow_dispatch:
   push:
-    paths: ['tools/*.py', 'tools/resorts.json']
+    paths: ['tools/render_maps.py', 'tools/resorts.json', 'tools/osm-cache/**']
 permissions:
   contents: write
 concurrency: { group: maps, cancel-in-progress: false }
