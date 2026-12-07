@@ -1,6 +1,6 @@
 {
   "name": "Ski Conditions",
-  "version": "1.8",
+  "version": "1.9",
   "author": "Master",
   "description": "Ski map, your run, way to any lift, weather; lifts and snow from the SkiBridge phone app.",
   "type": "device",
@@ -11,32 +11,12 @@
       "name": "t.html"
     }
   ],
-  "image": [
-    {
-      "name": "map0.png",
-      "type": "c64"
-    },
-    {
-      "name": "map1.png",
-      "type": "c64"
-    },
-    {
-      "name": "map2.png",
-      "type": "c64"
-    }
-  ],
   "out": [
     {
       "name": "con"
     },
     {
       "name": "name"
-    },
-    {
-      "name": "mapId"
-    },
-    {
-      "name": "dot"
     },
     {
       "name": "cur"
@@ -82,9 +62,6 @@
     },
     {
       "name": "pnav"
-    },
-    {
-      "name": "curPts"
     }
   ],
   "in": [

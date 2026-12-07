@@ -355,6 +355,7 @@ class MainActivity : Activity() {
                 val c = SkiData.counts(r)
                 val parts = ArrayList<String>()
                 SkiData.country(r)?.let { parts += it }
+                if (SkiData.needsDownload(this@MainActivity, r)) parts += "⬇ downloads on first open"
                 if (c != null) { parts += "${c.first} runs"; parts += "${c.second} lifts" }
                 if (d >= 0) parts += "%.0f km".format(d / 1000)
                 val sel = !autoPick && resort?.resort == r
@@ -363,7 +364,7 @@ class MainActivity : Activity() {
             }
         }
         val search = android.widget.EditText(this).apply {
-            hint = "Search ${all.size} resorts in Europe"; setTextColor(Color.WHITE); setHintTextColor(Color.rgb(130, 138, 150))
+            hint = "Search ${all.size} ski resorts worldwide"; setTextColor(Color.WHITE); setHintTextColor(Color.rgb(130, 138, 150))
             setSingleLine(); setPadding(px(20), px(12), px(20), px(12))
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -385,6 +386,7 @@ class MainActivity : Activity() {
                     val r = shown[i - 1].first
                     autoPick = false; BridgeService.chosen = r; BridgeService.chosenChanged = true
                     io.execute {
+                        if (SkiData.needsDownload(this@MainActivity, r)) main.post { toast("Downloading ${r.name} from OpenStreetMap…") }
                         val m = try { SkiData.load(this@MainActivity, r) } catch (e: Exception) { null }
                         main.post { if (m != null) { show(m); fitResort() } else toast("Couldn't load ${r.name}") }
                     }

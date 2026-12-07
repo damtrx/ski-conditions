@@ -10,9 +10,11 @@ import gzip, json, os, re, sys, urllib.request, unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = "https://tiles.openskimap.org/geojson/"
-# Europe (ISO 3166-1 alpha-2). RU/TR/GE left out: mostly outside Europe and large.
+# Bundled with runs and lifts: Europe + Turkey + Georgia (ISO 3166-1 alpha-2).
+# Every other ski area in the world goes into world.json (name, place, counts only);
+# the app downloads its runs/lifts from OpenStreetMap the first time it is opened.
 COUNTRIES = set("""AD AL AT BA BE BG BY CH CY CZ DE DK EE ES FI FR GB GR HR HU IE IS IT LI LT LU LV
-MC MD ME MK MT NL NO PL PT RO RS SE SI SK SM UA XK""".split())
+MC MD ME MK MT NL NO PL PT RO RS SE SI SK SM UA XK TR GE""".split())
 BBOX = {"BG": (41.2, 44.3, 22.3, 28.7)}   # fallback when a feature has no country code
 WATCH = {"bansko": 0, "borovets": 1, "pamporovo": 2}   # name -> watch map id
 TMP = os.environ.get("RUNNER_TEMP", "/tmp")
@@ -63,6 +65,7 @@ def area_ids(props):
 def main():
     areas = fetch("ski_areas.geojson")["features"]
     keep = {}
+    world = {}
     for a in areas:
         p = a["properties"]
         g = a["geometry"]
@@ -83,6 +86,8 @@ def main():
         if "BANSKO" in ascii_name(p.get("name") or "") and not keep:
             print("sample ski area properties:", json.dumps(p)[:800], flush=True)
         if cc not in COUNTRIES:
+            world[p["id"]] = {"id": p["id"], "name": ascii_name((p.get("name") or "").split(",")[0].split(";")[0]),
+                              "lat": round(lat, 4), "lon": round(lon, 4), "country": cc, "runs": 0, "lifts": 0}
             continue
         keep[p["id"]] = {"id": p["id"], "name": ascii_name((p.get("name") or "SKI AREA").split(",")[0].split(";")[0]), "lat": round(lat, 5),
                          "lon": round(lon, 5), "country": cc, "r": [], "l": []}
@@ -90,10 +95,13 @@ def main():
     for kind, key in (("runs.geojson", "r"), ("lifts.geojson", "l")):
         for f in fetch(kind)["features"]:
             p = f["properties"]
+            if key == "r" and "downhill" not in (p.get("uses") or []):
+                continue
+            for i in area_ids(p):
+                if i in world:
+                    world[i]["runs" if key == "r" else "lifts"] += 1
             ids = [i for i in area_ids(p) if i in keep]
             if not ids:
-                continue
-            if key == "r" and "downhill" not in (p.get("uses") or []):
                 continue
             name = ascii_name(p.get("name") or p.get("ref") or "")
             sub = p.get("difficulty") or "" if key == "r" else p.get("liftType") or ""
@@ -128,6 +136,13 @@ def main():
                     json.dump({"elements": els}, f, separators=(",", ":"))
                 print("watch cache", wname, len(els), flush=True)
     index.sort(key=lambda x: x["name"])
+    # Rest of the world: only named areas with at least one lift or run
+    wl = [w for w in world.values() if w["name"] and (w["runs"] or w["lifts"])]
+    wl.sort(key=lambda x: x["name"])
+    with open(os.path.join(out, "world.json"), "w") as f:
+        json.dump([[re.sub(r"[^A-Za-z0-9]", "", w["id"])[:40], w["name"], w["lat"], w["lon"], w["country"], w["runs"], w["lifts"]] for w in wl],
+                  f, separators=(",", ":"))
+    print("world index", len(wl), flush=True)
     with open(os.path.join(out, "index.json"), "w") as f:
         json.dump(index, f, indent=0)
     total = sum(os.path.getsize(os.path.join(out, f)) for f in os.listdir(out))

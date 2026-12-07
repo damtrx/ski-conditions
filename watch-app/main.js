@@ -158,7 +158,7 @@ var trace = function(el) {
 var navUpdate = function(lat, lon, output) {
   var id = pickResort(lat, lon), k, x, y, i, e, dist, best, bestI, lifts, hops, dists, t, nh, c, bx, by;
   if (id !== resId) {
-    R = undefined; resId = id; curEl = -1; output.curPts = '';
+    R = undefined; resId = id; curEl = -1
     if (id >= 0) {
       R = loadData(4 + id);
       lifts = '';
@@ -167,7 +167,6 @@ var navUpdate = function(lat, lon, output) {
     } else {
       output.liftNames = '';
     }
-    output.mapId = id < 0 ? 255 : id;
     if (R) {
       mapLifts = R.lifts.length; mapRuns = R.e.length - R.lifts.length;
       output.away = ''; output.name = idx[id][1];
@@ -177,13 +176,13 @@ var navUpdate = function(lat, lon, output) {
     writePhone(output);
   }
   if (!R) { nearest(lat, lon, output); }
-  if (!R) { output.dot = -1; output.cur = 'NO MAP HERE|'; output.navVer = (output.navVer || 0) + 1; return; }
+  if (!R) { output.cur = 'OUTSIDE RESORT|'; output.navVer = (output.navVer || 0) + 1; return; }
 
   k = Math.cos(R.c[0] * Math.PI / 180);
   x = (lon - R.c[1]) * k * 111320;
   y = (lat - R.c[0]) * 111320;
   i = Math.round(233 + x / R.mpp); e = Math.round(233 - y / R.mpp);
-  output.dot = (i < 0 || e < 0 || i > 465 || e > 465) ? -1 : i * 1000 + e;
+  
 
   // Which run / lift am I on? Prefer staying on the current one.
   best = 1e12; bestI = -1;
@@ -193,7 +192,6 @@ var navUpdate = function(lat, lon, output) {
     if (dist < best) { best = dist; bestI = i; }
   }
   if (best > JOIN_M) bestI = -1;
-  if (bestI !== curEl) output.curPts = trace(bestI);
   curEl = bestI;
   if (curEl >= 0) {
     e = R.e[curEl];
@@ -226,7 +224,6 @@ function onLoad(input, output) {
   d = { hasData: 0, statusKnown: 0 };
   resId = -2; tick = 0; curEl = -1;
   output.name = 'SKI CONDITIONS'; output.away = 'WAITING FOR GPS';
-  output.mapId = 255; output.dot = -1;
   output.cur = 'WAITING FOR GPS|';
   output.hops = ''; output.liftDist = ''; output.liftNames = '';
   output.navVer = 0;

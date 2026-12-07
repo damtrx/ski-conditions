@@ -57,8 +57,22 @@ object SkiData {
             bundledSize[r.osmType] = o.optInt("runs") + o.optInt("lifts")
             bundledCounts[r.osmType] = o.optInt("runs") to o.optInt("lifts")
             o.optString("country").takeIf { it.isNotBlank() }?.let { bundledCountry[r.osmType] = it }
-            r }
+            r } + worldResorts(ctx)
     } catch (e: Exception) { emptyList() }.also { bundled = it }
+
+    /** Ski areas outside Europe/TR/GE: listed in the APK, runs and lifts downloaded from OpenStreetMap on first open. */
+    private fun worldResorts(ctx: Context): List<Resort> = try {
+        val a = JSONArray(ctx.assets.open("resorts/world.json").bufferedReader().use { it.readText() })
+        List(a.length()) { i -> val o = a.getJSONArray(i)
+            val r = Resort("world:" + o.getString(0), 0, o.getString(1), o.getDouble(2), o.getDouble(3))
+            bundledSize[r.osmType] = o.optInt(5) + o.optInt(6)
+            bundledCounts[r.osmType] = o.optInt(5) to o.optInt(6)
+            o.optString(4).takeIf { it.isNotBlank() }?.let { bundledCountry[r.osmType] = it }
+            r }
+    } catch (e: Exception) { emptyList() }
+
+    /** True when the resort's runs/lifts still have to be downloaded (not in the APK, not cached yet). */
+    fun needsDownload(ctx: Context, r: Resort) = r.osmType.startsWith("world:") && !File(ctx.filesDir, "resort-${r.osmType}-${r.osmId}.json").exists()
 
     /** Runs + lifts of a bundled resort, or -1 if unknown. */
     fun size(r: Resort): Int = bundledSize[r.osmType] ?: -1
