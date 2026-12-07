@@ -8,6 +8,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -18,7 +26,6 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -38,9 +45,16 @@ class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var map: MapView
-    private lateinit var topText: TextView
-    private lateinit var info: TextView
-    private lateinit var bridgeBtn: Button
+    private lateinit var title: TextView
+    private lateinit var where: TextView
+    private lateinit var routeText: TextView
+    private lateinit var linkPill: TextView
+    private lateinit var linkBtn: TextView
+    private lateinit var tiles: List<Pair<TextView, TextView>>
+    private lateinit var hint: TextView
+    private lateinit var logText: TextView
+    private var dp = 1f
+    private var autoPick = true
     private var me: Marker? = null
     private var here: Location? = null
     private var resort: ResortMap? = null
@@ -66,41 +80,81 @@ class MainActivity : Activity() {
         Configuration.getInstance().userAgentValue = "SkiBridge/0.3 (personal ski map)"
         Configuration.getInstance().osmdroidBasePath = File(filesDir, "osmdroid")
         Configuration.getInstance().osmdroidTileCache = File(cacheDir, "tiles")
-        val dp = resources.displayMetrics.density
-        val pad = (10 * dp).toInt()
+        dp = resources.displayMetrics.density
+        window.statusBarColor = Color.rgb(16, 18, 22)
+        window.navigationBarColor = Color.rgb(16, 18, 22)
 
         map = MapView(this).apply {
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
+            zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(14.0)
             controller.setCenter(GeoPoint(41.80, 23.45))
         }
-        topText = TextView(this).apply {
-            setBackgroundColor(Color.argb(200, 0, 0, 0)); setTextColor(Color.WHITE); textSize = 18f
-            setPadding(pad, pad * 3, pad, pad); text = "Finding you…"
+
+        // Top card: resort (tap to change), where you are, route
+        title = text(20f, Color.WHITE, bold = true).apply { text = "Finding you…  ▾" }
+        where = text(15f, Color.rgb(220, 224, 230))
+        routeText = text(14f, Color.rgb(0, 215, 255)).apply { visibility = View.GONE }
+        val topCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = round(Color.argb(235, 22, 25, 31), 18f)
+            setPadding(px(16), px(12), px(16), px(12)); elevation = px(6).toFloat()
+            addView(title); addView(where); addView(routeText)
+            setOnClickListener { pickResort() }
         }
-        info = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; setPadding(0, 0, 0, pad / 2) }
-        fun btn(t: String, f: () -> Unit) = Button(this).apply {
-            text = t; textSize = 12f; setOnClickListener { f() }
-            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+
+        // Round map buttons on the right
+        val fabs = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(fab("◎") { here?.let { map.controller.animateTo(GeoPoint(it.latitude, it.longitude)) } ?: toast("Waiting for GPS") })
+            addView(fab("ALL", 12f) { fitResort() })
+            addView(fab("+") { map.controller.zoomIn() })
+            addView(fab("−") { map.controller.zoomOut() })
         }
-        bridgeBtn = btn("Watch link") { toggleBridge() }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(btn("Resorts") { pickResort() })
-            addView(btn("Go to lift") { pickLift() })
-            addView(btn("Send to watch") { exportRoute() })
-            addView(bridgeBtn)
+
+        // Bottom sheet: watch link, conditions, actions
+        linkPill = text(14f, Color.WHITE, bold = true).apply { setOnClickListener { logText.visibility = if (logText.visibility == View.VISIBLE) View.GONE else View.VISIBLE } }
+        linkBtn = text(14f, Color.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER; setPadding(px(14), px(8), px(14), px(8)); setOnClickListener { toggleBridge() }
         }
-        val bottom = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.argb(210, 0, 0, 0)); setPadding(pad, pad, pad, pad)
-            addView(info); addView(row)
+        val linkRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(linkPill, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(linkBtn)
+        }
+        logText = text(11f, Color.rgb(150, 158, 170)).apply { typeface = Typeface.MONOSPACE; visibility = View.GONE; setPadding(0, px(6), 0, 0) }
+        val labels = listOf("LIFTS", "RUNS", "SNOW", "TOP", "BASE", "NEW SNOW")
+        tiles = labels.map { text(17f, Color.WHITE, bold = true).apply { text = "–" } to text(10f, Color.rgb(140, 148, 160)).apply { text = it; letterSpacing = 0.08f } }
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(0, px(10), 0, px(4))
+            for (r in 0..1) addView(LinearLayout(this@MainActivity).apply {
+                for (c in 0..2) {
+                    val (v, l) = tiles[r * 3 + c]
+                    addView(LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL; background = round(Color.rgb(34, 38, 46), 12f)
+                        setPadding(px(10), px(8), px(10), px(8)); addView(v); addView(l)
+                    }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
+                }
+            })
+        }
+        hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Turn on the watch link to load live conditions."; setPadding(px(3), 0, 0, px(4)) }
+        val actions = LinearLayout(this).apply {
+            setPadding(0, px(8), 0, 0)
+            addView(pill("Go to lift", Color.rgb(0, 122, 255)) { pickLift() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(4) })
+            addView(pill("Send route to watch", Color.rgb(52, 58, 70)) { exportRoute() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(4) })
+        }
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(Color.argb(240, 16, 18, 22)); cornerRadii = floatArrayOf(px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), 0f, 0f, 0f, 0f) }
+            setPadding(px(16), px(14), px(16), px(14)); elevation = px(8).toFloat()
+            addView(linkRow); addView(logText); addView(grid); addView(hint); addView(actions)
         }
         setContentView(FrameLayout(this).apply {
-            addView(this@MainActivity.map as android.view.View, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(topText, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
-            addView(bottom, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+            addView(this@MainActivity.map as View, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(topCard, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP).apply { setMargins(px(12), px(12), px(12), 0) })
+            addView(fabs, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = px(12) })
+            addView(sheet, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         })
+        renderLink()
 
         // Offline start: last resort from the phone's cache
         SkiData.lastResort(this)?.let { r -> io.execute { val m = try { SkiData.load(this, r, false) } catch (e: Exception) { null }; main.post { m?.let { show(it) } } } }
@@ -112,14 +166,13 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) startLocation()
-        else topText.text = "SkiBridge needs location permission."
+        else where.text = "SkiBridge needs location permission."
     }
 
     override fun onResume() {
         super.onResume(); map.onResume()
-        BridgeService.listener = { s -> runOnUiThread { info.text = s } }
-        info.text = BridgeService.lastText
-        bridgeBtn.text = if (BridgeService.running) "Stop link" else "Watch link"
+        BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
+        renderLink()
     }
     override fun onPause() { BridgeService.listener = null; map.onPause(); super.onPause() }
     override fun onDestroy() { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
@@ -147,41 +200,133 @@ class MainActivity : Activity() {
         m.position = p
         if (!centred) { map.controller.setCenter(p); centred = true }
         val r = resort
-        if (r == null || distanceM(l.latitude, l.longitude, r.resort.lat, r.resort.lon) > 15000) autoResort(l) else updatePosition()
+        if (autoPick && (r == null || distanceM(l.latitude, l.longitude, r.resort.lat, r.resort.lon) > 15000)) autoResort(l) else updatePosition()
         map.invalidate()
     }
 
     private fun autoResort(l: Location) {
         if (loading) return
-        loading = true; topText.text = "Looking for ski areas near you…"
+        loading = true; where.text = "Looking for ski areas near you…"
         io.execute {
             try {
                 val near = SkiData.nearby(this, l.latitude, l.longitude, 25_000).firstOrNull()?.first
                 val m = near?.let { SkiData.load(this, it) }
-                main.post { loading = false; if (m != null) show(m) else topText.text = "No ski area within 25 km. Tap Resorts." }
+                main.post { loading = false; if (m != null) show(m) else { title.text = "No ski area nearby  ▾"; where.text = "Tap here to pick a resort" } }
             } catch (e: Exception) {
-                main.post { loading = false; topText.text = "Can't reach OpenStreetMap: ${e.message}" }
+                main.post { loading = false; where.text = "Couldn't load ski areas: ${e.message}" }
             }
         }
     }
 
     private fun pickResort() {
-        val l = here ?: run { toast("Waiting for GPS"); return }
-        
+        val l = here
         io.execute {
-            val list = try { SkiData.nearby(this, l.latitude, l.longitude, 300_000) } catch (e: Exception) { main.post { toast("OpenStreetMap busy, try again") }; return@execute }
+            val list = try {
+                if (l != null) SkiData.nearby(this, l.latitude, l.longitude, 1_000_000)
+                else SkiData.bundledResorts(this).sortedBy { it.name }.map { it to -1.0 }
+            } catch (e: Exception) { main.post { toast("Couldn't list resorts, try again") }; return@execute }
             main.post {
                 if (list.isEmpty()) { toast("No ski areas found"); return@post }
-                AlertDialog.Builder(this).setTitle("Ski areas")
-                    .setItems(list.map { "${it.first.name}  (%.0f km)".format(it.second / 1000) }.toTypedArray()) { _, i ->
-                        val r = list[i].first
+                val rows = ArrayList<Pair<String, String>>()
+                rows += "◎  Nearest resort" to (if (autoPick) "Selected · follows your position" else "Follow your position")
+                for ((r, d) in list) {
+                    val c = SkiData.counts(r)
+                    val parts = ArrayList<String>()
+                    if (c != null) { parts += "${c.first} runs"; parts += "${c.second} lifts" }
+                    if (d >= 0) parts += "%.0f km".format(d / 1000)
+                    val sel = !autoPick && resort?.resort == r
+                    rows += (if (sel) "✓  " else "") + r.name to parts.joinToString(" · ")
+                }
+                choose("Ski resorts", rows) { i ->
+                    if (i == 0) { autoPick = true; BridgeService.chosen = null; BridgeService.chosenChanged = true; here?.let { resort = null; autoResort(it) } }
+                    else {
+                        val r = list[i - 1].first
+                        autoPick = false; BridgeService.chosen = r; BridgeService.chosenChanged = true
                         io.execute {
                             val m = try { SkiData.load(this, r) } catch (e: Exception) { null }
-                            main.post { if (m != null) { show(m); map.controller.animateTo(GeoPoint(r.lat, r.lon)) } else toast("Couldn't load ${r.name}") }
+                            main.post { if (m != null) { show(m); fitResort() } else toast("Couldn't load ${r.name}") }
                         }
-                    }.show()
+                    }
+                }
             }
         }
+    }
+
+    /** Dark list dialog with a title and a grey subtitle per row. */
+    private fun choose(heading: String, rows: List<Pair<String, String>>, onPick: (Int) -> Unit) {
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = rows.size
+            override fun getItem(i: Int) = rows[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getView(i: Int, v: View?, parent: ViewGroup?): View = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(px(20), px(12), px(20), px(12))
+                addView(text(16f, Color.WHITE, bold = true).apply { text = rows[i].first })
+                if (rows[i].second.isNotBlank()) addView(text(13f, Color.rgb(150, 158, 170)).apply { text = rows[i].second })
+            }
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(heading)
+            .setAdapter(adapter) { _, i -> onPick(i) }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun fitResort() {
+        val m = resort ?: run { toast("No resort loaded"); return }
+        var n = -90.0; var s = 90.0; var e = -180.0; var w = 180.0
+        for (el in m.elements) for (i in el.lat.indices) {
+            n = maxOf(n, el.lat[i]); s = minOf(s, el.lat[i]); e = maxOf(e, el.lon[i]); w = minOf(w, el.lon[i])
+        }
+        if (n < s) { map.controller.animateTo(GeoPoint(m.resort.lat, m.resort.lon)); return }
+        map.post { map.zoomToBoundingBox(org.osmdroid.util.BoundingBox(n, e, s, w), true, px(60)) }
+    }
+
+    private fun renderLink() {
+        val on = BridgeService.running
+        val sn = BridgeService.snap
+        val lines = (sn?.ble ?: "").split('\n')
+        val (dotColour, label) = when {
+            !on -> Color.rgb(120, 126, 136) to "Watch link off"
+            sn?.watchOn == true -> Color.rgb(52, 199, 89) to "Watch connected"
+            else -> Color.rgb(255, 179, 0) to "Waiting for watch…"
+        }
+        linkPill.text = SpannableStringBuilder("●  ").apply {
+            setSpan(ForegroundColorSpan(dotColour), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); append(label)
+        }
+        linkBtn.text = if (on) "Stop" else "Start link"
+        linkBtn.background = round(if (on) Color.rgb(52, 58, 70) else Color.rgb(52, 199, 89), 20f)
+        logText.text = (listOf(lines.firstOrNull() ?: "") + lines.drop(1) + listOfNotNull(sn?.error?.let { "note: $it" }))
+            .filter { it.isNotBlank() }.joinToString("\n").ifBlank { "No Bluetooth events yet" }
+
+        val c = sn?.cond
+        hint.visibility = if (c == null) View.VISIBLE else View.GONE
+        hint.text = if (!on) "Start the watch link to load live conditions." else if (sn?.gps == false) "Waiting for GPS…" else "Loading conditions…"
+        fun t(i: Int, s: String) { tiles[i].first.text = s }
+        if (c == null) { for (i in tiles.indices) t(i, "–"); return }
+        val i = c.info
+        t(0, "${c.status?.liftsOpen ?: "?"}/${i.liftsTotal}")
+        t(1, "${c.status?.runsOpen ?: "?"}/${i.runsTotal}")
+        t(2, c.top?.snowDepthCm?.let { "$it cm" } ?: "–")
+        t(3, c.top?.tempC?.let { "%.0f°".format(it) + (c.top?.windKmh?.let { w -> " · ${w.toInt()} km/h" } ?: "") } ?: "–")
+        t(4, c.base?.tempC?.let { "%.0f°".format(it) } ?: "–")
+        t(5, c.top?.newSnow24hCm?.let { "$it cm" } ?: "–")
+        tiles[3].second.text = "TOP " + (i.topEle?.let { "${it.toInt()} M" } ?: "")
+        tiles[4].second.text = "BASE " + (i.baseEle?.let { "${it.toInt()} M" } ?: "")
+    }
+
+    // --- small view helpers
+    private fun px(v: Int) = (v * dp).toInt()
+    private fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r * dp }
+    private fun text(size: Float, colour: Int, bold: Boolean = false) = TextView(this).apply {
+        textSize = size; setTextColor(colour); if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    private fun pill(t: String, bg: Int, f: () -> Unit) = TextView(this).apply {
+        text = t; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); background = round(bg, 24f)
+        isClickable = true; setOnClickListener { f() }
+    }
+    private fun fab(t: String, size: Float = 20f, f: () -> Unit) = TextView(this).apply {
+        text = t; textSize = size; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(30, 34, 40)); gravity = Gravity.CENTER
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+        elevation = px(4).toFloat(); isClickable = true; setOnClickListener { f() }
+        layoutParams = LinearLayout.LayoutParams(px(46), px(46)).apply { setMargins(0, px(5), 0, px(5)) }
     }
 
     private fun colour(e: Element): Int = if (e.isLift) Color.rgb(255, 200, 0) else when (e.kind) {
@@ -208,19 +353,27 @@ class MainActivity : Activity() {
     private fun updatePosition() {
         val m = resort ?: return
         val l = here
-        val sb = StringBuilder(m.resort.name)
-        if (l != null) {
-            current = SkiData.locate(m, l.latitude, l.longitude, current)
-            sb.append('\n').append(current?.let { (if (it.isLift) "On lift " else "On run ") + it.name +
-                (if (!it.isLift && it.kind.isNotBlank()) " · ${it.kind}" else "") } ?: "Off piste")
-            target?.let { t ->
-                val d = distanceM(l.latitude, l.longitude, t.lat[0], t.lon[0])
-                sb.append("\nTo ").append(t.name).append(": %.1f km".format(d / 1000))
-                route?.firstOrNull { it !== current }?.let { sb.append(" · next: ").append(if (it.isLift) "lift " else "run ").append(it.name) }
-                if (current === t) sb.append(" · you're on it")
+        title.text = m.resort.name + (if (autoPick) "" else "  ·  pinned") + "  ▾"
+        if (l == null) { where.text = "Waiting for GPS…"; return }
+        val far = distanceM(l.latitude, l.longitude, m.resort.lat, m.resort.lon)
+        current = SkiData.locate(m, l.latitude, l.longitude, current)
+        val cur = current
+        where.text = when {
+            cur != null -> SpannableStringBuilder("●  ").apply {
+                setSpan(ForegroundColorSpan(colour(cur)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                append(if (cur.isLift) "On lift " else "On run "); append(cur.name)
+                if (!cur.isLift && cur.kind.isNotBlank()) append(" · ").append(cur.kind)
             }
+            far > 5000 -> "%.0f km away".format(far / 1000)
+            else -> "Off piste"
         }
-        topText.text = sb.toString()
+        val t = target
+        if (t == null) { routeText.visibility = View.GONE; return }
+        val d = distanceM(l.latitude, l.longitude, t.lat[0], t.lon[0])
+        val sb = StringBuilder("➜ ").append(t.name).append("  %.1f km".format(d / 1000))
+        if (current === t) sb.append(" · you're on it")
+        else route?.firstOrNull { it !== current }?.let { sb.append("\nNext: ").append(if (it.isLift) "lift " else "run ").append(it.name) }
+        routeText.text = sb; routeText.visibility = View.VISIBLE
     }
 
     private fun pickLift() {
@@ -228,10 +381,8 @@ class MainActivity : Activity() {
         val l = here
         val lifts = m.lifts.sortedBy { if (l == null) 0.0 else distanceM(l.latitude, l.longitude, it.lat[0], it.lon[0]) }
         if (lifts.isEmpty()) { toast("No lifts mapped here"); return }
-        AlertDialog.Builder(this).setTitle("Go to lift")
-            .setItems(lifts.map { it.name + if (l != null) "  (%.1f km)".format(distanceM(l.latitude, l.longitude, it.lat[0], it.lon[0]) / 1000) else "" }.toTypedArray()) { _, i ->
-                setTarget(lifts[i])
-            }.show()
+        val rows = lifts.map { it.name to (if (l != null) "%.1f km to the bottom".format(distanceM(l.latitude, l.longitude, it.lat[0], it.lon[0]) / 1000) else "") }
+        choose("Go to lift", rows) { i -> setTarget(lifts[i]) }
     }
 
     private fun setTarget(t: Element) {
@@ -271,7 +422,8 @@ class MainActivity : Activity() {
 
     private fun toggleBridge() {
         if (BridgeService.running) BridgeService.stop(this) else BridgeService.start(this)
-        main.postDelayed({ bridgeBtn.text = if (BridgeService.running) "Stop link" else "Watch link" }, 500)
+        if (!autoPick) { BridgeService.chosen = resort?.resort; BridgeService.chosenChanged = true }
+        main.postDelayed({ renderLink() }, 500)
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()

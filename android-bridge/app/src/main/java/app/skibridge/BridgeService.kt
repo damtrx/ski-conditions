@@ -29,6 +29,11 @@ class BridgeService : Service() {
         const val SEND_EVERY_MS = 5_000L
         @Volatile var lastText: String = "Stopped"
         @Volatile var listener: ((String) -> Unit)? = null
+        /** Structured state for the app screen. */
+        @Volatile var snap: Snap? = null
+        /** Resort the user picked in the app; null = nearest. */
+        @Volatile var chosen: Resort? = null
+        @Volatile var chosenChanged = false
         @Volatile var running = false
         fun start(ctx: Context) {
             val i = Intent(ctx, BridgeService::class.java)
@@ -82,7 +87,7 @@ class BridgeService : Service() {
         (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         ble.stop(); io.shutdownNow()
         running = false
-        lastText = "Stopped"; listener?.invoke(lastText)
+        lastText = "Stopped"; snap = null; listener?.invoke(lastText)
         super.onDestroy()
     }
 
@@ -104,7 +109,7 @@ class BridgeService : Service() {
         val loc = here ?: return
         if (busy) return
         val now = System.currentTimeMillis()
-        val needResort = info == null || lookupAt == null || loc.distanceTo(lookupAt!!) > REFIND_AFTER_M
+        val needResort = chosenChanged || info == null || lookupAt == null || loc.distanceTo(lookupAt!!) > REFIND_AFTER_M
         val needWeather = info != null && now - weatherAt > WEATHER_EVERY_MS
         val needStatus = info != null && now - statusAt > STATUS_EVERY_MS
         if (!needResort && !needWeather && !needStatus) return
@@ -112,7 +117,8 @@ class BridgeService : Service() {
         io.execute {
             try {
                 if (needResort) {
-                    val r = SkiData.nearby(this, loc.latitude, loc.longitude, RESORT_RADIUS_M).firstOrNull()?.first
+                    chosenChanged = false
+                    val r = chosen ?: SkiData.nearby(this, loc.latitude, loc.longitude, RESORT_RADIUS_M).firstOrNull()?.first
                     lookupAt = loc
                     if (r == null) { info = null; lastError = "No ski area within ${RESORT_RADIUS_M / 1000} km" }
                     else if (info?.resort != r) {
@@ -171,6 +177,7 @@ class BridgeService : Service() {
         }
         lastError?.let { sb.append("Note: ").append(it).append('\n') }
         lastText = sb.toString().trim()
+        snap = Snap(bleState, ble.watchCount() > 0, c, lastError, here != null)
         listener?.invoke(lastText)
         getSystemService(NotificationManager::class.java).notify(1, notification(
             c?.let { "${it.info.resort.name}: $bleState" } ?: bleState))
@@ -188,3 +195,5 @@ class BridgeService : Service() {
             .setContentIntent(pi).setOngoing(true).build()
     }
 }
+
+data class Snap(val ble: String, val watchOn: Boolean, val cond: Conditions?, val error: String?, val gps: Boolean)

@@ -49,13 +49,19 @@ object SkiData {
     /** Resorts bundled in the APK (OpenSkiMap extract, tools/openskimap_extract.py). */
     private var bundled: List<Resort>? = null
     private val bundledSize = HashMap<String, Int>()   // runs + lifts per bundled resort
+    private val bundledCounts = HashMap<String, Pair<Int, Int>>()   // runs to lifts
     fun bundledResorts(ctx: Context): List<Resort> = bundled ?: try {
         val a = JSONArray(ctx.assets.open("resorts/index.json").bufferedReader().use { it.readText() })
         List(a.length()) { i -> val o = a.getJSONObject(i)
             val r = Resort("bundled:" + o.getString("id"), 0, o.getString("name"), o.getDouble("lat"), o.getDouble("lon"))
             bundledSize[r.osmType] = o.optInt("runs") + o.optInt("lifts")
+            bundledCounts[r.osmType] = o.optInt("runs") to o.optInt("lifts")
             r }
     } catch (e: Exception) { emptyList() }.also { bundled = it }
+
+    /** Runs + lifts of a bundled resort, or -1 if unknown. */
+    fun size(r: Resort): Int = bundledSize[r.osmType] ?: -1
+    fun counts(r: Resort): Pair<Int, Int>? = bundledCounts[r.osmType]
 
     /** Ranking distance: a big resort a bit further away beats a lone nameless drag lift.
      *  Inside an area (under 1.5 km) plain distance wins. */
