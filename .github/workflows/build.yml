@@ -23,4 +23,4 @@ jobs:
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "SnowSlope-DEV latest build" --notes "Built from ${GITHUB_SHA::7}" --latest
           gh release upload latest SnowSlope-DEV.apk --clobber
           gh release delete-asset latest SnowSlope-DEV.apk -y || true
-          gh release edit latest --notes "Built from ${GITHUB_SHA::7}"
+          gh release edit latest --title "SnowSlope-DEV latest build" --notes "SnowSlope-DEV, built from ${GITHUB_SHA::7}"
