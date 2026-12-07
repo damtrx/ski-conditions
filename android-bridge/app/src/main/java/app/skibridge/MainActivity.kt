@@ -318,7 +318,7 @@ class MainActivity : Activity() {
         t(3, c.top?.tempC?.let { "%.0f°".format(it) } ?: "–")
         t(4, c.base?.tempC?.let { "%.0f°".format(it) } ?: "–")
         t(5, c.top?.newSnow24hCm?.let { "$it cm" } ?: "–")
-        tiles[3].second.text = c.top?.windKmh?.let { "TOP · WIND ${it.toInt()} KM/H" } ?: ("TOP " + (i.topEle?.let { "${it.toInt()} M" } ?: ""))
+        tiles[3].second.text = c.top?.windKmh?.let { "TOP · ${it.toInt()} KM/H" } ?: ("TOP " + (i.topEle?.let { "${it.toInt()} M" } ?: ""))
         tiles[4].second.text = "BASE " + (i.baseEle?.let { "${it.toInt()} M" } ?: "")
     }
 
