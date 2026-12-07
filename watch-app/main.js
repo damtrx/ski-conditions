@@ -11,7 +11,7 @@
 
 var SIMULATE = false;
 
-var page = 0, currentTemplate = 't0', loads = 0;   // one template per page (t0/t1/t2)   // true: walk down a Bansko run without GPS
+var loads = 0;   // one template per page (t0/t1/t2)   // true: walk down a Bansko run without GPS
 
 var idx, R, resId, tick, curEl, lastLat, lastLon;
 var JOIN_M = 45;            // closer than this to a run/lift = on it
@@ -126,11 +126,8 @@ var navUpdate = function(lat, lon, output) {
 
 
 function onLoad(input, output) {
-  // Back from a screen reload? Take the page from the outputs if they survived.
-  if (output.page >= 0 && output.page < 3) { page = output.page; currentTemplate = ['t0', 't1', 't2'][page]; }
   loads = (loads || 0) + 1; output.loads = loads;
   if (output.downs === undefined) { output.downs = 0; }
-  if (output.page === undefined) { output.page = 0; }
   resId = -2; tick = 0; curEl = -1;
   output.name = 'SKI CONDITIONS'; output.away = 'WAITING FOR GPS';
   output.mapId = 255; output.dot = -1;
@@ -159,31 +156,10 @@ function evaluate(input, output) {
   }
 }
 
-// Lap button (middle right): next page. The system button event, so it works even when the
-// watch keeps Down for itself during an exercise. (Also marks a lap - one per run is handy.)
-// One template per page; switching = unload the screen so getUserInterface runs again
-// (Suunto's MultiView / TemplateLayout2Views examples).
-var nextPage = function(output) {
-  page = (page + 1) % 3;
-  output.page = page;                 // also kept as an output, in case the reload restarts this script
-  output.downs = (output.downs || 0) + 1;
-  currentTemplate = ['t0', 't1', 't2'][page];
-  unload('_cm');
-};
-
-function onLap(input, output) { nextPage(output); }
-
-// Buttons and taps from t.html: 3 = Down (next page), 5 = tap (next lift on the route page, else next page)
+// Events from t.html: 3 = Down (counted for the on-screen diagnostics), 5 = tap on the route page (next lift)
 function onEvent(input, output, eventId) {
-  if (eventId === 3 || (eventId === 5 && page !== 2)) {
-    nextPage(output);
-  } else if (eventId === 5) {
-    output.tgt = (output.tgt || 0) + 1;
-  }
+  if (eventId === 3) { output.downs = (output.downs || 0) + 1; }
+  else if (eventId === 5) { output.tgt = (output.tgt || 0) + 1; }
 }
 
-function getUserInterface() {
-  return {
-    template: currentTemplate
-  };
-}
+function getUserInterface() { return { template: 't' }; }

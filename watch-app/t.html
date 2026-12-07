@@ -1,9 +1,9 @@
-<!-- t1.html (page 1). Ski Conditions: 3 pages, one template each; main.js switches with unload('_cm')., Down button (or tap) moves between them.
-     0 resort + weather | 1 piste map + you | 2 route to a lift (tap = next lift) -->
+<!-- Ski Conditions v1.1: one template, 3 pages. Down = nextPage() right here in the template
+     (unload('_cm') template swaps were ignored by the watch). Pages are hidden AND moved off screen. -->
 <uiView
   onLoad="
     var subs = [];
-    var page = 1, PAGES = 3, MAPS = 3, tgt = 0;
+    var page = 0, PAGES = 3, MAPS = 3, tgt = 0;
     function g(n, cb) { $.get('Zapp/{zapp_index}/Output/' + n, cb); }
     function vis(id, on) { setStyle(id, 'visibility', on ? 'visible' : 'hidden'); }
     function showName() {
@@ -12,10 +12,14 @@
     }
     function showPage() {
       var i;
-      for (i = 0; i < PAGES; i++) { vis('#p' + i, page === i); }
-      setText('#pg', ['o . .', '. o .', '. . o'][page]);
+      for (i = 0; i < PAGES; i++) {
+        vis('#p' + i, page === i);
+        setStyle('#p' + i, 'left', page === i ? '0px' : '1000px');
+      }
+      setText('#tpg', '' + page);
       showMap(); showNav();
     }
+    function nextPage() { page = (page + 1) % PAGES; showPage(); }
     function showMap() {
       g('mapId', function(id) {
         var i, has = (id >= 0) ? (id < MAPS) : false;
@@ -119,17 +123,17 @@
     </div>
 
     <!-- Diagnostics: version, page, Down presses seen, script loads -->
-    <div class="sp-t-s" style="top:87%;left:26%;width:20%;height:7%;text-align:center;color:#888888;">v1.0</div>
-    <div class="sp-t-s" style="top:87%;left:44%;width:10%;height:7%;text-align:center;color:#FFD400;"><eval input="Zapp/{zapp_index}/Output/page" outputFormat="Count_Twodigits" default="-" /></div>
+    <div class="sp-t-s" style="top:87%;left:26%;width:20%;height:7%;text-align:center;color:#888888;">v1.1</div>
+    <div id="tpg" class="sp-t-s" style="top:87%;left:44%;width:10%;height:7%;text-align:center;color:#FFD400;">0</div>
     <div class="sp-t-s" style="top:87%;left:54%;width:10%;height:7%;text-align:center;color:#00D7FF;"><eval input="Zapp/{zapp_index}/Output/downs" outputFormat="Count_Twodigits" default="-" /></div>
     <div class="sp-t-s" style="top:87%;left:64%;width:10%;height:7%;text-align:center;color:#FF9500;"><eval input="Zapp/{zapp_index}/Output/loads" outputFormat="Count_Twodigits" default="-" /></div>
 
     <!-- Tap: next page (on the route page: next lift) -->
-    <div style="top:0px;left:0px;width:100%;height:100%;" onTap="$.put('/Zapp/{zapp_index}/Event', 5, null, 'int32');"></div>
+    <div style="top:0px;left:0px;width:100%;height:100%;" onTap="if (page === 2) { $.put('/Zapp/{zapp_index}/Event', 5, null, 'int32'); } else { nextPage(); }"></div>
 
     <!-- Buttons, the way Suunto's Buttons example does it: inside #suuntoplus, events go to onEvent in main.js -->
     <userInput>
-      <pushButton name="down" onClick="$.put('/Zapp/{zapp_index}/Event', 3, null, 'int32');" />
+      <pushButton name="down" onClick="nextPage(); $.put('/Zapp/{zapp_index}/Event', 3, null, 'int32');" />
     </userInput>
   </div>
 </uiView>

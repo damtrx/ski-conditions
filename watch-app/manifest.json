@@ -1,6 +1,6 @@
 {
   "name": "Ski Conditions",
-  "version": "1.0",
+  "version": "1.1",
   "author": "Master",
   "description": "Ski map on the watch: where you are, your run, way to any lift, weather.",
   "type": "feature",
@@ -8,13 +8,7 @@
   "modificationTime": 1796637600,
   "template": [
     {
-      "name": "t0.html"
-    },
-    {
-      "name": "t1.html"
-    },
-    {
-      "name": "t2.html"
+      "name": "t.html"
     }
   ],
   "image": [
