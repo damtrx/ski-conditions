@@ -126,7 +126,7 @@ class ChatActivity : Activity() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(topBar(if (linkCode != null) "You're invited" else "Friends", null, Chat.codes(this@ChatActivity).isNotEmpty() || linkCode != null))
-            addView(ScrollView(this@ChatActivity).apply { addView(col); Ui.insets(this, false, true) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(ScrollView(this@ChatActivity).apply { addView(col); clipToPadding = false; Ui.insets(this, false, true) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         root.addView(page)
         val name = Ui.field(this, "Your name", if (Chat.myName(this) == "Skier") "" else Chat.myName(this))
@@ -190,7 +190,7 @@ class ChatActivity : Activity() {
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(topBar("Chats", Chat.myName(this@ChatActivity) + (Chat.googleEmail()?.let { " · $it" } ?: ""), false, add))
-            addView(ScrollView(this@ChatActivity).apply { addView(list); Ui.insets(this, false, true) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(ScrollView(this@ChatActivity).apply { addView(list); clipToPadding = false; Ui.insets(this, false, true) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         })
         // location sharing (all groups shown on the map)
         list.addView(LinearLayout(this).apply {

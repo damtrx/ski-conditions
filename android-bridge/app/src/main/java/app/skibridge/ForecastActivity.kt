@@ -50,7 +50,7 @@ class ForecastActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         dp = resources.displayMetrics.density
-        window.statusBarColor = MainActivity.BG; window.navigationBarColor = MainActivity.BG
+        Ui.edgeToEdge(this)
         val name = intent.getStringExtra("name") ?: "Resort"
         val tLat = intent.getDoubleExtra("topLat", 0.0); val tLon = intent.getDoubleExtra("topLon", 0.0)
         val bLat = intent.getDoubleExtra("baseLat", 0.0); val bLon = intent.getDoubleExtra("baseLon", 0.0)
@@ -61,7 +61,7 @@ class ForecastActivity : Activity() {
         list.addView(text(12f, MainActivity.MUTED).apply { text = "14-day snow forecast by elevation · Open-Meteo"; setPadding(0, px(2), 0, px(10)) })
         status = text(14f, MainActivity.MUTED).apply { text = "Loading…" }
         list.addView(status)
-        setContentView(ScrollView(this).apply { setBackgroundColor(MainActivity.BG); addView(list) })
+        setContentView(ScrollView(this).apply { setBackgroundColor(MainActivity.BG); clipToPadding = false; addView(list); Ui.insets(this, top = true, bottom = true) })
 
         io.execute {
             try {

@@ -84,20 +84,31 @@ object Ui {
         background = shape(c, FRIEND, 10); visibility = View.GONE
     }
 
-    /** Draw behind the status and navigation bars (edge to edge), light icons on dark. */
-    @Suppress("DEPRECATION")
+    /** Draw behind the status and navigation bars (edge to edge, as Android 15 requires), light icons on dark. */
     fun edgeToEdge(a: android.app.Activity) {
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(a.window, false)
         a.window.statusBarColor = Color.TRANSPARENT; a.window.navigationBarColor = Color.TRANSPARENT
-        a.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         if (Build.VERSION.SDK_INT >= 29) a.window.isNavigationBarContrastEnforced = false
+        androidx.core.view.WindowInsetsControllerCompat(a.window, a.window.decorView).apply {
+            isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
+        }
     }
-    /** Pad a view by the system bar insets (top and/or bottom). */
+    /**
+     * Pad a view by the system bars (top and/or bottom; bottom also lifts it above the keyboard).
+     * Views added later (screens are rebuilt) ask for the insets again when they attach.
+     */
     fun insets(v: View, top: Boolean, bottom: Boolean) {
         val l = v.paddingLeft; val t = v.paddingTop; val r = v.paddingRight; val b = v.paddingBottom
-        v.setOnApplyWindowInsetsListener { view, ins ->
-            @Suppress("DEPRECATION")
-            view.setPadding(l, t + (if (top) ins.systemWindowInsetTop else 0), r, b + (if (bottom) ins.systemWindowInsetBottom else 0)); ins
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(v) { view, ins ->
+            val bars = ins.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            val ime = ins.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
+            view.setPadding(l + 0, t + (if (top) bars.top else 0), r, b + (if (bottom) maxOf(bars.bottom, ime.bottom) else 0))
+            ins
         }
-        v.requestApplyInsets()
+        if (v.isAttachedToWindow) androidx.core.view.ViewCompat.requestApplyInsets(v)
+        else v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(x: View) { androidx.core.view.ViewCompat.requestApplyInsets(x) }
+            override fun onViewDetachedFromWindow(x: View) {}
+        })
     }
 }
