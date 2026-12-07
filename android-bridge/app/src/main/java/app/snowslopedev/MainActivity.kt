@@ -70,7 +70,7 @@ class MainActivity : Activity() {
     private lateinit var logPanel: View
     private var dp = 1f
     private var autoPick = true
-    private var me: Marker? = null
+    private var me: MyLocation? = null
     private var here: Location? = null
     private var resort: ResortMap? = null
     private var graph: SkiGraph? = null
@@ -97,6 +97,7 @@ class MainActivity : Activity() {
     private lateinit var condSummary: TextView
     private lateinit var condArrow: TextView
     private lateinit var friendStrip: LinearLayout
+    private var lastConeAt = 0L
     private var heading = Float.NaN          // phone compass, degrees from north
     private var lastStripAt = 0L
     private var lastRot = 0L
@@ -108,6 +109,7 @@ class MainActivity : Activity() {
             android.hardware.SensorManager.getRotationMatrixFromVector(rot, e.values)
             android.hardware.SensorManager.getOrientation(rot, ori)
             heading = ((Math.toDegrees(ori[0].toDouble()) + 360) % 360).toFloat()
+            me?.let { if (System.currentTimeMillis() - lastConeAt > 150) { lastConeAt = System.currentTimeMillis(); it.heading = heading; map.invalidate() } }
             if (System.currentTimeMillis() - lastStripAt > 250) renderFriendStrip()
             if (headingUp && System.currentTimeMillis() - lastRot > 100) {
                 lastRot = System.currentTimeMillis()
@@ -571,7 +573,7 @@ class MainActivity : Activity() {
         if (need == compassOn) return
         compassOn = need
         if (need) sm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(compass, it, android.hardware.SensorManager.SENSOR_DELAY_UI) }
-        else { sm.unregisterListener(compass); heading = Float.NaN }
+        else { sm.unregisterListener(compass); heading = Float.NaN; me?.heading = Float.NaN }
     }
     private var compassOn = false
 
@@ -592,11 +594,10 @@ class MainActivity : Activity() {
         here = l
         if (friendList.isNotEmpty()) renderFriendStrip()
         val p = GeoPoint(l.latitude, l.longitude)
-        val m = me ?: Marker(map).also {
-            it.title = "You"; it.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            it.icon = getDrawable(android.R.drawable.presence_online); map.overlays.add(it); me = it
-        }
-        m.position = p
+        val m = me ?: MyLocation(dp).also { map.overlays.add(it); me = it }
+        m.fix = l; m.heading = heading
+        // keep the dot above pistes, routes and friends
+        if (map.overlays.lastOrNull() !== m) { map.overlays.remove(m); map.overlays.add(m) }
         if (!centred) { map.controller.setCenter(p); centred = true }
         // Battery/data: post when moved 25 m+ (at most every 30 s), or every 2 min to show you're still there
         val since = System.currentTimeMillis() - lastPosPost
