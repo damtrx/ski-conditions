@@ -142,10 +142,23 @@ var segDist = function(px, py, c) {
   return Math.sqrt(best);
 };
 
+// Screen points (x,y;...) along a run/lift, at most 12, to highlight it on the map
+var trace = function(el) {
+  var c, n, k, i, j, out = '';
+  if (el < 0 || !R) return '';
+  c = R.e[el][3]; n = c.length / 2;
+  k = n > 12 ? 12 : n;
+  for (j = 0; j < k; j++) {
+    i = k > 1 ? Math.round(j * (n - 1) / (k - 1)) : 0;
+    out += (j ? ';' : '') + Math.round(233 + c[2 * i] / R.mpp) + ',' + Math.round(233 - c[2 * i + 1] / R.mpp);
+  }
+  return out;
+};
+
 var navUpdate = function(lat, lon, output) {
   var id = pickResort(lat, lon), k, x, y, i, e, dist, best, bestI, lifts, hops, dists, t, nh, c, bx, by;
   if (id !== resId) {
-    R = undefined; resId = id; curEl = -1;
+    R = undefined; resId = id; curEl = -1; output.curPts = '';
     if (id >= 0) {
       R = loadData(4 + id);
       lifts = '';
@@ -180,6 +193,7 @@ var navUpdate = function(lat, lon, output) {
     if (dist < best) { best = dist; bestI = i; }
   }
   if (best > JOIN_M) bestI = -1;
+  if (bestI !== curEl) output.curPts = trace(bestI);
   curEl = bestI;
   if (curEl >= 0) {
     e = R.e[curEl];
