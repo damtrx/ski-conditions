@@ -1,38 +1,139 @@
 {
   "name": "Ski Conditions",
-  "version": "0.1",
+  "version": "0.2",
   "author": "Master",
   "description": "Nearest ski resort: lifts, runs, snow, weather via phone.",
   "type": "device",
   "usage": "workout",
   "modificationTime": 1796637600,
-  "template": [{ "name": "t.html" }],
+  "template": [
+    {
+      "name": "t.html"
+    }
+  ],
   "image": [
-    { "name": "map0.png", "type": "c64" },
-    { "name": "map1.png", "type": "c64" },
-    { "name": "map2.png", "type": "c64" }
+    {
+      "name": "map0.png",
+      "type": "c64"
+    },
+    {
+      "name": "map1.png",
+      "type": "c64"
+    },
+    {
+      "name": "map2.png",
+      "type": "c64"
+    }
   ],
   "out": [
-    { "name": "con" },
-    { "name": "hasData" },
-    { "name": "statusKnown" },
-    { "name": "liftsOpen",  "shownName": "Lifts open",  "format": "Count_Twodigits", "log": false },
-    { "name": "liftsTotal" },
-    { "name": "runsOpen",   "shownName": "Runs open",   "format": "Count_Threedigits" },
-    { "name": "runsTotal" },
-    { "name": "snowTop",    "shownName": "Snow top cm", "format": "Count_Threedigits" },
-    { "name": "snowBase" },
-    { "name": "newSnow",    "shownName": "New snow 24h cm", "format": "Count_Threedigits" },
-    { "name": "tempTopK" },
-    { "name": "tempBaseK" },
-    { "name": "windTop" },
-    { "name": "wx" },
-    { "name": "distKm10" },
-    { "name": "ageMin" },
-    { "name": "mapId" },
-    { "name": "dotX" },
-    { "name": "dotY" },
-    { "name": "name" },
-    { "name": "nameVer" }
+    {
+      "name": "con"
+    },
+    {
+      "name": "hasData"
+    },
+    {
+      "name": "statusKnown"
+    },
+    {
+      "name": "liftsOpen",
+      "shownName": "Lifts open",
+      "format": "Count_Twodigits",
+      "log": false
+    },
+    {
+      "name": "liftsTotal"
+    },
+    {
+      "name": "runsOpen",
+      "shownName": "Runs open",
+      "format": "Count_Threedigits"
+    },
+    {
+      "name": "runsTotal"
+    },
+    {
+      "name": "snowTop",
+      "shownName": "Snow top cm",
+      "format": "Count_Threedigits"
+    },
+    {
+      "name": "snowBase"
+    },
+    {
+      "name": "newSnow",
+      "shownName": "New snow 24h cm",
+      "format": "Count_Threedigits"
+    },
+    {
+      "name": "tempTopK"
+    },
+    {
+      "name": "tempBaseK"
+    },
+    {
+      "name": "windTop"
+    },
+    {
+      "name": "wx"
+    },
+    {
+      "name": "distKm10"
+    },
+    {
+      "name": "ageMin"
+    },
+    {
+      "name": "name"
+    },
+    {
+      "name": "nameVer"
+    },
+    {
+      "name": "mapId"
+    },
+    {
+      "name": "dotX"
+    },
+    {
+      "name": "dotY"
+    },
+    {
+      "name": "curName"
+    },
+    {
+      "name": "curKind"
+    },
+    {
+      "name": "hops"
+    },
+    {
+      "name": "liftDist"
+    },
+    {
+      "name": "liftNames"
+    },
+    {
+      "name": "liftCount"
+    },
+    {
+      "name": "resVer"
+    },
+    {
+      "name": "navVer"
+    },
+    {
+      "name": "aval"
+    },
+    {
+      "name": "avalTrend"
+    }
+  ],
+  "in": [
+    {
+      "name": "geo",
+      "source": "/Fusion/Location/GeoCoordinates",
+      "type": "subscribe"
+    }
   ]
 }

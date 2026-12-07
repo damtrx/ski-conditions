@@ -200,6 +200,9 @@ def main():
     adir = os.path.join(ROOT, "android-bridge", "app", "src", "main", "assets")
     os.makedirs(adir, exist_ok=True)
     json.dump(maps, open(os.path.join(adir, "maps.json"), "w"), indent=1)
+    idx = [[m["id"], m["name"], round(m["north"], 5), round(m["south"], 5), round(m["west"], 5), round(m["east"], 5)] for m in maps]
+    with open(os.path.join(ROOT, "watch-app", "idx.js"), "w") as f:
+        f.write("(" + json.dumps(idx, separators=(",", ":")) + ")")
 
 
 if __name__ == "__main__":

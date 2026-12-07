@@ -1,29 +1,32 @@
 /*
  * Ski Conditions - SuuntoPlus device app (Suunto Vertical 2).
  *
- * The SkiBridge Android app finds the nearest ski resort by GPS, fetches its
- * conditions and sends them over BLE as short packets (max 20 bytes each):
+ * Works on the watch alone for: piste map, your position, which run/lift you
+ * are on, and the way to a chosen lift (uses the watch GPS and the bundled
+ * idx.js / res<N>.js / map<N>.png made by tools/render_maps.py from OpenStreetMap).
  *
+ * The SkiBridge Android app adds, over BLE (packets max 20 bytes):
  *  Type 1  STATUS  [1, flags, liftsOpen, liftsTotal, runsOpen, runsTotal,
  *                   snowTop lo, hi, snowBase lo, hi, newSnow24h,
  *                   tempTop+100, tempBase+100, windTop km/h, WMO weather code,
- *                   dist lo, hi (units of 100 m), ageMin]
- *                  flags bit0 = live lift/run status known; unknown open counts are 255
- *  Type 2  NAME    [2, ascii bytes...] resort name, max 19 chars
- *  Type 3  MAP     [3, mapId, x lo, hi, y lo, hi] position on map<mapId>.png in
- *                  pixels (466 px frame); mapId 255 = no map, 65535 = off the map
+ *                   dist lo, hi (100 m), ageMin]   255 / 65535 = unknown
+ *  Type 2  NAME    [2, ascii...] resort name
+ *  Type 4  AVAL    [4, danger level 1..5 or 255, trend 0 same 1 up 2 down, ageHours]
+ * (Type 3, the phone's map position, is ignored: the watch GPS is used.)
  *
- * 255 / 65535 mean "unknown". The phone repeats all packets every 15 s.
- *
- * BLE event ids (from the Bosch eBike example): 100 connected,
- * 101 disconnected, 106 notification, 107 char registered, 109 notify enabled.
+ * BLE event ids: 100 connected, 101 disconnected, 106 notification,
+ * 107 char registered, 109 notify enabled.
  */
 
-var SIMULATE = false;   // true: show Bansko sample data without a phone
+var SIMULATE = false;   // true: Bansko sample data and position without phone/GPS
 
 var state, connection, registered, ext;
 var d, nm, nameVer;
 var WAIT = 99, READY = 10;
+
+// Position / navigation
+var idx, R, resId, tick, curEl, lastLat, lastLon;
+var JOIN_M = 45;            // closer than this to a run/lift = on it
 
 var u16 = function(a, i) { return a[i] | (a[i + 1] << 8); };
 var opt8 = function(v) { return v === 255 ? undefined : v; };
@@ -48,10 +51,8 @@ var parsePacket = function(a) {
     s = '';
     for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
     if (s !== nm) { nm = s; nameVer++; }
-  } else if (a[0] === 3 && a.length >= 6) {
-    d.mapId = opt8(a[1]);
-    d.dotX = opt16(u16(a, 2));
-    d.dotY = opt16(u16(a, 4));
+  } else if (a[0] === 4 && a.length >= 4) {
+    d.aval = opt8(a[1]); d.avalTrend = a[2]; d.avalAge = opt8(a[3]);
   }
 };
 
@@ -70,6 +71,94 @@ var loadExt = function(ix) {
   ext = evalFile('{file_path}/ext' + ix + '.js');
 };
 
+// ---- position ---------------------------------------------------------------
+
+var pickResort = function(lat, lon) {
+  var i, m;
+  if (!idx) { idx = evalFile('{file_path}/idx.js'); }
+  for (i = 0; i < idx.length; i++) {
+    m = idx[i];   // [id, name, north, south, west, east]
+    if (lat <= m[2] && lat >= m[3] && lon >= m[4] && lon <= m[5]) return m[0];
+  }
+  return -1;
+};
+
+var segDist = function(px, py, c) {
+  var i, ax, ay, dx, dy, l2, u, ex, ey, dd, best = 1e12;
+  for (i = 0; i + 3 < c.length; i += 2) {
+    ax = c[i]; ay = c[i + 1]; dx = c[i + 2] - ax; dy = c[i + 3] - ay;
+    l2 = dx * dx + dy * dy; if (l2 === 0) l2 = 1;
+    u = ((px - ax) * dx + (py - ay) * dy) / l2;
+    if (u < 0) u = 0; if (u > 1) u = 1;
+    ex = px - ax - u * dx; ey = py - ay - u * dy;
+    dd = ex * ex + ey * ey;
+    if (dd < best) best = dd;
+  }
+  return Math.sqrt(best);
+};
+
+var navUpdate = function(lat, lon, output) {
+  var id = pickResort(lat, lon), k, x, y, i, e, dist, best, bestI, lifts, hops, dists, t, nh, c, bx, by;
+  if (id !== resId) {
+    R = undefined; resId = id; curEl = -1;
+    if (id >= 0) {
+      R = evalFile('{file_path}/res' + id + '.js');
+      lifts = '';
+      for (i = 0; i < R.lifts.length; i++) { lifts += (i ? '|' : '') + R.e[R.lifts[i]][1]; }
+      output.liftNames = lifts;
+      output.liftCount = R.lifts.length;
+    } else {
+      output.liftNames = ''; output.liftCount = 0;
+    }
+    output.mapId = id < 0 ? 255 : id;
+    output.resVer = (output.resVer || 0) + 1;
+  }
+  if (!R) { output.dotX = -1; output.dotY = -1; output.curName = 'NO MAP HERE'; output.curKind = ''; return; }
+
+  k = Math.cos(R.c[0] * Math.PI / 180);
+  x = (lon - R.c[1]) * k * 111320;
+  y = (lat - R.c[0]) * 111320;
+  output.dotX = Math.round(233 + x / R.mpp);
+  output.dotY = Math.round(233 - y / R.mpp);
+
+  // Which run / lift am I on? Prefer staying on the current one.
+  best = 1e12; bestI = -1;
+  for (i = 0; i < R.e.length; i++) {
+    dist = segDist(x, y, R.e[i][3]);
+    if (i === curEl) dist -= 15;
+    if (dist < best) { best = dist; bestI = i; }
+  }
+  if (best > JOIN_M) bestI = -1;
+  curEl = bestI;
+  if (curEl >= 0) {
+    e = R.e[curEl];
+    output.curName = e[1];
+    output.curKind = e[0] === 'L' ? 'LIFT' : (e[2] ? e[2].toUpperCase() : 'RUN');
+  } else {
+    output.curName = 'OFF PISTE';
+    output.curKind = '';
+  }
+
+  // For every lift: next step and straight-line distance to its bottom station.
+  hops = ''; dists = '';
+  for (t = 0; t < R.lifts.length; t++) {
+    c = R.e[R.lifts[t]][3];
+    bx = c[0] - x; by = c[1] - y;
+    dists += (t ? ',' : '') + Math.round(Math.sqrt(bx * bx + by * by));
+    nh = curEl >= 0 ? R.nh[curEl][t] : -1;
+    if (curEl < 0) e = 'GET ON A RUN';
+    else if (curEl === R.lifts[t]) e = 'ON THIS LIFT';
+    else if (nh < 0) e = 'NO ROUTE';
+    else e = (R.e[nh][0] === 'L' ? 'LIFT ' : 'RUN ') + R.e[nh][1];
+    hops += (t ? '|' : '') + e;
+  }
+  output.hops = hops;
+  output.liftDist = dists;
+  output.navVer = (output.navVer || 0) + 1;
+};
+
+// ---- outputs ------------------------------------------------------------------
+
 var writeOut = function(output) {
   output.hasData = d.hasData;
   output.statusKnown = d.statusKnown;
@@ -86,9 +175,8 @@ var writeOut = function(output) {
   output.wx = d.wx;
   output.distKm10 = d.distKm10;
   output.ageMin = d.ageMin;
-  output.mapId = d.mapId === undefined ? 255 : d.mapId;
-  output.dotX = d.dotX === undefined ? -1 : d.dotX;
-  output.dotY = d.dotY === undefined ? -1 : d.dotY;
+  output.aval = d.aval === undefined ? 0 : d.aval;
+  output.avalTrend = d.avalTrend === undefined ? 0 : d.avalTrend;
   output.name = nm;
   output.nameVer = nameVer;
 };
@@ -96,7 +184,7 @@ var writeOut = function(output) {
 var simulate = function(output) {
   parsePacket([1, 1, 11, 14, 17, 26, 0x96, 0, 0x50, 0, 12, 92, 97, 28, 73, 4, 0, 3]);
   parsePacket([2, 66, 65, 78, 83, 75, 79]);  // "BANSKO"
-  parsePacket([3, 0, 0xE9, 0, 0xF0, 0]);      // dot at 233,240 on map0
+  parsePacket([4, 3, 1, 5]);                  // danger 3, rising
   output.con = 1;
   writeOut(output);
 };
@@ -104,17 +192,39 @@ var simulate = function(output) {
 function onLoad(input, output) {
   state = 0; registered = 0; nameVer = 0; nm = '';
   d = { hasData: 0, statusKnown: 0 };
+  resId = -2; tick = 0; curEl = -1;
   output.con = 0;
+  output.mapId = 255; output.dotX = -1; output.dotY = -1;
+  output.curName = 'WAITING FOR GPS'; output.curKind = '';
+  output.hops = ''; output.liftDist = ''; output.liftNames = ''; output.liftCount = 0;
+  output.resVer = 0; output.navVer = 0;
   writeOut(output);
 }
 
 function evaluate(input, output) {
-  if (SIMULATE) { simulate(output); return; }
+  var g, lat, lon;
+  tick++;
+  if (SIMULATE) {
+    simulate(output);
+    // walk slowly down a Bansko run
+    lat = 41.7955 - (tick % 120) * 0.00003; lon = 23.4335;
+    if (tick % 2 === 0) navUpdate(lat, lon, output);
+    return;
+  }
+  // Watch GPS: latitude/longitude are degrees * 1e7
+  g = input.geo;
+  if (g && g.latitude !== undefined && (g.latitude !== 0 || g.longitude !== 0) && tick % 2 === 0) {
+    lat = g.latitude / 1e7; lon = g.longitude / 1e7;
+    if (lat !== lastLat || lon !== lastLon || resId === -2) {
+      lastLat = lat; lastLon = lon;
+      navUpdate(lat, lon, output);
+    }
+  }
   switch (state) {
     case 0: loadExt(1); connection = ext(ble); state = WAIT; break;
     case 1: loadExt(2); ext(connection); state = WAIT; break;
     case 4: appConn.enaCharNotf(connection, 0); state = WAIT; break;
-    case 5: output.con = 0; state = WAIT; break;   // keep last data, mark offline
+    case 5: output.con = 0; state = WAIT; break;
     case 6: output.con = 1; state = READY; break;
     case READY: writeOut(output); break;
   }
