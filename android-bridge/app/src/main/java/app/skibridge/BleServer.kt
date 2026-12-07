@@ -162,8 +162,8 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
             .setIncludeDeviceName(false)
             .addServiceUuid(ParcelUuid(SERVICE))   // goes out as AD type 0x07, which the watch scans for
             .build()
-        // Like Live.tau (its code, 2026-12-07): only the 128-bit service UUID, no scan response at all
-        adapter.bluetoothLeAdvertiser?.startAdvertisingSet(params, data, null, null, null, 0, 0, advCallback)
+        // Like Live.tau (its code, 2026-12-07): only the 128-bit service UUID, empty scan response (null made this phone add its name)
+        adapter.bluetoothLeAdvertiser?.startAdvertisingSet(params, data, AdvertiseData.Builder().setIncludeDeviceName(false).build(), null, null, 0, 0, advCallback)
             ?: onState("This phone can't advertise BLE")
     }
 
