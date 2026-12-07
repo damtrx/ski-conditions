@@ -597,12 +597,41 @@ class MainActivity : Activity() {
                 pin(ph)
                 if (ph == null) Avatars.get(this@MainActivity, f.uid) { b -> if (b != null) { pin(b); map.invalidate() } }
                 setInfoWindow(null)
-                setOnMarkerClickListener { _, _ -> toast(listOf(f.name, f.st, snippet).filter { it.isNotBlank() }.joinToString("\n")); true }
+                setOnMarkerClickListener { _, _ -> personSheet(f); true }
             }
         }
         map.overlays.addAll(friendMarkers)
         me?.let { map.overlays.remove(it); map.overlays.add(it) }
         map.invalidate()
+    }
+
+    /** Tap a person on the map: who, status, how fresh, and a private message. */
+    private fun personSheet(f: Chat.Friend) {
+        val now = System.currentTimeMillis()
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), 0, px(24), px(24)) }
+        val d = here?.let { val r = FloatArray(1); Location.distanceBetween(it.latitude, it.longitude, f.lat, f.lon, r); r[0] }
+        col.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(Ui.avatar(this@MainActivity, f.name, 56, f.uid), LinearLayout.LayoutParams(px(56), px(56)).apply { marginEnd = px(14) })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                if (f.st.isNotBlank()) addView(Ui.text(this@MainActivity, 15f, Ui.ON).apply { text = "“${f.st}”" })
+                addView(Ui.text(this@MainActivity, 13f, MUTED).apply {
+                    text = listOfNotNull(f.on.ifBlank { null }, d?.let { if (it >= 1000) "%.1f km away".format(it / 1000) else "${it.toInt()} m away" },
+                        "updated " + ago(now - f.ts)).joinToString(" · ")
+                    setPadding(0, px(4), 0, 0)
+                })
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(20) })
+        lateinit var dlg: android.app.Dialog
+        col.addView(Ui.button(this, "Message ${f.name}") {
+            Chat.openDm(this, f.uid, f.name) { c, err ->
+                if (c == null) toast("Couldn't open the chat: $err")
+                else { dlg.dismiss(); startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) }
+            }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
+        col.addView(Ui.button(this, "Show on map", 1) { dlg.dismiss(); map.controller.animateTo(GeoPoint(f.lat, f.lon)) })
+        dlg = Ui.sheet(this, f.name, col); dlg.show()
     }
 
     private fun ago(ms: Long): String { val m = ms / 60000; return when { m < 2 -> "just now"; m < 60 -> "$m min ago"; else -> "${m / 60} h ${m % 60} min ago" } }
@@ -937,12 +966,11 @@ class MainActivity : Activity() {
     /** New chat messages while the map is open: a toast + the unread badge on Chat. */
     private fun listenChat() {
         msgRegs.forEach { it.remove() }; msgRegs = emptyList()
-        if (Chat.codes(this).isEmpty()) { chatBadge.visibility = View.GONE; return }
         val unreadBy = HashMap<String, Int>()
         Chat.signIn(this) { uid ->
             if (uid == null) return@signIn
             if (lastToastTs == 0L) lastToastTs = System.currentTimeMillis()
-            msgRegs = Chat.listenAllMessages(this) { code, msgs ->
+            msgRegs = listOfNotNull(Chat.listenDms(this) { listenChat() }) + Chat.listenAllMessages(this) { code, msgs ->
                 val seen = Chat.seenTs(this, code)
                 unreadBy[code] = msgs.count { it.uid != uid && it.ts > seen }
                 val unread = unreadBy.values.sum()

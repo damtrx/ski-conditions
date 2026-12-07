@@ -86,18 +86,17 @@ class BridgeService : Service() {
         override fun run() { refresh(); sendNow(); main.postDelayed(this, SEND_EVERY_MS) }
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onCreate() {
-        super.onCreate()
-        running = true; instance = this
-        startedAt = System.currentTimeMillis()
-        if (Chat.codes(this).isNotEmpty()) Chat.signIn(this) { uid -> if (uid != null) friendRegs = Chat.listenFriends(this) { friends = it } }
-        if (Chat.codes(this).isNotEmpty()) Chat.signIn(this) { uid -> if (uid != null) msgRegs = Chat.listenAllMessages(this) { code, msgs ->
+    private var dmReg: com.google.firebase.firestore.ListenerRegistration? = null
+    /** Chat messages of all groups and private chats -> watch + notifications. Restarted when someone opens a new private chat with you. */
+    private fun startMsgs() {
+        msgRegs.forEach { it.remove() }; msgRegs = emptyList()
+        Chat.signIn(this) { uid -> if (uid == null) return@signIn
+        if (dmReg == null) dmReg = Chat.listenDms(this) { startMsgs() }
+        msgRegs = Chat.listenAllMessages(this) { code, msgs ->
             // newest message from someone else, newer than anything sent before -> to the watch (visible groups only)
             val m = msgs.lastOrNull { it.uid != uid && it.ts > lastMsgTs && it.ts > startedAt - 120_000 } ?: return@listenAllMessages
             lastMsgTs = m.ts
-            if (!Chat.visible(this, code)) return@listenAllMessages
+            if (!Chat.visible(this, code) && Chat.dmPeer(this, code) == null) return@listenAllMessages
             if (::ble.isInitialized && ble.watchCount() > 0) ble.send(listOf(Packets.message(m.name, m.text)))
             if (!MainActivity.visible && !ChatActivity.visible) {   // app in the background: a heads-up notification
                 val pi = PendingIntent.getActivity(this, 2, Intent(this, ChatActivity::class.java).putExtra("group", code),
@@ -107,6 +106,16 @@ class BridgeService : Service() {
                     .setContentIntent(pi).setAutoCancel(true).build())
             }
         } }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        running = true; instance = this
+        startedAt = System.currentTimeMillis()
+        if (Chat.codes(this).isNotEmpty()) Chat.signIn(this) { uid -> if (uid != null) friendRegs = Chat.listenFriends(this) { friends = it } }
+        startMsgs()
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "SnowSlope-DEV", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(MSG_CHANNEL, "Chat messages", NotificationManager.IMPORTANCE_HIGH))
@@ -122,7 +131,7 @@ class BridgeService : Service() {
     }
 
     override fun onDestroy() {
-        instance = null; msgRegs.forEach { it.remove() }; friendRegs.forEach { it.remove() }
+        instance = null; msgRegs.forEach { it.remove() }; dmReg?.remove(); friendRegs.forEach { it.remove() }
         main.removeCallbacksAndMessages(null)
         (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         ble.stop(); io.shutdownNow()

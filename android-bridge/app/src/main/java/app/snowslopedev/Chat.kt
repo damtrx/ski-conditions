@@ -149,8 +149,55 @@ object Chat {
 
     fun groupName(ctx: Context, c: String, done: (String) -> Unit) {
         db().collection("groups").document(c).get().addOnSuccessListener {
+            if (it.getBoolean("dm") == true) { rememberDm(ctx, c, it); done(cachedName(ctx, c)); return@addOnSuccessListener }
             val n = it.getString("name") ?: c
             prefs(ctx).edit().putString("gname_$c", n).apply(); done(n)
+        }
+    }
+
+    // ---- private chats: a two-person group with a fixed code per pair (D + 9 letters), not shown on the map ----
+    fun dmPeer(ctx: Context, c: String): String? = prefs(ctx).getString("dm_$c", null)
+    fun dmCode(a: String, b: String): String {
+        val h = java.security.MessageDigest.getInstance("SHA-1").digest(listOf(a, b).sorted().joinToString("|").toByteArray())
+        return "D" + (0 until 9).joinToString("") { ABC[(h[it].toInt() and 0xff) % ABC.length].toString() }
+    }
+    private fun rememberDm(ctx: Context, c: String, d: com.google.firebase.firestore.DocumentSnapshot): Boolean {
+        val me = uid() ?: return false
+        @Suppress("UNCHECKED_CAST") val members = (d.get("members") as? List<String>) ?: return false
+        val peer = members.firstOrNull { it != me } ?: return false
+        @Suppress("UNCHECKED_CAST") val names = (d.get("names") as? Map<String, String>) ?: emptyMap()
+        val p = prefs(ctx)
+        val isNew = c !in codes(ctx)
+        p.edit().putString("dm_$c", peer).putString("gname_$c", names[peer] ?: p.getString("gname_$c", null) ?: "Friend")
+            .apply { if (isNew) putBoolean("hide_$c", true) }.apply()
+        if (isNew) saveCodes(ctx, codes(ctx) + c)
+        return isNew
+    }
+    /** Open (or start) a private chat with [peer]. */
+    fun openDm(ctx: Context, peer: String, peerName: String, done: (String?, String?) -> Unit) = signIn(ctx) { me ->
+        if (me == null) { done(null, "Couldn't sign in. Check your internet."); return@signIn }
+        if (peer == me) { done(null, "That's you"); return@signIn }
+        val c = dmCode(me, peer)
+        val ref = db().collection("groups").document(c)
+        val ok = {
+            val p = prefs(ctx); val isNew = c !in codes(ctx)
+            p.edit().putString("dm_$c", peer).putString("gname_$c", peerName).apply { if (isNew) putBoolean("hide_$c", true) }.apply()
+            addGroup(ctx, c, peerName); done(c, null)
+        }
+        ref.get().addOnSuccessListener { d ->
+            if (d.exists()) ok()
+            else ref.set(mapOf("name" to "", "dm" to true, "members" to listOf(me, peer), "names" to mapOf(me to myName(ctx), peer to peerName),
+                "created" to System.currentTimeMillis())).addOnSuccessListener { ok() }.addOnFailureListener { done(null, it.message) }
+        }.addOnFailureListener { done(null, it.message) }
+    }
+    /** Private chats someone else started with you show up here (realtime). [onNew] runs when one is added. */
+    fun listenDms(ctx: Context, onNew: () -> Unit): ListenerRegistration? {
+        val me = uid() ?: return null
+        return db().collection("groups").whereArrayContains("members", me).addSnapshotListener { s, _ ->
+            if (s == null) return@addSnapshotListener
+            var added = false
+            for (d in s.documents) if (d.getBoolean("dm") == true && rememberDm(ctx, d.id, d)) added = true
+            if (added) { syncMyGroups(ctx); onNew() }
         }
     }
 

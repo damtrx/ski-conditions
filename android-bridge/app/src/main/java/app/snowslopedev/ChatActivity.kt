@@ -36,6 +36,7 @@ class ChatActivity : Activity() {
     private var receipts: Map<String, Chat.Receipt> = emptyMap()
     private var lastMsgs: List<Chat.Msg> = emptyList()
     private var drawMsgs: (() -> Unit)? = null
+    private var dmReg: ListenerRegistration? = null
 
     companion object {
         const val LINK = "https://snowslope-dev.web.app/j/"
@@ -62,6 +63,7 @@ class ChatActivity : Activity() {
         Chat.signIn(this) { uid ->
             if (uid == null) toast("Couldn't sign in. Check your internet.")
             Chat.restoreGroups(this) { render(); handleLink() }
+            if (uid != null) dmReg = Chat.listenDms(this) { if (openCode == null) render() }
         }
     }
 
@@ -90,7 +92,7 @@ class ChatActivity : Activity() {
 
     override fun onResume() { super.onResume(); visible = true; openCode?.let { Chat.markSeen(this, it) }; drawMsgs?.invoke() }
     override fun onPause() { visible = false; openCode?.let { Chat.markSeen(this, it) }; super.onPause() }
-    override fun onDestroy() { regs.forEach { it.remove() }; super.onDestroy() }
+    override fun onDestroy() { regs.forEach { it.remove() }; dmReg?.remove(); super.onDestroy() }
 
     private fun render() {
         regs.forEach { it.remove() }; regs = emptyList(); drawMsgs = null
@@ -250,7 +252,8 @@ class ChatActivity : Activity() {
                 toast(if (Chat.visible(this, c)) "${Chat.cachedName(this, c)} is on the map and watch" else "${Chat.cachedName(this, c)} hidden from the map and watch")
                 render()
             }
-            val av = Ui.avatar(this, Chat.cachedName(this, c), 48)
+            val peer = Chat.dmPeer(this, c)
+            val av = Ui.avatar(this, Chat.cachedName(this, c), 48, peer)
             list.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL; background = Ui.pressable(this@ChatActivity, Ui.SURFACE, 20); setPadding(px(12), px(12), px(4), px(12))
                 isClickable = true; setOnClickListener { openCode = c; render() }
@@ -266,7 +269,7 @@ class ChatActivity : Activity() {
                         addView(last, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(badge)
                     })
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                addView(eye)
+                if (peer == null) addView(eye) else addView(View(this@ChatActivity), LinearLayout.LayoutParams(px(12), 1))
             }, lp(8))
             Chat.groupName(this, c) { n -> name.text = n }
             regs = regs + Chat.listenMessages(this, c, 30) { msgs ->
@@ -330,7 +333,9 @@ class ChatActivity : Activity() {
             pm.show()
         }
         val invite = Ui.iconButton(this, R.drawable.ic_share) { share(code) }
-        val bar = topBar(Chat.cachedName(this, code), (if (vis) "On the map · " else "Hidden from map · ") + "code $code", true, invite, more)
+        val dm = Chat.dmPeer(this, code) != null
+        val bar = if (dm) topBar(Chat.cachedName(this, code), "Private chat", true, more)
+                  else topBar(Chat.cachedName(this, code), (if (vis) "On the map · " else "Hidden from map · ") + "code $code", true, invite, more)
         Chat.groupName(this, code) { n -> ((bar.getChildAt(1) as LinearLayout).getChildAt(0) as TextView).text = n }
 
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(8), px(12), px(8)) }
