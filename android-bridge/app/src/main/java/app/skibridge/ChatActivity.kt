@@ -94,6 +94,14 @@ class ChatActivity : Activity() {
         reg?.remove(); reg = null
         root.removeAllViews()
         root.addView(text(22f, Color.WHITE, true).apply { text = "Friends" })
+        val email = Chat.googleEmail()
+        root.addView(text(12f, MainActivity.MUTED).apply {
+            text = if (email != null) "Signed in as $email" else "Not signed in · tap to sign in with Google"
+            setPadding(0, px(2), 0, px(8))
+            if (email == null) setOnClickListener {
+                Chat.googleSignIn(this@ChatActivity) { err -> if (err != null) toast(err) else { toast("Signed in"); render() } }
+            }
+        })
         val code = Chat.code(this)
         if (code == null) renderJoin() else renderChat(code)
     }
@@ -107,6 +115,9 @@ class ChatActivity : Activity() {
             text = if (linkCode != null) "You were invited to group $linkCode. Enter your name and tap Join."
                    else "Make a group and send the invite link, or join a friend's group with their code."
             setPadding(0, px(6), 0, px(14)) })
+        if (Chat.googleEmail() == null) root.addView(button("Sign in with Google", Color.WHITE) {
+            Chat.googleSignIn(this) { err -> if (err != null) toast(err) else { toast("Signed in"); render(); handleLink() } }
+        }.apply { setTextColor(Color.rgb(31, 31, 31)) }, lp(14))
         root.addView(name, lp(10))
         root.addView(text(13f, MainActivity.MUTED, true).apply { text = "NEW GROUP" }, lp(6))
         root.addView(group, lp(8))

@@ -18,7 +18,8 @@
 var SIMULATE = false;   // true: Bansko sample phone data + walk down a run without GPS
 
 var state, connection, registered, ext, d, nm, conOn;
-var msgText = '', msgUntil = 0;   // newest chat message from a friend, shown ~60 s
+var msgText = '', msgUntil = 0;
+var fr = [], frCount = 0, frTick = -999;   // nearest friends from the phone (type 8)   // newest chat message from a friend, shown ~60 s
 var WAIT = 99, READY = 10, RETRY = 8, retryAt = 0;
 var mapLifts, mapRuns;
 
@@ -49,6 +50,13 @@ var parsePacket = function(a) {
     s = '';
     for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
     d.navTgt = s;
+  } else if (a[0] === 8 && a.length >= 7) {   // friend: idx, count, dist, bearing/2, age min, name
+    frCount = a[2]; frTick = tick || 0;
+    if (frCount === 0) { fr = []; return; }
+    s = '';
+    for (i = 7; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
+    fr[a[1]] = { n: s, m: u16(a, 3), b: a[5] * 2, age: a[6] };
+    fr.length = frCount;
   } else if (a[0] === 7) {   // chat message "NAME: TEXT"
     s = '';
     for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
@@ -77,6 +85,21 @@ var loadExt = function(ix) {
 };
 
 // Phone data (when linked) overrides the counts from the bundled map.
+// "NAME|DIST|CLOCK|AGE;..." nearest first. CLOCK 1..12 = direction like a clock face, 12 = straight ahead
+// (relative to the watch heading; north-up when there is no heading).
+var friendsOut = function(input, output) {
+  var out = [], i, f, h = input.hd, rel, hr, dist;
+  if (!conOn || (tick || 0) - frTick > 60) { output.fr = ''; return; }
+  for (i = 0; i < fr.length; i++) {
+    f = fr[i]; if (!f) continue;
+    rel = f.b - ((h !== undefined && h !== null && !isNaN(h)) ? h * 180 / Math.PI : 0);
+    hr = Math.round((((rel % 360) + 360) % 360) / 30) % 12; if (hr === 0) hr = 12;
+    dist = f.m >= 1000 ? (Math.round(f.m / 100) / 10) + ' KM' : (Math.round(f.m / 10) * 10) + ' M';
+    out.push(f.n + '|' + dist + '|' + hr + '|' + f.age);
+  }
+  output.fr = out.join(';');
+};
+
 var writePhone = function(output) {
   var ph = d.hasData;
   output.link = conOn ? (ph ? 2 : 1) : 0;
@@ -246,6 +269,8 @@ function evaluate(input, output) {
     lat = 41.77366 + (tick % 120) / 120 * 0.00739; lon = 23.43837 - (tick % 120) / 120 * 0.00057;  // down ALBERTO TOMBA
     if (tick % 2 === 0) navUpdate(lat, lon, output);
     writePhone(output);
+    if (tick === 1) { parsePacket([8, 0, 2, 0x40, 1, 30, 1, 65, 78, 65]); parsePacket([8, 1, 2, 0xB0, 4, 120, 4, 73, 86, 79]); }
+    frTick = tick; friendsOut(input, output);
     return;
   }
   // Watch GPS: latitude/longitude are degrees * 1e7
@@ -257,6 +282,7 @@ function evaluate(input, output) {
       navUpdate(lat, lon, output);
     }
   }
+  friendsOut(input, output);
   // Phone link (SkiBridge)
   switch (state) {
     case 0: loadExt(1); connection = ext(ble); state = WAIT; break;

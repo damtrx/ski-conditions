@@ -79,6 +79,15 @@ object Packets {
         return b
     }
 
+    /** Type 8 FRIEND: [8, idx, count, dist lo, hi, bearing/2, age min, ascii name (13)]; count 0 = no friends. */
+    fun friend(idx: Int, count: Int, distM: Int, bearingDeg: Double, ageMin: Int, name: String): ByteArray {
+        val n = Translit.toAscii(name).uppercase().take(13)
+        val d = u16(distM)
+        val b = (((bearingDeg % 360 + 360) % 360) / 2).toInt().coerceIn(0, 179)
+        val head = byteArrayOf(8, idx.toByte(), count.toByte(), (d and 0xFF).toByte(), (d shr 8).toByte(), b.toByte(), ageMin.coerceIn(0, 254).toByte())
+        return head + n.toByteArray(Charsets.US_ASCII)
+    }
+
     /** Type 7 MESSAGE: [7, ascii "NAME: text" (19)] */
     fun message(name: String, text: String): ByteArray {
         val ascii = Translit.toAscii(name.take(8) + ": " + text).uppercase().take(19)

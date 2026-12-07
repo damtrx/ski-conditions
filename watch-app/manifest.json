@@ -1,8 +1,8 @@
 {
   "name": "Ski Conditions",
-  "version": "2.0",
+  "version": "2.1",
   "author": "Master",
-  "description": "Ski map, your run, way to any lift, weather; lifts and snow from the SkiBridge phone app.",
+  "description": "Ski map, your run, way to any lift, friends nearby; lifts and snow from the SnowSlope-DEV phone app.",
   "type": "device",
   "usage": "workout",
   "modificationTime": 1796637600,
@@ -62,12 +62,20 @@
     },
     {
       "name": "pnav"
+    },
+    {
+      "name": "fr"
     }
   ],
   "in": [
     {
       "name": "geo",
       "source": "/Fusion/Location/GeoCoordinates",
+      "type": "subscribe"
+    },
+    {
+      "name": "hd",
+      "source": "/Fusion/Heading",
       "type": "subscribe"
     }
   ]

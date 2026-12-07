@@ -1,6 +1,16 @@
 package app.skibridge
 
+import android.app.Activity
 import android.content.Context
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.GetCredentialResponse
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
@@ -105,4 +115,59 @@ object Chat {
             })
         }
     }
+
+    /** Friends seen in the last [maxAgeMin] minutes, nearest first, with distance (m) and bearing (deg from north). */
+    data class Near(val f: Friend, val distM: Float, val bearing: Float, val ageMin: Int)
+    fun nearest(friends: List<Friend>, lat: Double, lon: Double, maxAgeMin: Int = 30): List<Near> {
+        val now = System.currentTimeMillis()
+        val r = FloatArray(2)
+        return friends.mapNotNull { f ->
+            val age = ((now - f.ts) / 60000).toInt()
+            if (age > maxAgeMin) return@mapNotNull null
+            android.location.Location.distanceBetween(lat, lon, f.lat, f.lon, r)
+            Near(f, r[0], (r[1] + 360) % 360, age)
+        }.sortedBy { it.distM }
+    }
+
+    /** Google account of the signed-in user, or null while anonymous. */
+    fun googleEmail(): String? = try {
+        FirebaseAuth.getInstance().currentUser?.providerData?.firstOrNull { it.providerId == "google.com" }?.email
+    } catch (e: Exception) { null }
+
+    /**
+     * Sign in with Google (Credential Manager). The anonymous account is upgraded in place, so groups stay;
+     * if that Google account was already used on another phone, we switch to it and re-join the current group.
+     */
+    fun googleSignIn(a: Activity, done: (String?) -> Unit) {
+        if (!ready(a)) { done("Firebase isn't set up"); return }
+        val id = a.resources.getIdentifier("default_web_client_id", "string", a.packageName)
+        if (id == 0) { done("Google sign-in isn't switched on in Firebase yet"); return }
+        val opt = GetGoogleIdOption.Builder().setServerClientId(a.getString(id)).setFilterByAuthorizedAccounts(false).build()
+        val req = GetCredentialRequest.Builder().addCredentialOption(opt).build()
+        CredentialManager.create(a).getCredentialAsync(a, req, null, a.mainExecutor,
+            object : androidx.credentials.CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
+                override fun onError(e: GetCredentialException) { done(e.message ?: "Google sign-in cancelled") }
+                override fun onResult(r: GetCredentialResponse) {
+                    val c = r.credential
+                    if (c !is CustomCredential || c.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) { done("No Google account"); return }
+                    val g = GoogleIdTokenCredential.createFrom(c.data)
+                    val cred = GoogleAuthProvider.getCredential(g.idToken, null)
+                    val auth = FirebaseAuth.getInstance()
+                    if (myName(a) == "Skier") g.givenName?.let { setName(a, it) } ?: g.displayName?.let { setName(a, it) }
+                    val after: (String?) -> Unit = { err ->
+                        val code = code(a)
+                        if (err == null && code != null) join(a, code) { done(it) } else done(err)
+                    }
+                    val u = auth.currentUser
+                    if (u == null) auth.signInWithCredential(cred).addOnSuccessListener { after(null) }.addOnFailureListener { after(it.message) }
+                    else u.linkWithCredential(cred).addOnSuccessListener { done(null) }.addOnFailureListener { e ->
+                        if (e is FirebaseAuthUserCollisionException)
+                            auth.signInWithCredential(cred).addOnSuccessListener { after(null) }.addOnFailureListener { after(it.message) }
+                        else done(e.message)
+                    }
+                }
+            })
+    }
+
+    fun signOutGoogle(ctx: Context) { try { FirebaseAuth.getInstance().signOut() } catch (_: Exception) {} }
 }

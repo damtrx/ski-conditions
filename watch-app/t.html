@@ -3,7 +3,7 @@
 <uiView
   onLoad="
     var subs = [];
-    var page = 0, PAGES = 3, tgt = 0;
+    var page = 0, PAGES = 4, tgt = 0;
     function g(n, cb) { $.get('Zapp/{zapp_index}/Output/' + n, cb); }
     // Hide by moving off screen: on the watch, setting visibility back to visible did not show elements.
     function vis(id, on, x) { setStyle(id, 'left', on ? (x || '0px') : '2000px'); }
@@ -31,7 +31,7 @@
       }
       vis('#ph', page === 0, '15%');
       showName();
-      showMap(); showNav();
+      showMap(); showNav(); showFriends();
     }
     function nextPage() { page = (page + 1) % PAGES; showPage(); }
     var KC = { 'NOVICE': '#22C55E', 'EASY': '#3B82F6', 'INTERMEDIATE': '#EF4444', 'ADVANCED': '#FFFFFF', 'EXPERT': '#FFFFFF', 'FREERIDE': '#FF9500', 'LIFT': '#FFD400' };
@@ -86,6 +86,24 @@
         });
       });
     }
+    var lastHr = 0;
+    function showFriends() {   // page 3: clock ring, the nearest friend's direction lit
+      g('fr', function(v) {
+        var L = v ? v.split(';') : [], f = L.length ? L[0].split('|') : null, hr = f ? parseInt(f[2], 10) : 0, i;
+        if (lastHr !== hr) {
+          if (lastHr) setStyle('#k' + lastHr, 'background-color', '#3A3F4A');
+          if (hr) setStyle('#k' + hr, 'background-color', '#FF3CF0');
+          lastHr = hr;
+        }
+        setText('#fname', f ? f[0] : 'NO FRIENDS NEARBY');
+        setText('#fdist', f ? f[1] : '');
+        setText('#fclock', f ? hr + ' O\'CLOCK' + (parseInt(f[3], 10) >= 2 ? '  ' + f[3] + ' MIN AGO' : '') : 'JOIN A GROUP IN THE APP');
+        for (i = 1; i < 3; i++) {
+          var o = L.length > i ? L[i].split('|') : null;
+          setText('#fo' + i, o ? o[0] + '  ' + o[1] + '  ' + o[2] + 'H' : '');
+        }
+      });
+    }
     function syncUi() { g('tgt', function(x) { tgt = x || 0; showPage(); }); }
   "
   onActivate="
@@ -100,6 +118,7 @@
     subs.push($.subscribe('Zapp/{zapp_index}/Output/navVer', function() { showMap(); showNav(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/liftNames', function() { showNav(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/pnav', function() { showMap(); showNav(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/fr', function() { showFriends(); }));
   "
   onDeactivate="
     var i; for (i = 0; i < subs.length; i++) { $.unsubscribe(subs[i]); } subs = [];
@@ -161,6 +180,28 @@
       <div style="top:64%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
       <div class="sp-t-s" style="top:67%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">NEXT</div>
       <div id="hop" class="sp-t-m" style="top:74%;left:8%;width:84%;height:10%;text-align:center;color:#00D7FF;"></div>
+    </div>
+
+    <!-- PAGE 3: friends. Ring = clock face, 12 = straight ahead; the lit dot is where the nearest friend is -->
+    <div id="p3" style="top:0px;left:2000px;width:100%;height:100%;">
+      <div id="k1" style="top:15.9%;left:64.0%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div id="k2" style="top:28.0%;left:76.1%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div id="k3" style="top:44.5%;left:80.5%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div id="k4" style="top:61.0%;left:76.1%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div id="k5" style="top:73.1%;left:64.0%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div id="k6" style="top:77.5%;left:47.5%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div id="k7" style="top:73.1%;left:31.0%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div id="k8" style="top:61.0%;left:18.9%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div id="k9" style="top:44.5%;left:14.5%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div id="k10" style="top:28.0%;left:18.9%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div id="k11" style="top:15.9%;left:31.0%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div id="k12" style="top:11.5%;left:47.5%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
+      <div class="sp-t-s" style="top:24%;left:25%;width:50%;height:7%;text-align:center;color:#888888;">FRIEND</div>
+      <div id="fname" class="sp-t-m" style="top:31%;left:20%;width:60%;height:10%;text-align:center;color:#FF3CF0;">NO FRIENDS NEARBY</div>
+      <div id="fdist" class="sp-t-l" style="top:41%;left:22%;width:56%;height:13%;text-align:center;"></div>
+      <div id="fclock" class="sp-t-s" style="top:55%;left:20%;width:60%;height:7%;text-align:center;color:#888888;"></div>
+      <div id="fo1" class="sp-t-s" style="top:85%;left:18%;width:64%;height:6%;text-align:center;"></div>
+      <div id="fo2" class="sp-t-s" style="top:91%;left:25%;width:50%;height:6%;text-align:center;"></div>
     </div>
 
     <!-- Phone (SkiBridge) line: snow / link state, on the conditions page -->

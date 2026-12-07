@@ -76,6 +76,20 @@ class MainActivity : Activity() {
     private var lastRouteFrom: Element? = null
     private var friendsReg: com.google.firebase.firestore.ListenerRegistration? = null
     private val friendMarkers = ArrayList<Marker>()
+    private var friendList: List<Chat.Friend> = emptyList()
+    private lateinit var friendStrip: LinearLayout
+    private var heading = Float.NaN          // phone compass, degrees from north
+    private var lastStripAt = 0L
+    private val compass = object : android.hardware.SensorEventListener {
+        private val rot = FloatArray(9); private val ori = FloatArray(3)
+        override fun onSensorChanged(e: android.hardware.SensorEvent) {
+            android.hardware.SensorManager.getRotationMatrixFromVector(rot, e.values)
+            android.hardware.SensorManager.getOrientation(rot, ori)
+            heading = ((Math.toDegrees(ori[0].toDouble()) + 360) % 360).toFloat()
+            if (System.currentTimeMillis() - lastStripAt > 250) renderFriendStrip()
+        }
+        override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+    }
     private var lastPosPost = 0L
     private lateinit var camBtn: TextView
     private lateinit var linkSwitch: android.widget.Switch
@@ -187,6 +201,8 @@ class MainActivity : Activity() {
         val mapArea = FrameLayout(this).apply {
             addView(this@MainActivity.map as View, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(topCard, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP).apply { setMargins(px(12), px(12), px(12), 0) })
+            friendStrip = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+            addView(friendStrip, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.BOTTOM).apply { setMargins(px(12), 0, 0, px(28)) })
             addView(fabs, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, px(12), px(28)) })
         }
         setContentView(LinearLayout(this).apply {
@@ -288,10 +304,43 @@ class MainActivity : Activity() {
         super.onResume(); map.onResume()
         BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
         showFriends()
+        (getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager).let { sm ->
+            sm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(compass, it, android.hardware.SensorManager.SENSOR_DELAY_UI) }
+        }
         resort?.let { m -> if (cond?.info?.resort != m.resort || System.currentTimeMillis() - (cond?.fetchedAtMs ?: 0) > 30 * 60_000L) loadConditions(m) }
         renderLink()
     }
-    override fun onPause() { BridgeService.listener = null; friendsReg?.remove(); friendsReg = null; map.onPause(); super.onPause() }
+    override fun onPause() {
+        BridgeService.listener = null; friendsReg?.remove(); friendsReg = null
+        (getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager).unregisterListener(compass)
+        map.onPause(); super.onPause()
+    }
+
+    /** Nearest friends as chips: arrow (turned by the compass, so it points the way to go), name, distance. */
+    private fun renderFriendStrip() {
+        lastStripAt = System.currentTimeMillis()
+        val l = here
+        val near = if (l == null) emptyList() else Chat.nearest(friendList, l.latitude, l.longitude).take(3)
+        if (near.isEmpty()) { friendStrip.visibility = View.GONE; return }
+        friendStrip.visibility = View.VISIBLE
+        while (friendStrip.childCount > near.size) friendStrip.removeViewAt(friendStrip.childCount - 1)
+        near.forEachIndexed { i, n ->
+            val chip = (friendStrip.getChildAt(i) as? LinearLayout) ?: LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; background = round(CARD, 20f); setPadding(px(8), px(5), px(14), px(5))
+                addView(TextView(this@MainActivity).apply {
+                    text = "➤"; textSize = 20f; setTextColor(Color.rgb(255, 60, 240)); gravity = Gravity.CENTER
+                }, LinearLayout.LayoutParams(px(30), px(30)))
+                addView(text(13f, Color.WHITE, bold = true))
+                friendStrip.addView(this, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(6) })
+            }
+            val arrow = chip.getChildAt(0) as TextView; val label = chip.getChildAt(1) as TextView
+            // ➤ points east at 0°: rotate to the bearing, minus the compass (or map north-up when no compass)
+            arrow.rotation = n.bearing - (if (heading.isNaN()) 0f else heading) - 90f
+            val d = if (n.distM >= 1000) "%.1f km".format(n.distM / 1000) else "${(n.distM / 10).toInt() * 10} m"
+            label.text = "${n.f.name}  $d" + if (n.ageMin >= 2) "  · ${n.ageMin} min" else ""
+            chip.setOnClickListener { map.controller.animateTo(GeoPoint(n.f.lat, n.f.lon)) }
+        }
+    }
 
     /** Friends of your group on the map (name, what they're on, how long ago). */
     private fun showFriends() {
@@ -300,6 +349,7 @@ class MainActivity : Activity() {
         Chat.signIn(this) { uid ->
             if (uid == null) return@signIn
             friendsReg = Chat.listenFriends(this) { list ->
+                friendList = list; renderFriendStrip()
                 friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear()
                 val now = System.currentTimeMillis()
                 for (f in list) {
@@ -342,6 +392,7 @@ class MainActivity : Activity() {
 
     private fun onLocation(l: Location) {
         here = l
+        if (friendList.isNotEmpty()) renderFriendStrip()
         val p = GeoPoint(l.latitude, l.longitude)
         val m = me ?: Marker(map).also {
             it.title = "You"; it.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
