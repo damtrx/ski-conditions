@@ -203,8 +203,17 @@ object Liftie : StatusProvider {
 object SkiresortInfo : StatusProvider {
     private val alias = mapOf("vitosha" to "vitosha-aleko-sofia")
     private fun slug(s: String) = Translit.toAscii(s).lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+    fun id(r: Resort) = slug(r.name).let { alias[it] ?: it }
+
+    /** The resort's webcam page on skiresort.info, or null when the page doesn't exist. */
+    fun webcams(r: Resort): String? {
+        val id = id(r); if (id.isBlank() || id == "ski-area") return null
+        val url = "https://www.skiresort.info/ski-resort/$id/webcams/"
+        return try { if (Http.get(url).contains("webcam", ignoreCase = true)) url else null } catch (e: Exception) { null }
+    }
+
     override fun status(r: Resort): LiveStatus? {
-        val id = slug(r.name).let { alias[it] ?: it }
+        val id = id(r)
         if (id.isBlank() || id == "ski-area") return null
         val html = Http.get("https://www.skiresort.com/en/ski-resort/$id/snow-report/")
         val text = html.replace(Regex("<[^>]+>"), " ").replace("&nbsp;", " ").replace(Regex("\\s+"), " ")
