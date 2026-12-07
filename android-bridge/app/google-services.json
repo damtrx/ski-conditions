@@ -12,7 +12,20 @@
           "package_name": "app.snowslopedev"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "214042380396-kb7hhpjorurutotvrtolv0hi5cjjehc2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.snowslopedev",
+            "certificate_hash": "118fbb6c073ef8e66d4d7a80800993b8aa73e897"
+          }
+        },
+        {
+          "client_id": "214042380396-dhlcm92m6gf3o196mrq17vq015ng3se9.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBcj2kcZzR2CYVJ_mLbqXcwHe4IY9IufLw"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "214042380396-dhlcm92m6gf3o196mrq17vq015ng3se9.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
