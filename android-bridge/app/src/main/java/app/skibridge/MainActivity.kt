@@ -68,6 +68,8 @@ class MainActivity : Activity() {
     private var centred = false
     private var loading = false
     private var pendingSync = false
+    private var cond: Conditions? = null
+    private var condLoading = false
 
     private val perms: Array<String> get() {
         val p = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -141,7 +143,7 @@ class MainActivity : Activity() {
                 }
             })
         }
-        hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Turn on the watch link to load live conditions."; setPadding(px(3), 0, 0, px(4)) }
+        hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Loading conditions…"; setPadding(px(3), 0, 0, px(4)) }
         val actions = LinearLayout(this).apply {
             setPadding(0, px(8), 0, 0)
             addView(pill("Go to lift", Color.rgb(0, 122, 255)) { pickLift() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(4) })
@@ -151,7 +153,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply { setColor(Color.argb(240, 16, 18, 22)); cornerRadii = floatArrayOf(px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), 0f, 0f, 0f, 0f) }
             setPadding(px(16), px(14), px(16), px(14)); elevation = px(8).toFloat()
-            addView(linkRow); addView(logPanel); addView(grid); addView(hint); addView(actions)
+            addView(grid); addView(hint); addView(actions)
         }
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
         val mapArea = FrameLayout(this).apply {
@@ -188,10 +190,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume(); map.onResume()
-        BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
+        if (BridgeService.running) BridgeService.stop(this)  // old watch link is no longer used
+        resort?.let { m -> if (cond?.info?.resort != m.resort || System.currentTimeMillis() - (cond?.fetchedAtMs ?: 0) > 30 * 60_000L) loadConditions(m) }
         renderLink()
     }
-    override fun onPause() { BridgeService.listener = null; map.onPause(); super.onPause() }
+    override fun onPause() { map.onPause(); super.onPause() }
     override fun onDestroy() { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
 
     @SuppressLint("MissingPermission")
@@ -296,25 +299,9 @@ class MainActivity : Activity() {
     }
 
     private fun renderLink() {
-        val on = BridgeService.running
-        val sn = BridgeService.snap
-        val lines = (sn?.ble ?: "").split('\n')
-        val (dotColour, label) = when {
-            !on -> Color.rgb(120, 126, 136) to "Watch link off"
-            sn?.watchOn == true -> Color.rgb(52, 199, 89) to "Watch connected"
-            else -> Color.rgb(255, 179, 0) to "Waiting for watch…"
-        }
-        linkPill.text = SpannableStringBuilder("●  ").apply {
-            setSpan(ForegroundColorSpan(dotColour), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); append(label); append("  ▾")
-        }
-        linkBtn.text = if (on) "Stop" else "Start link"
-        linkBtn.background = round(if (on) Color.rgb(52, 58, 70) else Color.rgb(52, 199, 89), 20f)
-        logText.text = (listOf(lines.firstOrNull() ?: "") + lines.drop(1) + listOfNotNull(sn?.error?.let { "note: $it" }))
-            .filter { it.isNotBlank() }.joinToString("\n").ifBlank { "No Bluetooth events yet" }
-
-        val c = sn?.cond
+        val c = cond
         hint.visibility = if (c == null) View.VISIBLE else View.GONE
-        hint.text = if (!on) "Start the watch link to load live conditions." else if (sn?.gps == false) "Waiting for GPS…" else "Loading conditions…"
+        hint.text = if (resort == null) "Pick a resort to see conditions." else if (condLoading) "Loading conditions…" else "Couldn't load conditions. Check your internet."
         fun t(i: Int, s: String) { tiles[i].first.text = s }
         if (c == null) { for (i in tiles.indices) t(i, "–"); return }
         val i = c.info
@@ -369,6 +356,23 @@ class MainActivity : Activity() {
             map.overlays.add(0, pl)
         }
         updatePosition(); map.invalidate()
+        if (cond?.info?.resort != m.resort) { cond = null; renderLink() }
+        loadConditions(m)
+    }
+
+    /** Fetches weather (Open-Meteo) and lift/slope status straight from the phone: no watch link needed. */
+    private fun loadConditions(m: ResortMap) {
+        if (condLoading) return
+        condLoading = true; renderLink()
+        io.execute {
+            val info = infoFromMap(m)
+            val top = try { OpenMeteo.weather(info.topLat, info.topLon, info.topEle) } catch (e: Exception) { null }
+            val base = try { OpenMeteo.weather(info.baseLat, info.baseLon, info.baseEle) } catch (e: Exception) { null }
+            val live = statusProviders.firstNotNullOfOrNull { p -> try { p.status(m.resort) } catch (e: Exception) { null } }
+            val d = here?.let { distanceM(it.latitude, it.longitude, m.resort.lat, m.resort.lon) } ?: 0.0
+            val c = Conditions(info, top, base, live, d, System.currentTimeMillis())
+            main.post { condLoading = false; if (resort?.resort == m.resort) cond = c; renderLink() }
+        }
     }
 
     private fun updatePosition() {
@@ -436,7 +440,7 @@ class MainActivity : Activity() {
         val l = here
         toast("Syncing today's conditions to Suunto…")
         io.execute {
-            val snapCond = BridgeService.snap?.cond?.takeIf { it.info.resort == m.resort }
+            val snapCond = cond?.takeIf { it.info.resort == m.resort }
             val info = snapCond?.info ?: infoFromMap(m)
             val top = snapCond?.top ?: try { OpenMeteo.weather(info.topLat, info.topLon, info.topEle) } catch (e: Exception) { null }
             val base = snapCond?.base ?: try { OpenMeteo.weather(info.baseLat, info.baseLon, info.baseEle) } catch (e: Exception) { null }
