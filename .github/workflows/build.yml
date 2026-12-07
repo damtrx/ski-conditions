@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -11,5 +13,12 @@ jobs:
         with: { gradle-version: '8.7' }
       - run: gradle :app:assembleDebug
         working-directory: android-bridge
+      - run: cp android-bridge/app/build/outputs/apk/debug/app-debug.apk SkiBridge.apk
       - uses: actions/upload-artifact@v4
-        with: { name: SkiBridge-apk, path: android-bridge/app/build/outputs/apk/debug/*.apk }
+        with: { name: SkiBridge-apk, path: SkiBridge.apk }
+      - name: Publish as the "latest" release (direct download on the phone)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "SkiBridge latest build" --notes "Built from ${GITHUB_SHA::7}" --latest
+          gh release upload latest SkiBridge.apk --clobber
+          gh release edit latest --notes "Built from ${GITHUB_SHA::7}"
