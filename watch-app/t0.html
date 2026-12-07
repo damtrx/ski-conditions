@@ -1,24 +1,29 @@
-<!-- Ski Conditions v0.8: 3 views in a uiViewSet; Down = next view, Up = previous
-     (built-in next()/previous(), as in Suunto's reference). 0 resort + weather | 1 piste map + you | 2 route to a lift (tap = next lift) -->
+<!-- t0.html (page 0). Ski Conditions: 3 pages, one template each; main.js switches with unload('_cm')., Down button (or tap) moves between them.
+     0 resort + weather | 1 piste map + you | 2 route to a lift (tap = next lift) -->
 <uiView
   onLoad="
     var subs = [];
-    var MAPS = 3, tgt = 0;
+    var page = 0, PAGES = 3, MAPS = 3, tgt = 0;
     function g(n, cb) { $.get('Zapp/{zapp_index}/Output/' + n, cb); }
     function vis(id, on) { setStyle(id, 'visibility', on ? 'visible' : 'hidden'); }
     function showName() {
       g('name', function(n) { setText('#rname', n ? n : 'SKI CONDITIONS'); });
       g('away', function(a) { setText('#away', a || ''); });
     }
-    function showPage() { showMap(); showNav(); }
+    function showPage() {
+      var i;
+      for (i = 0; i < PAGES; i++) { vis('#p' + i, page === i); }
+      setText('#pg', ['o . .', '. o .', '. . o'][page]);
+      showMap(); showNav();
+    }
     function showMap() {
       g('mapId', function(id) {
         var i, has = (id >= 0) ? (id < MAPS) : false;
-        for (i = 0; i < MAPS; i++) { vis('#m' + i, id === i); }
-        vis('#nomap', !has);
+        for (i = 0; i < MAPS; i++) { vis('#m' + i, page === 1 ? id === i : false); }
+        vis('#nomap', page === 1 ? !has : false);
       });
       g('dot', function(v) {
-        var on = v >= 0;
+        var on = page === 1 ? v >= 0 : false;
         if (on) { setStyle('#dot', 'left', (Math.floor(v / 1000) - 10) + 'px'); setStyle('#dot', 'top', (v % 1000 - 10) + 'px'); }
         vis('#dot', on);
       });
@@ -55,11 +60,6 @@
     var i; for (i = 0; i < subs.length; i++) { $.unsubscribe(subs[i]); } subs = [];
   ">
   <div id="suuntoplus">
-    <userInput>
-      <pushButton name="down" onClick="next('uiViewSet')" />
-      <pushButton name="up" onClick="previous('uiViewSet')" />
-    </userInput>
-    <uiViewSet id="uiViewSet" style="position:absolute;top:0px;left:0px;width:100%;height:100%;">
 
     <!-- PAGE 0: resort + weather (weather is what the Suunto app synced) -->
     <div id="p0" style="top:0px;left:0px;width:100%;height:100%;">
@@ -91,11 +91,11 @@
       <div class="sp-t-s" style="top:76%;left:50%;width:42%;height:8%;text-align:center;color:#00D7FF;">
         <eval input="/Weather/Future/3.weatherType" outputFormat="keyValue 0=CLEAR|1=FEW CLOUDS|2=CLOUDY|3=OVERCAST|4=SHOWERS|5=RAIN|6=THUNDER|7=SNOW|8=FOG" default="" />
       </div>
-      <div class="sp-t-s" style="top:87%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">v0.8</div>
+      
     </div>
 
     <!-- PAGE 1: piste map + your position -->
-    <div id="p1" style="top:0px;left:0px;width:100%;height:100%;background-color:#000000;">
+    <div id="p1" style="top:0px;left:0px;width:100%;height:100%;background-color:#000000;visibility:hidden;">
       <img id="m0" src="map0.png" style="top:0px;left:0px;visibility:hidden;"/>
       <img id="m1" src="map1.png" style="top:0px;left:0px;visibility:hidden;"/>
       <img id="m2" src="map2.png" style="top:0px;left:0px;visibility:hidden;"/>
@@ -105,7 +105,7 @@
     </div>
 
     <!-- PAGE 2: route to a lift -->
-    <div id="p2" style="top:0px;left:0px;width:100%;height:100%;">
+    <div id="p2" style="top:0px;left:0px;width:100%;height:100%;visibility:hidden;">
       <div class="sp-t-s" style="top:8%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">YOU ARE ON</div>
       <div id="navcur" class="sp-t-m" style="top:15%;left:8%;width:84%;height:10%;text-align:center;"></div>
       <div id="navkind" class="sp-t-s" style="top:25%;left:15%;width:70%;height:7%;text-align:center;color:#888888;"></div>
@@ -116,10 +116,17 @@
       <div style="top:64%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
       <div class="sp-t-s" style="top:67%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">NEXT</div>
       <div id="hop" class="sp-t-m" style="top:74%;left:8%;width:84%;height:10%;text-align:center;color:#00D7FF;"></div>
-      <div style="top:0px;left:0px;width:100%;height:100%;" onTap="$.put('/Zapp/{zapp_index}/Event', 5, null, 'int32');"></div>
     </div>
 
-    </uiViewSet>
+    <!-- Diagnostics: version, page, Down presses seen, script loads -->
+    <div class="sp-t-s" style="top:87%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">v0.9 P<eval input="Zapp/{zapp_index}/Output/page" outputFormat="Count_Twodigits" default="-" /> D<eval input="Zapp/{zapp_index}/Output/downs" outputFormat="Count_Twodigits" default="-" /> L<eval input="Zapp/{zapp_index}/Output/loads" outputFormat="Count_Twodigits" default="-" /></div>
 
+    <!-- Tap: next page (on the route page: next lift) -->
+    <div style="top:0px;left:0px;width:100%;height:100%;" onTap="$.put('/Zapp/{zapp_index}/Event', 5, null, 'int32');"></div>
+
+    <!-- Buttons, the way Suunto's Buttons example does it: inside #suuntoplus, events go to onEvent in main.js -->
+    <userInput>
+      <pushButton name="down" onClick="$.put('/Zapp/{zapp_index}/Event', 3, null, 'int32');" />
+    </userInput>
   </div>
 </uiView>
