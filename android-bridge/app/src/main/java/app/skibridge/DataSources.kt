@@ -184,3 +184,14 @@ object Liftie : StatusProvider {
 
 /** Resort-specific scrapers get added here when a resort's own site has a status page. */
 val statusProviders: List<StatusProvider> = listOf(Liftie)
+
+/** Avalanche danger (European 1-5 scale). Returns null when no bulletin covers the resort. */
+data class Avalanche(val level: Int, val trend: Int, val ageHours: Int)
+interface AvalancheProvider { fun danger(r: Resort): Avalanche? }
+
+/** No machine-readable Bulgarian bulletin found yet (Bulgaria is not in EAWS); add a provider here. */
+val avalancheProviders: List<AvalancheProvider> = emptyList()
+
+fun avalanchePacket(a: Avalanche?): ByteArray =
+    if (a == null) byteArrayOf(4, 255.toByte(), 0, 255.toByte())
+    else byteArrayOf(4, a.level.coerceIn(1, 5).toByte(), a.trend.toByte(), a.ageHours.coerceIn(0, 254).toByte())

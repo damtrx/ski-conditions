@@ -39,7 +39,6 @@ class BridgeService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var ble: BleServer
-    private lateinit var maps: Maps
     private var bleState = "Starting"
     private var here: Location? = null
     private var lookupAt: Location? = null
@@ -47,6 +46,7 @@ class BridgeService : Service() {
     private var top: Weather? = null
     private var base: Weather? = null
     private var status: LiveStatus? = null
+    private var aval: Avalanche? = null
     private var weatherAt = 0L
     private var statusAt = 0L
     private var lastError: String? = null
@@ -68,7 +68,6 @@ class BridgeService : Service() {
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } else startForeground(1, n)
-        maps = Maps(this)
         ble = BleServer(this) { s -> bleState = s; publish() }
         ble.onSubscribed = { sendNow() }
         ble.start()
@@ -125,6 +124,7 @@ class BridgeService : Service() {
                 }
                 if (i != null && System.currentTimeMillis() - statusAt > STATUS_EVERY_MS) {
                     status = statusProviders.firstNotNullOfOrNull { p -> try { p.status(i.resort) } catch (e: Exception) { null } }
+                    aval = avalancheProviders.firstNotNullOfOrNull { p -> try { p.danger(i.resort) } catch (e: Exception) { null } }
                     statusAt = System.currentTimeMillis()
                 }
                 lastError = if (info == null) lastError else null
@@ -147,9 +147,8 @@ class BridgeService : Service() {
     private fun sendNow() {
         val c = current() ?: return
         if (ble.watchCount() == 0) return
-        val loc = here!!
         ble.send(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis()),
-            maps.packet(loc.latitude, loc.longitude)))
+            avalanchePacket(aval)))
     }
 
     private fun publish() {
