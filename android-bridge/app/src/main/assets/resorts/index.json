@@ -27,6 +27,15 @@
 "lifts": 7
 },
 {
+"id": "611c5f306d193965d569b1d45fd531b4b4a6e14b",
+"name": "",
+"lat": 42.48592,
+"lon": 44.49434,
+"country": "GE",
+"runs": 48,
+"lifts": 16
+},
+{
 "id": "7a1e05f651fe7f74ecd1fdc3086e020fdd29a352",
 "name": "",
 "lat": 38.94697,
@@ -131,6 +140,15 @@
 "lat": 66.39065,
 "lon": 23.73719,
 "country": "FI",
+"runs": 0,
+"lifts": 2
+},
+{
+"id": "9491841dcca8e5f1feaeb6c9c09f30cd07f5acd8",
+"name": "ABAL KAYAK MERKEZI",
+"lat": 38.26424,
+"lon": 43.20898,
+"country": "TR",
 "runs": 0,
 "lifts": 2
 },
@@ -277,6 +295,15 @@
 "country": "CH",
 "runs": 31,
 "lifts": 8
+},
+{
+"id": "7d5b4738b123320c4c24cac390facf74d8876364",
+"name": "AKDAG KAYAK MERKEZI",
+"lat": 40.87375,
+"lon": 35.91251,
+"country": "TR",
+"runs": 0,
+"lifts": 2
 },
 {
 "id": "73618b8587cd991471c8bc780f541339d44dee15",
@@ -1341,6 +1368,15 @@
 "lifts": 7
 },
 {
+"id": "d5f4a042393cfd3f29534bacec145b68d20d4d49",
+"name": "BAKURIANI",
+"lat": 41.74484,
+"lon": 43.53635,
+"country": "GE",
+"runs": 1,
+"lifts": 7
+},
+{
 "id": "bb859b4269eb6f934c05064197bbc9b80c57185f",
 "name": "BALDERSCHWANG HOCHSCHELPEN/RIEDBERGER HORN",
 "lat": 47.4554,
@@ -1764,6 +1800,15 @@
 "lifts": 3
 },
 {
+"id": "cfb3968ae763c65fca2681b0ee5d9f4a6bc16a24",
+"name": "BETANIA",
+"lat": 41.66856,
+"lon": 44.64202,
+"country": "GE",
+"runs": 0,
+"lifts": 1
+},
+{
 "id": "351a0b3233b50602a3740734c2941c9f23dadc6d",
 "name": "BETELBERG",
 "lat": 46.44126,
@@ -1870,6 +1915,15 @@
 "country": "SE",
 "runs": 1,
 "lifts": 2
+},
+{
+"id": "b0007202fda1045fae7b8cc3d1f6ec50e7e2cf33",
+"name": "BINGOL HASAREK",
+"lat": 38.88696,
+"lon": 40.28875,
+"country": "TR",
+"runs": 2,
+"lifts": 1
 },
 {
 "id": "b99e695bf42a9081411bf56eac0ab627fe836ecd",
@@ -2880,6 +2934,15 @@
 "lifts": 1
 },
 {
+"id": "5eda25b42c3644a101bec58821fba4d22d965b09",
+"name": "CAMBASI",
+"lat": 40.63503,
+"lon": 37.93961,
+"country": "TR",
+"runs": 2,
+"lifts": 2
+},
+{
 "id": "35ffcfdd1d821c4a009d32cb5ad10ab4938926a5",
 "name": "CAMIGLIATELLO SILANO",
 "lat": 39.32194,
@@ -3843,6 +3906,15 @@
 "lifts": 3
 },
 {
+"id": "47343ef37690e3cf7819878f17502e18490560cb",
+"name": "CRYSTAL",
+"lat": 41.72773,
+"lon": 43.54641,
+"country": "GE",
+"runs": 10,
+"lifts": 4
+},
+{
 "id": "68315580483bc1869253ad228c7536dde9b2a245",
 "name": "CYPISEK",
 "lat": 49.56502,
@@ -3987,6 +4059,15 @@
 "lifts": 1
 },
 {
+"id": "0667f93bbb7fc069d342b415f7301aefdcb55036",
+"name": "DAVRAZ DAG",
+"lat": 37.77101,
+"lon": 30.74987,
+"country": "TR",
+"runs": 18,
+"lifts": 7
+},
+{
 "id": "16a1bb1c05f6fe8d549a98b96c2767bb89d3adaa",
 "name": "DE SCHANS",
 "lat": 51.66951,
@@ -4050,6 +4131,15 @@
 "lifts": 1
 },
 {
+"id": "9bc15537c4750410ae00da85122078aeeb8741ef",
+"name": "DENIZLI KAYAK MERKEZI",
+"lat": 37.31618,
+"lon": 29.18879,
+"country": "TR",
+"runs": 6,
+"lifts": 4
+},
+{
 "id": "e1d7eef7b452bf7f73fc2448c07a980ceefc1e8e",
 "name": "DENT DE VAULION LE MOREZ",
 "lat": 46.68139,
@@ -4101,6 +4191,15 @@
 "lon": 9.97631,
 "country": "CH",
 "runs": 20,
+"lifts": 7
+},
+{
+"id": "57d884ff853a45cecd05215c028bf19d70440c13",
+"name": "DIDVELI",
+"lat": 41.70789,
+"lon": 43.5297,
+"country": "GE",
+"runs": 24,
 "lifts": 7
 },
 {
@@ -4633,6 +4732,15 @@
 "country": "CH",
 "runs": 16,
 "lifts": 8
+},
+{
+"id": "31a4a4a3f24088796b768c7f7f71495e6915c67a",
+"name": "ERGAN DAG KS SPORLAR TURIZM MERKEZI",
+"lat": 39.6141,
+"lon": 39.49669,
+"country": "TR",
+"runs": 8,
+"lifts": 5
 },
 {
 "id": "7608d7db48ec93b3b0d08898a19cc6d573273f92",
@@ -6237,6 +6345,15 @@
 "lifts": 1
 },
 {
+"id": "e5a7477e0bc6980443754129c9fc92321862f456",
+"name": "GODERDZI MOUNTAIN RESORT",
+"lat": 41.627,
+"lon": 42.49912,
+"country": "GE",
+"runs": 7,
+"lifts": 3
+},
+{
 "id": "f74977f4c765d6364b2e146e7594685c3c2e703c",
 "name": "GOHRERSBERG KREUZTHAL",
 "lat": 47.72108,
@@ -7108,6 +7225,15 @@
 "country": "SE",
 "runs": 22,
 "lifts": 8
+},
+{
+"id": "ee37f499cd97aa4749f1987db884157183df0f58",
+"name": "HATSVALI",
+"lat": 43.0242,
+"lon": 42.73605,
+"country": "GE",
+"runs": 11,
+"lifts": 4
 },
 {
 "id": "bf20cb2bff6e22616984f6c4c7a5fec62ab53d4e",
@@ -8244,6 +8370,24 @@
 "lifts": 2
 },
 {
+"id": "c0b8ef92970ec6f328b75bb9266d9be1eacb400b",
+"name": "ILGAZ KAYAK MERKEZI",
+"lat": 41.06766,
+"lon": 33.73275,
+"country": "TR",
+"runs": 8,
+"lifts": 4
+},
+{
+"id": "5fc67ab8ef1154d50e4e174ac5fcf65592438a69",
+"name": "ILGAZ-2 YURDUNTEPE KAYAK MERKEZI",
+"lat": 41.06841,
+"lon": 33.69066,
+"country": "TR",
+"runs": 6,
+"lifts": 2
+},
+{
 "id": "5467000fca72e015a3ece1d6e553d7ef8d008017",
 "name": "IMMENSTADT",
 "lat": 47.54445,
@@ -9045,6 +9189,24 @@
 "lifts": 1
 },
 {
+"id": "49543ebcc6b81eab8a153ce56e4f00f33f8a4cf1",
+"name": "KARTALKAYA",
+"lat": 40.58597,
+"lon": 31.80981,
+"country": "TR",
+"runs": 27,
+"lifts": 13
+},
+{
+"id": "a539ba68e8d5b562ffda594d369ec70134e1bed9",
+"name": "KARTEPE",
+"lat": 40.64861,
+"lon": 30.09702,
+"country": "TR",
+"runs": 14,
+"lifts": 5
+},
+{
 "id": "d8d6de9e96822f6601610759fe3ec65e1aa3935e",
 "name": "KARTITSCH / ST. OSWALD",
 "lat": 46.73628,
@@ -9162,6 +9324,15 @@
 "lifts": 2
 },
 {
+"id": "05da072f8aa4be470ecc66e34e63b4a8153e0bdd",
+"name": "KAYSERI-ERCIYES",
+"lat": 38.55068,
+"lon": 35.49235,
+"country": "TR",
+"runs": 41,
+"lifts": 17
+},
+{
 "id": "71764c37943b84cdfe53dff0ecd8c7c35e91448c",
 "name": "KEKESTETO SICENTRUM",
 "lat": 47.87294,
@@ -9187,6 +9358,15 @@
 "country": "AT",
 "runs": 4,
 "lifts": 6
+},
+{
+"id": "1924cd08f75cb8f4c11d22e07a166bf9e4a86041",
+"name": "KELTEPE",
+"lat": 41.05913,
+"lon": 32.46608,
+"country": "TR",
+"runs": 2,
+"lifts": 2
 },
 {
 "id": "6548147ba945cff7c43e67ecc72338eabf501949",
@@ -9621,6 +9801,15 @@
 "lifts": 7
 },
 {
+"id": "7c0343b552c368d10df254c683c56feeba8f108e",
+"name": "KOKHTA - MITARBI",
+"lat": 41.738,
+"lon": 43.55777,
+"country": "GE",
+"runs": 26,
+"lifts": 5
+},
+{
 "id": "88b1d80f521482b614b9c2997eb408758edd4286",
 "name": "KOKUSZKA",
 "lat": 49.45581,
@@ -9763,6 +9952,15 @@
 "country": "PL",
 "runs": 16,
 "lifts": 11
+},
+{
+"id": "6e90028f251772eb7ed2fe861a03ebcb58304c72",
+"name": "KONAKL KAYAK MERKEZI",
+"lat": 39.77945,
+"lon": 41.20694,
+"country": "TR",
+"runs": 15,
+"lifts": 6
 },
 {
 "id": "863e3b31c90e12a7caf855f588672c86e135e04d",
@@ -13869,6 +14067,15 @@
 "lifts": 5
 },
 {
+"id": "b88b67fae1e086d6cbd20845b083aa60c0858f0e",
+"name": "NEMRUT KAYAK MERKEZI",
+"lat": 38.58078,
+"lon": 42.268,
+"country": "TR",
+"runs": 0,
+"lifts": 1
+},
+{
 "id": "7c435ef25508d02ec5ee0d289e7bd4409e4048a1",
 "name": "NERSKOGEN SKISENTER",
 "lat": 62.76714,
@@ -14760,6 +14967,15 @@
 "lifts": 4
 },
 {
+"id": "d65e62f07c8273d252a107b4a1fd0f9fd65a492b",
+"name": "OVACK KAYAK MERKEZI",
+"lat": 39.34471,
+"lon": 39.21424,
+"country": "TR",
+"runs": 0,
+"lifts": 1
+},
+{
 "id": "8cb4e532f1ec298dd8e93c1b265d00c4ac0b4512",
 "name": "OVINDOLI",
 "lat": 42.15014,
@@ -14848,6 +15064,15 @@
 "country": "AD",
 "runs": 62,
 "lifts": 31
+},
+{
+"id": "81e46b4e77e5ad2de0a64e7fe71e5a2390f8bc5e",
+"name": "PALANDOKEN KAYAK MERKEZI",
+"lat": 39.84469,
+"lon": 41.28586,
+"country": "TR",
+"runs": 29,
+"lifts": 16
 },
 {
 "id": "a7ec9b46341fd3e2282bb623375d742701be9384",
@@ -17712,6 +17937,15 @@
 "lifts": 6
 },
 {
+"id": "5bb668c45a3f511cb72402d4b956c3b4e38edc36",
+"name": "SAKLKENT",
+"lat": 36.83346,
+"lon": 30.3316,
+"country": "TR",
+"runs": 5,
+"lifts": 2
+},
+{
 "id": "2e3019414240a25dd7791828eb157be7e824e376",
 "name": "SALAMANDRA RESORT",
 "lat": 48.45428,
@@ -17944,6 +18178,15 @@
 "country": "FR",
 "runs": 3,
 "lifts": 5
+},
+{
+"id": "a00459ece894425bfa699cada452e149ce22f7f1",
+"name": "SARKAMS CBLTEPE",
+"lat": 40.30179,
+"lon": 42.6041,
+"country": "TR",
+"runs": 9,
+"lifts": 4
 },
 {
 "id": "8bf7c9fc39c2503b3e50953816365eea13d71a05",
@@ -19143,6 +19386,15 @@
 "lifts": 1
 },
 {
+"id": "023587da1ad1486898893b8d290101ef",
+"name": "SKI AREA",
+"lat": 40.32379,
+"lon": 42.54501,
+"country": "TR",
+"runs": 1,
+"lifts": 1
+},
+{
 "id": "039694e6ce864f94a7eea456e456abf9",
 "name": "SKI AREA",
 "lat": 45.39343,
@@ -19987,6 +20239,15 @@
 "country": "DE",
 "runs": 4,
 "lifts": 2
+},
+{
+"id": "2c064326aa6f4f158047f8b66eb10de1",
+"name": "SKI AREA",
+"lat": 37.46697,
+"lon": 29.66963,
+"country": "TR",
+"runs": 1,
+"lifts": 1
 },
 {
 "id": "2c2275ab5fad471990d36cc3e6791851",
@@ -22833,6 +23094,15 @@
 "lifts": 2
 },
 {
+"id": "95712e6d92c94129889b85b4294efa94",
+"name": "SKI AREA",
+"lat": 41.74664,
+"lon": 43.52509,
+"country": "GE",
+"runs": 1,
+"lifts": 1
+},
+{
 "id": "959bf62f85f8436fb4593bc8d403d147",
 "name": "SKI AREA",
 "lat": 47.73849,
@@ -22911,6 +23181,15 @@
 "lon": 17.25197,
 "country": "CZ",
 "runs": 1,
+"lifts": 1
+},
+{
+"id": "991950ece6684f029622bcc11125a50a",
+"name": "SKI AREA",
+"lat": 37.56919,
+"lon": 43.67469,
+"country": "TR",
+"runs": 4,
 "lifts": 1
 },
 {
@@ -28908,6 +29187,15 @@
 "lifts": 3
 },
 {
+"id": "1adff5ba880b84d8de8b2898e32bdc695e29c4ec",
+"name": "SNOWLAND SKI PARK",
+"lat": 39.84423,
+"lon": 32.86184,
+"country": "TR",
+"runs": 1,
+"lifts": 0
+},
+{
 "id": "f998886a7326f102ac85002e062c021ac5650d4c",
 "name": "SNOWORD (SNOWHALL)",
 "lat": 49.24766,
@@ -30852,6 +31140,15 @@
 "lifts": 2
 },
 {
+"id": "a9a697b480cff1366c2b4b9d721b3d950797ed6a",
+"name": "TETNULDI",
+"lat": 43.02839,
+"lon": 42.89955,
+"country": "GE",
+"runs": 19,
+"lifts": 5
+},
+{
 "id": "f49374161631a86dc10c4f731530f9d86c16118a",
 "name": "THALER HOHE",
 "lat": 47.58305,
@@ -31453,6 +31750,15 @@
 "country": "SE",
 "runs": 12,
 "lifts": 8
+},
+{
+"id": "55f494094e664f029e9790d7502d7ed6ca8023f1",
+"name": "ULUDAG KAYAK MERKEZI",
+"lat": 40.10399,
+"lon": 29.13289,
+"country": "TR",
+"runs": 34,
+"lifts": 26
 },
 {
 "id": "b5416f9473348d6a2153cdc9d053f2a367694ee4",
@@ -33003,6 +33309,15 @@
 "lifts": 1
 },
 {
+"id": "6348cad27af11e965aba7d4af839377e675e4072",
+"name": "YEDIKUYULAR",
+"lat": 37.64489,
+"lon": 37.04008,
+"country": "TR",
+"runs": 0,
+"lifts": 2
+},
+{
 "id": "3e1c8510c244c89706750eb1ac6cf7ada6448e3d",
 "name": "YETI SKICENTRUM",
 "lat": 50.82213,
@@ -33010,6 +33325,15 @@
 "country": "BE",
 "runs": 0,
 "lifts": 2
+},
+{
+"id": "06f8177021136f7a19afee12ae881ab8b558ef71",
+"name": "YILDIZ DAGI",
+"lat": 40.1364,
+"lon": 36.93768,
+"country": "TR",
+"runs": 0,
+"lifts": 3
 },
 {
 "id": "3b80ccceffc9f4a1723bca0c6d1610ee3d5d9bb6",
@@ -33244,6 +33568,15 @@
 "country": "PL",
 "runs": 0,
 "lifts": 2
+},
+{
+"id": "a849df2f878350b97d34c8347c998efdabd1d6ba",
+"name": "ZIGANA",
+"lat": 40.64182,
+"lon": 39.40287,
+"country": "TR",
+"runs": 0,
+"lifts": 1
 },
 {
 "id": "bbbfaa27816f58cfdfecc5b692b0ee59dde891f5",
