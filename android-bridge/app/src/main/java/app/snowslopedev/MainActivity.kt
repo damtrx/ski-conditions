@@ -422,6 +422,7 @@ class MainActivity : Activity() {
         BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
         visible = true; showFriends(); listenChat()
         wx.paused = false; map.invalidate()
+        main.removeCallbacks(minuteTick); main.postDelayed(minuteTick, 60_000)
         Updater.check(this)
         updateCompass()
         // GPS only while the map is on screen (the watch link service keeps its own, slower when far from resorts)
@@ -439,8 +440,8 @@ class MainActivity : Activity() {
     // --- status bubble on your dot ---
     private fun myStatusLine(l: Location?): String {
         val c = current
-        return Chat.statusLine(this, if (c?.isLift == true) c.name.ifBlank { "the lift" } else null,
-            if (c != null && !c.isLift) c.name.ifBlank { null } else null, l?.speed ?: 0f)
+        val run = if (c != null && !c.isLift) c.name.ifBlank { (if (c.kind.isBlank()) "a" else "a ${c.kind}") + " run" } else null
+        return Chat.statusLine(this, if (c?.isLift == true) c.name.ifBlank { "the lift" } else null, run, l?.speed ?: 0f)
     }
 
     private fun editStatus() {
@@ -573,29 +574,46 @@ class MainActivity : Activity() {
             if (uid == null) return@signIn
             friendsRegs = Chat.listenFriends(this) { list ->
                 friendList = list; renderFriendStrip(); updateCompass()
-                friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear()
-                val now = System.currentTimeMillis()
-                for (f in list) {
-                    if (now - f.ts > 6 * 3600_000L) continue   // older than 6 h: not on the hill any more
-                    friendMarkers += Marker(map).apply {
-                        position = GeoPoint(f.lat, f.lon); title = f.name
-                        snippet = listOf(f.on, "${(now - f.ts) / 60000} min ago").filter { it.isNotBlank() }.joinToString(" · ")
-                        val mk = this
-                        fun pin(photo: android.graphics.Bitmap?) {
-                            val (bmp, ax, ay) = MapPins.friend(f.name, f.st, photo, dp)
-                            mk.icon = android.graphics.drawable.BitmapDrawable(resources, bmp); mk.setAnchor(ax, ay)
-                        }
-                        val ph = Avatars.cached(f.uid)
-                        pin(ph)
-                        if (ph == null) Avatars.get(this@MainActivity, f.uid) { b -> if (b != null) { pin(b); map.invalidate() } }
-                        setInfoWindow(null)
-                        setOnMarkerClickListener { _, _ -> toast(listOf(f.name, f.st, snippet).filter { it.isNotBlank() }.joinToString("\n")); true }
-                    }
-                }
-                map.overlays.addAll(friendMarkers)
-                me?.let { map.overlays.remove(it); map.overlays.add(it) }
-                map.invalidate()
+                drawFriendMarkers()
             }
+        }
+    }
+
+    /** Friend pins: bubble, photo, name and how long ago their position was updated (grey when old). */
+    private fun drawFriendMarkers() {
+        friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear()
+        val now = System.currentTimeMillis()
+        for (f in friendList) {
+            if (now - f.ts > 6 * 3600_000L) continue   // older than 6 h: not on the hill any more
+            friendMarkers += Marker(map).apply {
+                position = GeoPoint(f.lat, f.lon); title = f.name
+                snippet = listOf(f.on, "updated " + ago(now - f.ts)).filter { it.isNotBlank() }.joinToString(" · ")
+                val mk = this
+                fun pin(photo: android.graphics.Bitmap?) {
+                    val (bmp, ax, ay) = MapPins.friend(f.name, f.st, photo, dp, ago = ago(now - f.ts), stale = now - f.ts > 10 * 60_000L)
+                    mk.icon = android.graphics.drawable.BitmapDrawable(resources, bmp); mk.setAnchor(ax, ay)
+                }
+                val ph = Avatars.cached(f.uid)
+                pin(ph)
+                if (ph == null) Avatars.get(this@MainActivity, f.uid) { b -> if (b != null) { pin(b); map.invalidate() } }
+                setInfoWindow(null)
+                setOnMarkerClickListener { _, _ -> toast(listOf(f.name, f.st, snippet).filter { it.isNotBlank() }.joinToString("\n")); true }
+            }
+        }
+        map.overlays.addAll(friendMarkers)
+        me?.let { map.overlays.remove(it); map.overlays.add(it) }
+        map.invalidate()
+    }
+
+    private fun ago(ms: Long): String { val m = ms / 60000; return when { m < 2 -> "just now"; m < 60 -> "$m min ago"; else -> "${m / 60} h ${m % 60} min ago" } }
+    private val minuteTick = object : Runnable {
+        override fun run() {
+            if (!visible) return
+            if (friendList.isNotEmpty()) drawFriendMarkers()
+            // heartbeat: still here even when GPS sends nothing new (standing still)
+            here?.let { l -> if (Chat.visibleCodes(this@MainActivity).isNotEmpty() && System.currentTimeMillis() - lastPosPost > 120_000) {
+                lastPosPost = System.currentTimeMillis(); Chat.postPosition(this@MainActivity, l.latitude, l.longitude, current?.name ?: (resort?.resort?.name ?: ""), myStatusLine(l)) } }
+            main.postDelayed(this, 60_000)
         }
     }
 

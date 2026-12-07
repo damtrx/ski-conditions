@@ -74,9 +74,13 @@ object Chat {
     fun statusLine(ctx: Context, onLift: String?, onRun: String?, speedMs: Float): String {
         myStatus(ctx).takeIf { it.isNotBlank() }?.let { return it }
         val board = snowboard(ctx)
-        if (onLift != null) return listOf("Chairlift chill on $onLift 🚡", "Going up: $onLift", "Lift time, phone time 📱")[(System.currentTimeMillis() / 600_000 % 3).toInt()]
+        val turn = (System.currentTimeMillis() / 600_000 % 3).toInt()
+        if (onLift != null) return listOf("Chairlift chill on $onLift 🚡", "Going up: $onLift", "Riding $onLift ⬆️")[turn]
+        if (onRun != null) {
+            if (speedMs > 14f) return "Flying down $onRun · ${(speedMs * 3.6).toInt()} km/h 💨"
+            return if (board) listOf("Shredding $onRun 🏂", "On $onRun 🏂", "Riding $onRun")[turn] else listOf("Carving $onRun 🎿", "On $onRun ⛷️", "Skiing $onRun")[turn]
+        }
         if (speedMs > 14f) return "Flying at ${(speedMs * 3.6).toInt()} km/h 💨"
-        if (onRun != null && speedMs > 3f) return (if (board) "Shredding $onRun 🏂" else "Carving $onRun 🎿")
         val l = if (board) BOARD else SKI
         val k = System.currentTimeMillis() / 900_000 + Math.abs((uid() ?: myName(ctx)).hashCode())
         return l[(k % l.size).toInt()]
