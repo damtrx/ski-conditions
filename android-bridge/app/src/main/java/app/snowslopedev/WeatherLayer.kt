@@ -53,11 +53,15 @@ class WeatherLayer(private val ctx: Context, private val map: MapView) : Overlay
     companion object {
         private fun rgb(r: Int, g: Int, b: Int) = Color.rgb(r, g, b)
         private fun kmh(ms: Double) = "${(ms * 3.6).roundToInt()}"
-        // Wind (m/s): calm blues, teal and green breeze, yellow-brown fresh, red/purple storm (classic wind-map palette)
-        val WIND_SCALE = Scale(listOf(0.0 to rgb(98, 113, 183), 1.0 to rgb(57, 97, 159), 3.0 to rgb(74, 148, 169), 5.0 to rgb(77, 141, 123),
-            7.0 to rgb(83, 165, 83), 9.0 to rgb(53, 159, 53), 11.0 to rgb(167, 157, 81), 13.0 to rgb(159, 127, 58), 15.0 to rgb(161, 108, 92),
-            17.0 to rgb(129, 58, 78), 19.0 to rgb(175, 80, 136), 21.0 to rgb(117, 74, 147), 24.0 to rgb(109, 97, 163), 27.0 to rgb(68, 105, 141),
-            29.0 to rgb(92, 144, 152), 36.0 to rgb(125, 68, 165)), listOf(0.0, 5.0, 10.0, 15.0, 20.0, 30.0)) { kmh(it) }
+        // Wind for skiers (stops in km/h, stored in m/s): calm = clear map, then green -> yellow -> orange -> red (lifts may stop) -> purple (storm)
+        private fun k(kmh: Double) = kmh / 3.6
+        val WIND_SCALE = Scale(listOf(k(0.0) to Color.argb(0, 120, 200, 120), k(8.0) to Color.argb(0, 120, 200, 120), k(15.0) to Color.argb(150, 110, 200, 110),
+            k(25.0) to Color.argb(185, 205, 215, 60), k(35.0) to Color.argb(205, 250, 175, 40), k(45.0) to Color.argb(215, 240, 100, 40),
+            k(60.0) to Color.argb(225, 215, 40, 50), k(80.0) to Color.argb(235, 150, 40, 160), k(100.0) to Color.argb(240, 90, 30, 120)),
+            listOf(k(15.0), k(30.0), k(45.0), k(60.0), k(80.0))) { kmh(it) }
+        /** Plain words for a wind speed in m/s. */
+        fun windWord(ms: Double): String { val v = ms * 3.6; return when {
+            v < 10 -> "calm"; v < 20 -> "light"; v < 30 -> "breezy"; v < 45 -> "strong"; v < 60 -> "very strong · lifts may stop"; else -> "storm · lifts likely closed" } }
         // Temperature (°C): purples deep cold, blues to 0, greens mild, yellow-orange-red warm
         val TEMP_SCALE = Scale(listOf(-40.0 to rgb(162, 70, 145), -30.0 to rgb(143, 89, 169), -20.0 to rgb(157, 219, 217), -15.0 to rgb(106, 191, 181),
             -10.0 to rgb(100, 166, 189), -5.0 to rgb(93, 133, 198), 0.0 to rgb(68, 125, 99), 10.0 to rgb(128, 147, 24), 21.0 to rgb(243, 183, 4),
@@ -194,8 +198,8 @@ class WeatherLayer(private val ctx: Context, private val map: MapView) : Overlay
         val dirs = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         val windTxt = "${(hypot(u, vv) * 3.6).roundToInt()} km/h ${dirs[((from + 22.5) / 45).toInt() % 8]}"
         return when (l) {
-            Layer.WIND -> windTxt
-            Layer.GUST -> "gusts ${(v * 3.6).roundToInt()} km/h"
+            Layer.WIND -> "$windTxt · ${windWord(v)}"
+            Layer.GUST -> "gusts ${(v * 3.6).roundToInt()} km/h · ${windWord(v)}"
             Layer.TEMP -> "${"%.0f".format(v)} °C · wind $windTxt"
             Layer.SNOW -> "${"%.1f".format(v)} cm/h"
             Layer.RAIN -> "${"%.1f".format(v)} mm/h"
@@ -214,7 +218,7 @@ class WeatherLayer(private val ctx: Context, private val map: MapView) : Overlay
 
     // ---- drawing: colour field ----
     private var fieldBmp: Bitmap? = null
-    private val fieldPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 150 }
+    private val fieldPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 170 }
     private fun buildField(g: Grid, l: Layer): Bitmap {
         val W = 96; val bmp = Bitmap.createBitmap(W, W, Bitmap.Config.ARGB_8888); val px = IntArray(W * W); val sc = scale(l)
         for (y in 0 until W) for (x in 0 until W) px[y * W + x] = sc.colour(layerValue(g, l, x / (W - 1.0), y / (W - 1.0)))
@@ -226,7 +230,7 @@ class WeatherLayer(private val ctx: Context, private val map: MapView) : Overlay
     private val gxs = Array(P) { DoubleArray(TRAIL) }; private val gys = Array(P) { DoubleArray(TRAIL) }
     private val age = IntArray(P); private val life = IntArray(P)
     private val rnd = java.util.Random()
-    private val streak = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeCap = Paint.Cap.ROUND; strokeWidth = ctx.resources.displayMetrics.density * 1.3f }
+    private val streak = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 40, 60); strokeCap = Paint.Cap.ROUND; strokeWidth = ctx.resources.displayMetrics.density * 1.6f }
     private val seg = Array(TRAIL) { FloatArray(P * 4) }
     private fun resetParticles() { for (k in 0 until P) { age[k] = 0; life[k] = 0 } }
 
@@ -267,7 +271,7 @@ class WeatherLayer(private val ctx: Context, private val map: MapView) : Overlay
             }
         }
         for (s in 0 until TRAIL - 1) {
-            streak.alpha = (220 * (1 - s / (TRAIL - 1f))).toInt()
+            streak.alpha = (200 * (1 - s / (TRAIL - 1f))).toInt()
             c.drawLines(seg[s], 0, counts[s] * 4, streak)
         }
         if (!scheduled) { scheduled = true; mv.postInvalidateDelayed(40) }

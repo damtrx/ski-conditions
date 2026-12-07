@@ -500,7 +500,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(android.widget.HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled = false; addView(wxChips) },
                     LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                addView(Ui.iconButton(this@MainActivity, R.drawable.ic_remove, MUTED) { setWxLayer(null) }.apply { rotation = 45f },
+                addView(Ui.text(this@MainActivity, 18f, MUTED).apply { text = "✕"; gravity = Gravity.CENTER; isClickable = true; background = Ui.pressable(this@MainActivity, Color.TRANSPARENT, 18); setOnClickListener { setWxLayer(null) } },
                     LinearLayout.LayoutParams(px(36), px(36)))
             })
             addView(wxLegend, LinearLayout.LayoutParams(MATCH_PARENT, px(18)).apply { topMargin = px(8) })
