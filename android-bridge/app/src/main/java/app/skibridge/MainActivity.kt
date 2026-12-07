@@ -42,7 +42,10 @@ import java.util.concurrent.Executors
 
 /** Piste map with you on it, which run/lift you're on, conditions, and a route to any lift. */
 class MainActivity : Activity() {
-    companion object { val SUUNTO_PKGS = listOf("com.stt.android.suunto", "com.stt.android") }
+    companion object {
+        val BG = Color.rgb(15, 17, 21); val CARD = Color.argb(240, 24, 27, 33); val TILE = Color.rgb(32, 36, 44)
+        val MUTED = Color.rgb(150, 158, 172); val ACCENT = Color.rgb(46, 139, 255)
+    }
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var map: MapView
@@ -67,7 +70,10 @@ class MainActivity : Activity() {
     private var route: List<Element>? = null
     private var centred = false
     private var loading = false
-    private var pendingSync = false
+    private var camUrl: String? = null
+    private lateinit var camBtn: TextView
+    private lateinit var linkSwitch: android.widget.Switch
+    private var camMarker: Marker? = null
     private var cond: Conditions? = null
     private var condLoading = false
 
@@ -86,26 +92,35 @@ class MainActivity : Activity() {
         Configuration.getInstance().osmdroidBasePath = File(filesDir, "osmdroid")
         Configuration.getInstance().osmdroidTileCache = File(cacheDir, "tiles")
         dp = resources.displayMetrics.density
-        window.statusBarColor = Color.rgb(16, 18, 22)
-        window.navigationBarColor = Color.rgb(16, 18, 22)
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
 
         map = MapView(this).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
+            setTileSource(org.osmdroid.tileprovider.tilesource.XYTileSource("CartoLight", 0, 19, 256, ".png",
+                arrayOf("https://a.basemaps.cartocdn.com/rastertiles/voyager/", "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
+                        "https://c.basemaps.cartocdn.com/rastertiles/voyager/"), "© OpenStreetMap contributors © CARTO"))
+            isTilesScaledToDpi = true
             setMultiTouchControls(true)
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(14.0)
             controller.setCenter(GeoPoint(41.80, 23.45))
         }
 
-        // Top card: resort (tap to change), where you are, route
-        title = text(20f, Color.WHITE, bold = true).apply { text = "Finding you…  ▾" }
-        where = text(15f, Color.rgb(220, 224, 230))
-        routeText = text(14f, Color.rgb(0, 215, 255)).apply { visibility = View.GONE }
-        val topCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = round(Color.argb(235, 22, 25, 31), 18f)
-            setPadding(px(16), px(12), px(16), px(12)); elevation = px(6).toFloat()
+        // Top bar: menu, resort (tap to change) + where you are + route, webcams
+        title = text(19f, Color.WHITE, bold = true).apply { text = "Finding you…  ▾"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        where = text(14f, MUTED).apply { maxLines = 2 }
+        routeText = text(14f, ACCENT).apply { visibility = View.GONE }
+        val menuBtn = iconBtn("☰") { v -> openMenu(v) }
+        camBtn = iconBtn("📷") { openWebcams() }.apply { visibility = View.GONE }
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, px(6), 0)
             addView(title); addView(where); addView(routeText)
             setOnClickListener { pickResort() }
+        }
+        val topCard = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; background = round(CARD, 22f)
+            setPadding(px(8), px(10), px(10), px(10)); elevation = px(8).toFloat()
+            addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(camBtn)
         }
 
         // Round map buttons on the right
@@ -118,27 +133,30 @@ class MainActivity : Activity() {
         }
 
         // Bottom sheet: watch link, conditions, actions
-        linkPill = text(14f, Color.WHITE, bold = true).apply { setOnClickListener { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE } }
-        linkBtn = text(14f, Color.WHITE, bold = true).apply {
-            gravity = Gravity.CENTER; setPadding(px(14), px(8), px(14), px(8)); setOnClickListener { toggleBridge() }
+        linkPill = text(15f, Color.WHITE, bold = true).apply { setOnClickListener { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE } }
+        linkBtn = text(12f, MUTED)   // status line under the title
+        linkSwitch = android.widget.Switch(this).apply {
+            isChecked = linkWanted()
+            setOnCheckedChangeListener { _, on -> setLinkWanted(on) }
         }
         val linkRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(linkPill, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(linkBtn)
+            gravity = Gravity.CENTER_VERTICAL; background = round(TILE, 16f); setPadding(px(14), px(10), px(10), px(10))
+            addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; addView(linkPill); addView(linkBtn) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(linkSwitch)
         }
         logText = text(11f, Color.rgb(150, 158, 170)).apply { typeface = Typeface.MONOSPACE; setPadding(0, px(6), 0, 0) }
         val logBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; addView(logText) }
         logPanel = logBox
         val labels = listOf("LIFTS", "RUNS", "SNOW", "TOP", "BASE", "NEW SNOW")
-        tiles = labels.map { text(17f, Color.WHITE, bold = true).apply { text = "–"; maxLines = 1 } to text(10f, Color.rgb(140, 148, 160)).apply { text = it; letterSpacing = 0.06f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END } }
+        tiles = labels.map { text(20f, Color.WHITE, bold = true).apply { text = "–"; maxLines = 1 } to text(10f, MUTED).apply { text = it; letterSpacing = 0.08f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END } }
         val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(0, px(10), 0, px(4))
             for (r in 0..1) addView(LinearLayout(this@MainActivity).apply {
                 for (c in 0..2) {
                     val (v, l) = tiles[r * 3 + c]
                     addView(LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL; background = round(Color.rgb(34, 38, 46), 12f)
-                        setPadding(px(10), px(8), px(10), px(8)); addView(v); addView(l)
+                        orientation = LinearLayout.VERTICAL; background = round(TILE, 16f)
+                        setPadding(px(12), px(10), px(12), px(10)); addView(l); addView(v)
                     }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
                 }
             })
@@ -146,13 +164,12 @@ class MainActivity : Activity() {
         hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Loading conditions…"; setPadding(px(3), 0, 0, px(4)) }
         val actions = LinearLayout(this).apply {
             setPadding(0, px(8), 0, 0)
-            addView(pill("Go to lift", Color.rgb(0, 122, 255)) { pickLift() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(4) })
-            addView(pill("Sync to Suunto", Color.rgb(52, 58, 70)) { exportRoute() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(4) })
+            addView(pill("Go to a lift", ACCENT) { pickLift() }, LinearLayout.LayoutParams(0, px(52), 1f))
         }
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(Color.argb(240, 16, 18, 22)); cornerRadii = floatArrayOf(px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), 0f, 0f, 0f, 0f) }
-            setPadding(px(16), px(14), px(16), px(14)); elevation = px(8).toFloat()
+            background = GradientDrawable().apply { setColor(BG); cornerRadii = floatArrayOf(px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), 0f, 0f, 0f, 0f) }
+            setPadding(px(16), px(18), px(16), px(16)); elevation = px(8).toFloat()
             addView(linkRow); addView(logPanel); addView(grid); addView(hint); addView(actions)
         }
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
@@ -162,30 +179,95 @@ class MainActivity : Activity() {
             addView(fabs, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, px(12), px(28)) })
         }
         setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(16, 18, 22))
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(BG)
             addView(mapArea, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(sheet, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -px(20) })
         })
         renderLink()
-        pendingSync = intent?.getBooleanExtra(SyncReceiver.EXTRA_SYNC, false) == true
-        SyncReceiver.schedule(this)
 
         // Offline start: last resort from the phone's cache
         SkiData.lastResort(this)?.let { r -> io.execute { val m = try { SkiData.load(this, r, false) } catch (e: Exception) { null }; main.post { m?.let { show(it) } } } }
 
         val missing = perms.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1) else startLocation()
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1) else { startLocation(); autoLink() }
+    }
+
+    // --- watch link switch (on by default) ---
+    private fun linkWanted() = getSharedPreferences("ui", 0).getBoolean("link", true)
+    private fun setLinkWanted(on: Boolean) {
+        getSharedPreferences("ui", 0).edit().putBoolean("link", on).apply()
+        if (on != BridgeService.running) toggleBridge()
+    }
+    private fun autoLink() {
+        val ok = Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
+        if (linkWanted() && ok && !BridgeService.running) toggleBridge()
+    }
+
+    // --- hamburger menu (room for more later) ---
+    private fun openMenu(anchor: View) {
+        val pm = android.widget.PopupMenu(this, anchor)
+        pm.menu.add(0, 1, 0, "Ski resorts")
+        pm.menu.add(0, 2, 1, "Go to a lift")
+        pm.menu.add(0, 3, 2, "Webcams").isEnabled = camUrl != null
+        pm.menu.add(0, 4, 3, "Watch link log")
+        pm.menu.add(0, 5, 4, "About SkiBridge")
+        pm.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams()
+                4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SkiBridge")
+                    .setMessage("Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap. Base map © CARTO. Weather: Open-Meteo. Lift status and webcams: skiresort.info.")
+                    .setPositiveButton("OK", null).show()
+            }
+            true
+        }
+        pm.show()
+    }
+
+    /** Camera button + map marker when the resort has a webcam page. */
+    private fun findWebcams(m: ResortMap) {
+        camUrl = null; camBtn.visibility = View.GONE
+        camMarker?.let { map.overlays.remove(it) }; camMarker = null
+        io.execute {
+            val url = try { SkiresortInfo.webcams(m.resort) } catch (e: Exception) { null }
+            main.post {
+                if (url == null || resort?.resort != m.resort) return@post
+                camUrl = url; camBtn.visibility = View.VISIBLE
+                camMarker = Marker(map).apply {
+                    position = GeoPoint(m.resort.lat, m.resort.lon); title = "Webcams"
+                    icon = android.graphics.drawable.BitmapDrawable(resources, camBitmap())
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    setOnMarkerClickListener { _, _ -> openWebcams(); true }
+                }
+                map.overlays.add(camMarker); map.invalidate()
+            }
+        }
+    }
+
+    private fun camBitmap(): android.graphics.Bitmap {
+        val n = px(40); val b = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        c.drawCircle(n / 2f, n / 2f, n / 2f - 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+        c.drawCircle(n / 2f, n / 2f, n / 2f - 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT; style = Paint.Style.STROKE; strokeWidth = px(2).toFloat() })
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = n * 0.5f; textAlign = Paint.Align.CENTER }
+        c.drawText("📷", n / 2f, n / 2f - (tp.descent() + tp.ascent()) / 2, tp)
+        return b
+    }
+
+    private fun openWebcams() {
+        val m = resort ?: return
+        camUrl?.let { u -> try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (e: Exception) { toast("No browser found") } } ?: openWebcams(m.resort)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        autoLink()
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) startLocation()
         else where.text = "SkiBridge needs location permission."
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent); setIntent(intent)
-        if (intent.getBooleanExtra(SyncReceiver.EXTRA_SYNC, false)) { if (resort != null) exportRoute() else pendingSync = true }
     }
 
     override fun onResume() {
@@ -349,10 +431,10 @@ class MainActivity : Activity() {
             else -> Color.rgb(255, 179, 0) to "Waiting for watch…"
         }
         linkPill.text = SpannableStringBuilder("●  ").apply {
-            setSpan(ForegroundColorSpan(dotColour), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); append(label); append("  ▾")
+            setSpan(ForegroundColorSpan(dotColour), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); append("Watch link")
         }
-        linkBtn.text = if (on) "Stop" else "Start link"
-        linkBtn.background = round(if (on) Color.rgb(52, 58, 70) else Color.rgb(52, 199, 89), 20f)
+        linkBtn.text = label + "  ·  tap for log"
+        if (linkSwitch.isChecked != on && on) linkSwitch.isChecked = true
         logText.text = (listOf(lines.firstOrNull() ?: "") + lines.drop(1) + listOfNotNull(sn?.error?.let { "note: $it" }))
             .filter { it.isNotBlank() }.joinToString("\n").ifBlank { "No Bluetooth events yet" }
 
@@ -388,6 +470,11 @@ class MainActivity : Activity() {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); background = round(bg, 24f)
         isClickable = true; setOnClickListener { f() }
     }
+    private fun iconBtn(t: String, f: (View) -> Unit) = TextView(this).apply {
+        text = t; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        background = round(TILE, 20f); isClickable = true; setOnClickListener { f(it) }
+        layoutParams = LinearLayout.LayoutParams(px(44), px(44))
+    }
     private fun fab(t: String, size: Float = 20f, f: () -> Unit) = TextView(this).apply {
         text = t; textSize = size; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(30, 34, 40)); gravity = Gravity.CENTER
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
@@ -395,29 +482,37 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(px(46), px(46)).apply { setMargins(0, px(5), 0, px(5)) }
     }
 
-    private fun colour(e: Element): Int = if (e.isLift) Color.rgb(255, 200, 0) else when (e.kind) {
-        "novice" -> Color.rgb(40, 170, 70); "easy" -> Color.rgb(30, 100, 255)
-        "intermediate" -> Color.rgb(230, 30, 30); "advanced", "expert" -> Color.BLACK
-        "freeride" -> Color.rgb(255, 140, 0); else -> Color.DKGRAY
+    private fun colour(e: Element): Int = if (e.isLift) Color.rgb(30, 30, 34) else when (e.kind) {
+        "novice" -> Color.rgb(0, 168, 84); "easy" -> Color.rgb(20, 90, 255)
+        "intermediate" -> Color.rgb(235, 30, 45); "advanced", "expert" -> Color.rgb(15, 15, 18)
+        "freeride" -> Color.rgb(255, 130, 0); else -> Color.rgb(110, 110, 120)
     }
 
     private fun show(m: ResortMap) {
         resort = m; graph = SkiGraph(m); current = null; target = null; route = null
-        if (pendingSync) { pendingSync = false; main.post { exportRoute() } }
         map.overlays.removeAll { it is Polyline }
         for (e in m.elements) {
+            // white casing under every line so it stands out on the base map
+            map.overlays.add(0, Polyline(map).apply {
+                setPoints(e.lat.indices.map { GeoPoint(e.lat[it], e.lon[it]) })
+                outlinePaint.color = Color.WHITE; outlinePaint.strokeWidth = if (e.isLift) 9f else 15f
+                outlinePaint.strokeCap = Paint.Cap.ROUND
+                setOnClickListener { _, _, _ -> false }
+            })
             val pl = Polyline(map)
             pl.setPoints(e.lat.indices.map { GeoPoint(e.lat[it], e.lon[it]) })
             pl.outlinePaint.color = colour(e)
-            pl.outlinePaint.strokeWidth = if (e.isLift) 8f else 9f
+            pl.outlinePaint.strokeWidth = if (e.isLift) 5f else 9f
+            pl.outlinePaint.strokeCap = Paint.Cap.ROUND
             if (e.isLift) pl.outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 10f), 0f)
             pl.title = (if (e.isLift) "Lift: " else "Run: ") + e.name + (if (!e.isLift && e.kind.isNotBlank()) " (${e.kind})" else "")
             if (e.isLift) pl.setOnClickListener { _, _, _ -> liftTapped(e); true }
-            map.overlays.add(0, pl)
+            map.overlays.add(map.overlays.size.coerceAtMost(map.overlays.indexOfFirst { it !is Polyline }.let { if (it < 0) map.overlays.size else it }), pl)
         }
         updatePosition(); map.invalidate()
         if (cond?.info?.resort != m.resort) { cond = null; renderLink() }
         loadConditions(m)
+        findWebcams(m)
     }
 
     /** Fetches weather (Open-Meteo) and lift/slope status straight from the phone: no watch link needed. */
@@ -512,61 +607,6 @@ class MainActivity : Activity() {
             map.overlays.add(routeLine)
         }
         updatePosition(); map.invalidate()
-    }
-
-    /**
-     * The day's file for the watch: route to the chosen lift (or base to top) plus waypoints named
-     * with today's conditions. Opened in the Suunto app, it syncs to the watch map like any route.
-     */
-    private fun exportRoute() {
-        val m = resort ?: run { toast("No resort loaded"); return }
-        val l = here
-        toast("Syncing today's conditions to Suunto…")
-        io.execute {
-            val snapCond = cond?.takeIf { it.info.resort == m.resort }
-            val info = snapCond?.info ?: infoFromMap(m)
-            val top = snapCond?.top ?: try { OpenMeteo.weather(info.topLat, info.topLon, info.topEle) } catch (e: Exception) { null }
-            val base = snapCond?.base ?: try { OpenMeteo.weather(info.baseLat, info.baseLon, info.baseEle) } catch (e: Exception) { null }
-            val live = snapCond?.status ?: statusProviders.firstNotNullOfOrNull { p -> try { p.status(m.resort) } catch (e: Exception) { null } }
-            fun t(w: Weather?) = w?.tempC?.let { "%.0fC".format(it) } ?: "?C"
-            val snowTop = live?.snowTopCm ?: top?.snowDepthCm
-            val snowBase = live?.snowBaseCm ?: base?.snowDepthCm
-            val w = ArrayList<Gpx.Wpt>()
-            // Waypoint names are what the watch shows: keep them short.
-            w += Gpx.Wpt(m.resort.lat, m.resort.lon,
-                if (live?.liftsOpen != null) "LIFTS ${live.liftsOpen}/${live.liftsTotal} OPEN" else "LIFTS ${info.liftsTotal} (NO STATUS)")
-            if (live?.kmOpen != null) w += Gpx.Wpt(info.baseLat + 0.0004, info.baseLon, "SLOPES ${live.kmOpen}/${live.kmTotal} KM")
-            w += Gpx.Wpt(info.topLat, info.topLon, "TOP ${t(top)} SNOW ${snowTop ?: "?"}CM W${top?.windKmh?.toInt() ?: "?"}")
-            w += Gpx.Wpt(info.baseLat, info.baseLon, "BASE ${t(base)} SNOW ${snowBase ?: "?"}CM NEW ${top?.newSnow24hCm ?: "?"}")
-            val day = java.text.SimpleDateFormat("dd.MM", java.util.Locale.US).format(java.util.Date())
-            val tg = target; val r = route
-            val gpx: String; val nm: String
-            if (tg != null && r != null && l != null) {
-                nm = "${m.resort.name} $day TO ${tg.name}".take(60)
-                gpx = Gpx.route(nm, l.latitude, l.longitude, r, w)
-            } else {
-                nm = "${m.resort.name} $day".take(60)
-                gpx = Gpx.route(nm, info.baseLat, info.baseLon, emptyList(), w).replace("</trkseg>",
-                    "<trkpt lat=\"%.6f\" lon=\"%.6f\"/>\n</trkseg>".format(java.util.Locale.US, info.topLat, info.topLon))
-            }
-            val dir = File(cacheDir, "routes").apply { mkdirs() }
-            val f = File(dir, nm.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-') + ".gpx")
-            f.writeText(gpx)
-            main.post {
-                val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/gpx+xml"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                // Straight to the Suunto app when it's installed; otherwise let the user pick.
-                val direct = SUUNTO_PKGS.firstNotNullOfOrNull { pkg ->
-                    listOf(Intent(send).setPackage(pkg),
-                        Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/gpx+xml").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).setPackage(pkg))
-                        .firstOrNull { it.resolveActivity(packageManager) != null }
-                }
-                try { startActivity(direct ?: Intent.createChooser(send, "Sync to Suunto")) }
-                catch (e: Exception) { startActivity(Intent.createChooser(send, "Sync to Suunto")) }
-            }
-        }
     }
 
     private fun toggleBridge() {
