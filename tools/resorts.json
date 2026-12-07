@@ -1,0 +1,5 @@
+[
+  {"id": 0, "name": "BANSKO",    "lat": 41.795, "lon": 23.440, "radius_m": 6000},
+  {"id": 1, "name": "BOROVETS",  "lat": 42.235, "lon": 23.590, "radius_m": 6000},
+  {"id": 2, "name": "PAMPOROVO", "lat": 41.640, "lon": 24.690, "radius_m": 5000}
+]
