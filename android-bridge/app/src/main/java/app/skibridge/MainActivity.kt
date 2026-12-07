@@ -128,7 +128,7 @@ class MainActivity : Activity() {
         val logBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; addView(secureBtn); addView(logText) }
         logPanel = logBox
         val labels = listOf("LIFTS", "RUNS", "SNOW", "TOP", "BASE", "NEW SNOW")
-        tiles = labels.map { text(17f, Color.WHITE, bold = true).apply { text = "–" } to text(10f, Color.rgb(140, 148, 160)).apply { text = it; letterSpacing = 0.08f } }
+        tiles = labels.map { text(17f, Color.WHITE, bold = true).apply { text = "–"; maxLines = 1 } to text(10f, Color.rgb(140, 148, 160)).apply { text = it; letterSpacing = 0.06f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END } }
         val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(0, px(10), 0, px(4))
             for (r in 0..1) addView(LinearLayout(this@MainActivity).apply {
@@ -153,11 +153,16 @@ class MainActivity : Activity() {
             setPadding(px(16), px(14), px(16), px(14)); elevation = px(8).toFloat()
             addView(linkRow); addView(logPanel); addView(grid); addView(hint); addView(actions)
         }
-        setContentView(FrameLayout(this).apply {
+        // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
+        val mapArea = FrameLayout(this).apply {
             addView(this@MainActivity.map as View, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(topCard, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP).apply { setMargins(px(12), px(12), px(12), 0) })
-            addView(fabs, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = px(12) })
-            addView(sheet, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+            addView(fabs, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, px(12), px(28)) })
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(16, 18, 22))
+            addView(mapArea, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(sheet, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -px(20) })
         })
         renderLink()
 
@@ -307,13 +312,16 @@ class MainActivity : Activity() {
         fun t(i: Int, s: String) { tiles[i].first.text = s }
         if (c == null) { for (i in tiles.indices) t(i, "–"); return }
         val i = c.info
-        t(0, "${c.status?.liftsOpen ?: "?"}/${i.liftsTotal}")
-        t(1, "${c.status?.runsOpen ?: "?"}/${i.runsTotal}")
+        val live = c.status
+        t(0, if (live?.liftsOpen != null) "${live.liftsOpen}/${i.liftsTotal}" else "${i.liftsTotal}")
+        t(1, if (live?.runsOpen != null) "${live.runsOpen}/${i.runsTotal}" else "${i.runsTotal}")
+        tiles[0].second.text = if (live?.liftsOpen != null) "LIFTS OPEN" else "LIFTS"
+        tiles[1].second.text = if (live?.runsOpen != null) "RUNS OPEN" else "RUNS"
         t(2, c.top?.snowDepthCm?.let { "$it cm" } ?: "–")
-        t(3, c.top?.tempC?.let { "%.0f°".format(it) + (c.top?.windKmh?.let { w -> " · ${w.toInt()} km/h" } ?: "") } ?: "–")
+        t(3, c.top?.tempC?.let { "%.0f°".format(it) } ?: "–")
         t(4, c.base?.tempC?.let { "%.0f°".format(it) } ?: "–")
         t(5, c.top?.newSnow24hCm?.let { "$it cm" } ?: "–")
-        tiles[3].second.text = "TOP " + (i.topEle?.let { "${it.toInt()} M" } ?: "")
+        tiles[3].second.text = "TOP " + (i.topEle?.let { "${it.toInt()} M" } ?: "") + (c.top?.windKmh?.let { " · ${it.toInt()} KM/H" } ?: "")
         tiles[4].second.text = "BASE " + (i.baseEle?.let { "${it.toInt()} M" } ?: "")
     }
 
