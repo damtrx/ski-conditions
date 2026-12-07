@@ -120,6 +120,19 @@ object Osm {
     }
 }
 
+/** Lift/run counts and top/bottom lift stations from already-loaded map data (no Overpass). */
+fun infoFromMap(m: ResortMap): ResortInfo {
+    val lifts = m.lifts
+    val names = m.elements.filter { !it.isLift && it.name != "RUN" }.map { it.name }.toSet()
+    val runs = if (names.isNotEmpty()) names.size else m.elements.count { !it.isLift }
+    val ends = lifts.flatMap { listOf(it.lat.first() to it.lon.first(), it.lat.last() to it.lon.last()) }.take(100)
+    if (ends.isEmpty()) return ResortInfo(m.resort, 0, runs, m.resort.lat, m.resort.lon, null, m.resort.lat, m.resort.lon, null)
+    val ele = try { OpenMeteo.elevations(ends) } catch (e: Exception) { null }
+    if (ele == null) return ResortInfo(m.resort, lifts.size, runs, m.resort.lat, m.resort.lon, null, m.resort.lat, m.resort.lon, null)
+    val iMax = ele.indices.maxByOrNull { ele[it] }!!; val iMin = ele.indices.minByOrNull { ele[it] }!!
+    return ResortInfo(m.resort, lifts.size, runs, ends[iMax].first, ends[iMax].second, ele[iMax], ends[iMin].first, ends[iMin].second, ele[iMin])
+}
+
 /** Weather and modelled snow from Open-Meteo (free, no key). Snow depth is a model value, not the resort's report. */
 object OpenMeteo {
     fun elevations(pts: List<Pair<Double, Double>>): List<Double> {

@@ -112,11 +112,12 @@ class BridgeService : Service() {
         io.execute {
             try {
                 if (needResort) {
-                    val r = Osm.nearestResort(loc.latitude, loc.longitude, RESORT_RADIUS_M)
+                    val r = SkiData.nearby(this, loc.latitude, loc.longitude, RESORT_RADIUS_M).firstOrNull()?.first
                     lookupAt = loc
                     if (r == null) { info = null; lastError = "No ski area within ${RESORT_RADIUS_M / 1000} km" }
-                    else if (info?.resort?.osmId != r.osmId) {
-                        info = Osm.resortInfo(r); weatherAt = 0; statusAt = 0
+                    else if (info?.resort != r) {
+                        val m = SkiData.load(this, r)
+                        info = if (m != null) infoFromMap(m) else null; weatherAt = 0; statusAt = 0
                     }
                 }
                 val i = info
