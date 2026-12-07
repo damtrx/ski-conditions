@@ -440,7 +440,7 @@ class MainActivity : Activity() {
     // --- status bubble on your dot ---
     private fun myStatusLine(l: Location?): String {
         val c = current
-        val run = if (c != null && !c.isLift) c.name.ifBlank { (if (c.kind.isBlank()) "a" else "a ${c.kind}") + " run" } else null
+        val run = if (c != null && !c.isLift) c.name.ifBlank { (if (c.kind.isBlank()) "a" else (if (c.kind.first().lowercaseChar() in "aeiou") "an " else "a ") + c.kind) + " run" } else null
         return Chat.statusLine(this, if (c?.isLift == true) c.name.ifBlank { "the lift" } else null, run, l?.speed ?: 0f)
     }
 
