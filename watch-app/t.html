@@ -13,6 +13,7 @@
     function showPage() {
       var i;
       for (i = 0; i < PAGES; i++) { vis('#p' + i, page === i); }
+      setText('#pg', ['o . .', '. o .', '. . o'][page]);
       showMap(); showNav();
     }
     function showMap() {
@@ -93,7 +94,7 @@
       <div class="sp-t-s" style="top:76%;left:50%;width:42%;height:8%;text-align:center;color:#00D7FF;">
         <eval input="/Weather/Future/3.weatherType" outputFormat="keyValue 0=CLEAR|1=FEW CLOUDS|2=CLOUDY|3=OVERCAST|4=SHOWERS|5=RAIN|6=THUNDER|7=SNOW|8=FOG" default="" />
       </div>
-      <div class="sp-t-s" style="top:88%;left:20%;width:60%;height:7%;text-align:center;color:#888888;">DOWN = MAP</div>
+      <div class="sp-t-s" style="top:87%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">LAP BUTTON = MAP  v0.5</div>
     </div>
 
     <!-- PAGE 1: piste map + your position -->
@@ -119,6 +120,9 @@
       <div class="sp-t-s" style="top:67%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">NEXT</div>
       <div id="hop" class="sp-t-m" style="top:74%;left:8%;width:84%;height:10%;text-align:center;color:#00D7FF;"></div>
     </div>
+
+    <!-- Page indicator -->
+    <div id="pg" class="sp-t-s" style="top:93%;left:35%;width:30%;height:6%;text-align:center;color:#00D7FF;">o . .</div>
 
     <!-- Tap: next page (on the route page: next lift) -->
     <div style="top:0px;left:0px;width:100%;height:100%;" onTap="$.put('/Zapp/{zapp_index}/Event', 5, null, 'int32');"></div>

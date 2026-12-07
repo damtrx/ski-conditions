@@ -152,6 +152,12 @@ function evaluate(input, output) {
   }
 }
 
+// Lap button (middle right): next page. The system button event, so it works even when the
+// watch keeps Down for itself during an exercise. (Also marks a lap - one per run is handy.)
+function onLap(input, output) {
+  output.page = ((output.page || 0) + 1) % 3;
+}
+
 // Buttons and taps from t.html: 3 = Down (next page), 5 = tap (next lift on the route page, else next page)
 function onEvent(input, output, eventId) {
   if (eventId === 3 || (eventId === 5 && output.page !== 2)) {
