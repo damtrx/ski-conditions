@@ -101,7 +101,7 @@ def write_graph(r, elems, lat_c, lon_c, scale):
         e["m"] = simplify([loc(p) for p in e["g"]], 8)
         e["len"] = sum(math.dist(a, b) for a, b in zip(e["m"], e["m"][1:]))
     n = len(elems)
-    JOIN = 80.0
+    JOIN = 120.0
 
     def near_poly(p, poly):
         best = 1e18
@@ -147,7 +147,7 @@ def write_graph(r, elems, lat_c, lon_c, scale):
     data = {
         "c": [round(lat_c, 6), round(lon_c, 6)],
         "mpp": round(1 / scale * m_per_deg, 3),
-        "e": [[e["k"], e["n"], e["d"][:4], [int(round(v)) for p in e["m"] for v in p]] for e in elems],
+        "e": [[e["k"], e["n"], e["d"], [int(round(v)) for p in e["m"] for v in p]] for e in elems],
         "lifts": lifts,
         "nh": nh,
     }
