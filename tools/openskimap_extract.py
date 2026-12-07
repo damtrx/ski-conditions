@@ -11,6 +11,7 @@ import gzip, json, os, re, sys, urllib.request, unicodedata
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = "https://tiles.openskimap.org/geojson/"
 COUNTRIES = {"BG"}                 # ISO codes to bundle; add more here
+BBOX = {"BG": (41.2, 44.3, 22.3, 28.7)}   # fallback when a feature has no country code
 WATCH = {"bansko": 0, "borovets": 1, "pamporovo": 2}   # name -> watch map id
 TMP = os.environ.get("RUNNER_TEMP", "/tmp")
 
@@ -60,16 +61,25 @@ def main():
     keep = {}
     for a in areas:
         p = a["properties"]
-        locs = p.get("location") or {}
-        cc = (locs.get("iso3166_1Alpha2") or "").upper()
-        if cc not in COUNTRIES or a["geometry"]["type"] not in ("Point", "Polygon", "MultiPolygon"):
-            continue
         g = a["geometry"]
+        if g is None or g["type"] not in ("Point", "Polygon", "MultiPolygon"):
+            continue
         if g["type"] == "Point":
             lon, lat = g["coordinates"]
         else:
             ring = g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"][0][0]
             lon = sum(c[0] for c in ring) / len(ring); lat = sum(c[1] for c in ring) / len(ring)
+        txt = json.dumps(p.get("location") or p.get("places") or "")
+        m = re.search(r'"iso3166_1Alpha2"\s*:\s*"([A-Z]{2})"', txt)
+        cc = m.group(1) if m else ""
+        if not cc:
+            for c, (s0, n0, w0, e0) in BBOX.items():
+                if s0 <= lat <= n0 and w0 <= lon <= e0:
+                    cc = c
+        if "BANSKO" in ascii_name(p.get("name") or "") and not keep:
+            print("sample ski area properties:", json.dumps(p)[:800], flush=True)
+        if cc not in COUNTRIES:
+            continue
         keep[p["id"]] = {"id": p["id"], "name": ascii_name(p.get("name") or "SKI AREA"), "lat": round(lat, 5),
                          "lon": round(lon, 5), "country": cc, "r": [], "l": []}
     print("ski areas kept", len(keep), flush=True)
