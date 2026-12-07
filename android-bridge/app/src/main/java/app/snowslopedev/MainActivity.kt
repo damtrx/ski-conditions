@@ -352,12 +352,14 @@ class MainActivity : Activity() {
         pm.menu.add(0, 3, 2, "Webcams").isEnabled = camUrl != null
         pm.menu.add(0, 4, 3, "Watch link log")
         pm.menu.add(0, 9, 4, if (showNorth()) "Hide north arrow" else "Show north arrow")
+        pm.menu.add(0, 11, 0, "Your status bubble")
         pm.menu.add(0, 10, 4, "Check for updates")
         pm.menu.add(0, 5, 4, "About SnowSlope-DEV")
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget(); 7 -> startActivity(Intent(this, ChatActivity::class.java)); 8 -> openForecast()
                 10 -> Updater.check(this, manual = true)
+                11 -> editStatus()
                 9 -> { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }
                 4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SnowSlope-DEV " + packageManager.getPackageInfo(packageName, 0).versionName)
@@ -432,6 +434,45 @@ class MainActivity : Activity() {
         updateCompass()
         (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         map.onPause(); super.onPause()
+    }
+
+    // --- status bubble on your dot ---
+    private fun myStatusLine(l: Location?): String {
+        val c = current
+        return Chat.statusLine(this, if (c?.isLift == true) c.name.ifBlank { "the lift" } else null,
+            if (c != null && !c.isLift) c.name.ifBlank { null } else null, l?.speed ?: 0f)
+    }
+
+    private fun editStatus() {
+        val field = Ui.field(this, "What's on your mind?", Chat.myStatus(this)).apply { filters = arrayOf(android.text.InputFilter.LengthFilter(60)) }
+        var board = Chat.snowboard(this)
+        val ski = Ui.text(this, 14f, Ui.ON, 600); val snb = Ui.text(this, 14f, Ui.ON, 600)
+        fun paint() {
+            for ((v, on) in listOf(ski to !board, snb to board)) { v.background = round(if (on) Ui.PRIMARY_C else Ui.SURFACE_TOP, 18f); v.setTextColor(if (on) Ui.ON_PRIMARY_C else Ui.ON) }
+        }
+        ski.apply { text = "⛷️  Ski"; gravity = Gravity.CENTER; setPadding(px(14), px(10), px(14), px(10)); setOnClickListener { board = false; paint() } }
+        snb.apply { text = "🏂  Snowboard"; gravity = Gravity.CENTER; setPadding(px(14), px(10), px(14), px(10)); setOnClickListener { board = true; paint() } }
+        paint()
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Ui.text(this@MainActivity, 13f, MUTED).apply { text = "Shown in a bubble over your dot, for you and your friends. Leave it empty for fun automatic lines." ; setPadding(0, 0, 0, px(12)) })
+            addView(field)
+            addView(Ui.label(this@MainActivity, "I ride"), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(16); bottomMargin = px(8) })
+            addView(LinearLayout(this@MainActivity).apply {
+                addView(ski, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) }); addView(snb, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            })
+        }
+        val done = {
+            Chat.setSnowboard(this, board); lastPosPost = 0L
+            me?.status = myStatusLine(here); map.invalidate()
+            here?.let { Chat.postPosition(this, it.latitude, it.longitude, current?.name ?: (resort?.resort?.name ?: ""), myStatusLine(it)) }
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Your status").setView(LinearLayout(this).apply {
+            setPadding(px(20), px(8), px(20), 0); addView(col, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        })
+            .setPositiveButton("Save") { _, _ -> Chat.setStatus(this, field.text.toString()); done() }
+            .setNeutralButton("Auto") { _, _ -> Chat.setStatus(this, ""); done() }
+            .setNegativeButton("Cancel", null).show()
     }
 
     // --- weather on the map ---
@@ -539,16 +580,21 @@ class MainActivity : Activity() {
                     friendMarkers += Marker(map).apply {
                         position = GeoPoint(f.lat, f.lon); title = f.name
                         snippet = listOf(f.on, "${(now - f.ts) / 60000} min ago").filter { it.isNotBlank() }.joinToString(" · ")
-                        val pin = px(34); val ring = Color.rgb(255, 60, 240)
-                        val ph = Avatars.cached(f.uid)
-                        icon = android.graphics.drawable.BitmapDrawable(resources, if (ph != null) Avatars.round(ph, pin, ring, px(3).toFloat()) else friendBitmap(f.name))
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                        if (ph == null) Avatars.get(this@MainActivity, f.uid) { b ->
-                            if (b != null) { icon = android.graphics.drawable.BitmapDrawable(resources, Avatars.round(b, pin, ring, px(3).toFloat())); map.invalidate() }
+                        val mk = this
+                        fun pin(photo: android.graphics.Bitmap?) {
+                            val (bmp, ax, ay) = MapPins.friend(f.name, f.st, photo, dp)
+                            mk.icon = android.graphics.drawable.BitmapDrawable(resources, bmp); mk.setAnchor(ax, ay)
                         }
+                        val ph = Avatars.cached(f.uid)
+                        pin(ph)
+                        if (ph == null) Avatars.get(this@MainActivity, f.uid) { b -> if (b != null) { pin(b); map.invalidate() } }
+                        setInfoWindow(null)
+                        setOnMarkerClickListener { _, _ -> toast(listOf(f.name, f.st, snippet).filter { it.isNotBlank() }.joinToString("\n")); true }
                     }
                 }
-                map.overlays.addAll(friendMarkers); map.invalidate()
+                map.overlays.addAll(friendMarkers)
+                me?.let { map.overlays.remove(it); map.overlays.add(it) }
+                map.invalidate()
             }
         }
     }
@@ -592,8 +638,8 @@ class MainActivity : Activity() {
         here = l
         if (friendList.isNotEmpty()) renderFriendStrip()
         val p = GeoPoint(l.latitude, l.longitude)
-        val m = me ?: MyLocation(dp).also { map.overlays.add(it); me = it }
-        m.fix = l; m.heading = heading
+        val m = me ?: MyLocation(dp).also { map.overlays.add(it); me = it; it.onTap = { editStatus() } }
+        m.fix = l; m.heading = heading; m.name = Chat.myName(this); m.status = myStatusLine(l)
         // keep the dot above pistes, routes and friends
         if (map.overlays.lastOrNull() !== m) { map.overlays.remove(m); map.overlays.add(m) }
         if (!centred) { map.controller.setCenter(p); centred = true }
@@ -602,7 +648,7 @@ class MainActivity : Activity() {
         val movedPos = lastPosAt?.distanceTo(l) ?: Float.MAX_VALUE
         if (Chat.visibleCodes(this).isNotEmpty() && ((since > 30_000 && movedPos > 25f) || since > 120_000)) {
             lastPosPost = System.currentTimeMillis(); lastPosAt = l
-            Chat.postPosition(this, l.latitude, l.longitude, current?.name ?: (resort?.resort?.name ?: ""))
+            Chat.postPosition(this, l.latitude, l.longitude, current?.name ?: (resort?.resort?.name ?: ""), myStatusLine(l))
         }
         val r = resort
         if (autoPick && (r == null || distanceM(l.latitude, l.longitude, r.resort.lat, r.resort.lon) > 15000)) autoResort(l) else updatePosition()

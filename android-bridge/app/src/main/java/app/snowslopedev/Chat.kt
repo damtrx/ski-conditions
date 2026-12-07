@@ -28,7 +28,7 @@ object Chat {
     data class Msg(val uid: String, val name: String, val text: String, val ts: Long, val pending: Boolean = false)
     /** Per member: newest message time their phone received (got) and read on the chat screen (read). */
     data class Receipt(val name: String, val got: Long, val read: Long)
-    data class Friend(val uid: String, val name: String, val lat: Double, val lon: Double, val ts: Long, val on: String)
+    data class Friend(val uid: String, val name: String, val lat: Double, val lon: Double, val ts: Long, val on: String, val st: String = "")
 
     private const val ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("chat", 0)
@@ -58,6 +58,30 @@ object Chat {
     fun setName(ctx: Context, n: String) = prefs(ctx).edit().putString("name", n.trim().take(30)).apply()
     fun sharing(ctx: Context) = prefs(ctx).getBoolean("share", true)
     fun setSharing(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("share", on).apply()
+    // ---- status bubble ("what's on your mind"); empty = auto-generated ski/snowboard line ----
+    fun myStatus(ctx: Context): String = prefs(ctx).getString("status", "") ?: ""
+    fun setStatus(ctx: Context, s: String) = prefs(ctx).edit().putString("status", s.trim().take(60)).apply()
+    fun snowboard(ctx: Context) = prefs(ctx).getBoolean("board", false)
+    fun setSnowboard(ctx: Context, b: Boolean) = prefs(ctx).edit().putBoolean("board", b).apply()
+
+    private val SKI = listOf("Carving all day 🎿", "Hunting fresh powder ❄️", "One more run!", "Bluebird day ☀️", "Legs on fire 🔥",
+        "Send it! 🚀", "First chair crew ⛷️", "Lost a pole, brb", "Après-ski soon? 🍻", "Pizza… french fries… pizza 🍕",
+        "Edges sharp, mind sharper", "Moguls are my cardio", "Hot chocolate break ☕", "Who's up for black runs?")
+    private val BOARD = listOf("Shredding the pow 🏂", "Buttering around 🧈", "Sitting in the snow, as usual 😅", "Strapping in…",
+        "Hunting kickers 🚀", "Tree run time 🌲", "One more run!", "Bluebird day ☀️", "Catching edges & vibes",
+        "Goofy and proud", "Park lap? 🛹", "Après soon? 🍻", "Waiting for the skiers 😎", "Hot chocolate break ☕")
+    /** The bubble text: your own words, else a line that fits what you're doing (on a lift, fast, or a rotating fun one). */
+    fun statusLine(ctx: Context, onLift: String?, onRun: String?, speedMs: Float): String {
+        myStatus(ctx).takeIf { it.isNotBlank() }?.let { return it }
+        val board = snowboard(ctx)
+        if (onLift != null) return listOf("Chairlift chill on $onLift 🚡", "Going up: $onLift", "Lift time, phone time 📱")[(System.currentTimeMillis() / 600_000 % 3).toInt()]
+        if (speedMs > 14f) return "Flying at ${(speedMs * 3.6).toInt()} km/h 💨"
+        if (onRun != null && speedMs > 3f) return (if (board) "Shredding $onRun 🏂" else "Carving $onRun 🎿")
+        val l = if (board) BOARD else SKI
+        val k = System.currentTimeMillis() / 900_000 + Math.abs((uid() ?: myName(ctx)).hashCode())
+        return l[(k % l.size).toInt()]
+    }
+
     fun uid(): String? = try { FirebaseAuth.getInstance().currentUser?.uid } catch (e: Exception) { null }
 
     private fun db() = FirebaseFirestore.getInstance()
@@ -184,10 +208,10 @@ object Chat {
     }
 
     /** Your position to every visible group (only while sharing is on). */
-    fun postPosition(ctx: Context, lat: Double, lon: Double, on: String) {
+    fun postPosition(ctx: Context, lat: Double, lon: Double, on: String, st: String = "") {
         val u = uid() ?: return
         if (!sharing(ctx)) return
-        val doc = mapOf("name" to myName(ctx), "lat" to lat, "lon" to lon, "ts" to System.currentTimeMillis(), "on" to on.take(40))
+        val doc = mapOf("name" to myName(ctx), "lat" to lat, "lon" to lon, "ts" to System.currentTimeMillis(), "on" to on.take(40), "st" to st.take(60))
         for (c in visibleCodes(ctx)) db().collection("groups").document(c).collection("pos").document(u).set(doc)
     }
 
@@ -201,7 +225,7 @@ object Chat {
                 per[c] = s.documents.mapNotNull { d ->
                     if (d.id == me) return@mapNotNull null
                     Friend(d.id, d.getString("name") ?: "?", d.getDouble("lat") ?: return@mapNotNull null,
-                        d.getDouble("lon") ?: return@mapNotNull null, d.getLong("ts") ?: 0, d.getString("on") ?: "")
+                        d.getDouble("lon") ?: return@mapNotNull null, d.getLong("ts") ?: 0, d.getString("on") ?: "", d.getString("st") ?: "")
                 }
                 onFriends(per.values.flatten().groupBy { it.uid }.map { (_, l) -> l.maxBy { it.ts } })
             }

@@ -16,6 +16,10 @@ class MyLocation(private val density: Float) : Overlay() {
     var fix: Location? = null
     /** Degrees from north, NaN = unknown. */
     var heading = Float.NaN
+    var name = ""
+    var status = ""
+    var onTap: (() -> Unit)? = null
+    private var lastX = Float.NaN; private var lastY = Float.NaN
 
     private val blue = Color.rgb(66, 133, 244)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue; alpha = 38 }
@@ -51,5 +55,20 @@ class MyLocation(private val density: Float) : Overlay() {
         }
         c.drawCircle(x, y, density * 10, ring)
         dot.color = col; c.drawCircle(x, y, density * 7.5f, dot)
+        // bubble + name stay upright when the map turns
+        c.save(); c.rotate(-mv.mapOrientation, x, y)
+        MapPins.callout(c, x, y - density * 12, status, density)
+        if (name.isNotBlank()) MapPins.name(c, x, y + density * 12, name, density)
+        c.restore()
+        val sp = pr.rotateAndScalePoint(pt.x, pt.y, null); lastX = sp.x.toFloat(); lastY = sp.y.toFloat()
+    }
+
+    override fun onSingleTapConfirmed(e: android.view.MotionEvent, mv: MapView): Boolean {
+        if (lastX.isNaN() || onTap == null) return false
+        val dx = e.x - lastX; val dy = e.y - lastY
+        // the dot, or the bubble above it
+        val hit = (Math.abs(dx) < density * 28 && dy in -density * 50..density * 28) || (Math.abs(dx) < density * 100 && dy in -density * 50..-density * 10 && status.isNotBlank())
+        if (hit) { onTap?.invoke(); return true }
+        return false
     }
 }
