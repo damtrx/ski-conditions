@@ -10,8 +10,7 @@
  */
 
 var SIMULATE = false;
-
-var page = 0, currentTemplate = 't0';   // one template per page (t0/t1/t2)   // true: walk down a Bansko run without GPS
+   // true: walk down a Bansko run without GPS
 
 var idx, R, resId, tick, curEl, lastLat, lastLon;
 var JOIN_M = 45;            // closer than this to a run/lift = on it
@@ -154,40 +153,9 @@ function evaluate(input, output) {
   }
 }
 
-// Lap button (middle right): next page. The system button event, so it works even when the
-// watch keeps Down for itself during an exercise. (Also marks a lap - one per run is handy.)
-// One template per page; switching = unload the screen so getUserInterface runs again
-// (Suunto's MultiView / TemplateLayout2Views examples).
-// The page is kept in app storage (key declared in data.json): on the watch the screen
-// reload restarts this script, so a plain variable falls back to 0.
-var readPage = function() {
-  var p;
-  try { p = parseInt(localStorage.getItem('skiPage'), 10); } catch (e) { p = -1; }
-  return (p >= 0 && p < 3) ? p : page;
-};
-
-var nextPage = function() {
-  page = (readPage() + 1) % 3;
-  currentTemplate = ['t0', 't1', 't2'][page];
-  try { localStorage.setItem('skiPage', '' + page); } catch (e) { }
-  unload('_cm');
-};
-
-function onLap(input, output) { nextPage(); }
-
-// Buttons and taps from t.html: 3 = Down (next page), 5 = tap (next lift on the route page, else next page)
+// Tap on the route page (t.html): next lift
 function onEvent(input, output, eventId) {
-  if (eventId === 3 || (eventId === 5 && page !== 2)) {
-    nextPage();
-  } else if (eventId === 5) {
-    output.tgt = (output.tgt || 0) + 1;
-  }
+  if (eventId === 5) { output.tgt = (output.tgt || 0) + 1; }
 }
 
-function getUserInterface() {
-  page = readPage();
-  currentTemplate = ['t0', 't1', 't2'][page];
-  return {
-    template: currentTemplate
-  };
-}
+function getUserInterface() { return { template: 't' }; }
