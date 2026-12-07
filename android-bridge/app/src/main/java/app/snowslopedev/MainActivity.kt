@@ -223,7 +223,12 @@ class MainActivity : Activity() {
         }
         condBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(linkRow); addView(logPanel); addView(grid); addView(fcRow); addView(hint)
+            addView(linkRow); addView(logPanel); addView(grid)
+            // 14 days, swipe sideways for more
+            addView(android.widget.HorizontalScrollView(this@MainActivity).apply {
+                isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(fcRow)
+            })
+            addView(hint)
         }
         val sheet = object : LinearLayout(this) {
             // Drag the drawer: down folds the conditions away, up opens them (taps still reach the tiles)
@@ -675,12 +680,17 @@ class MainActivity : Activity() {
         fcRow.visibility = View.VISIBLE
         val names = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
         f.forEachIndexed { i, d ->
-            val day = if (i == 0) "Today" else try { names[java.time.LocalDate.parse(d.date).dayOfWeek.value - 1] } catch (e: Exception) { d.date.takeLast(5) }
+            val ld = try { java.time.LocalDate.parse(d.date) } catch (e: Exception) { null }
+            val day = if (i == 0) "Today" else ld?.let { names[it.dayOfWeek.value - 1] } ?: d.date.takeLast(5)
+            val date = ld?.let { "${it.dayOfMonth}.${it.monthValue.toString().padStart(2, '0')}" } ?: ""
+            val weekend = ld != null && ld.dayOfWeek.value >= 6
             val snow = d.snowCm?.takeIf { it >= 0.5 }
             fcRow.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; background = round(TILE, 14f)
-                setPadding(px(2), px(6), px(2), px(6))
-                addView(text(10f, MUTED).apply { text = day.uppercase(); letterSpacing = 0.06f })
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                background = round(if (i == 0) Ui.PRIMARY_C else TILE, 18f)
+                setPadding(px(4), px(8), px(4), px(8))
+                addView(Ui.text(this@MainActivity, 11f, if (i == 0) ACCENT else if (weekend) Ui.ON else MUTED, 600).apply { text = day.uppercase(); letterSpacing = 0.06f })
+                addView(Ui.text(this@MainActivity, 15f, Ui.ON, 600).apply { text = date; setPadding(0, px(2), 0, 0) })
                 addView(text(18f, Color.WHITE).apply { text = Forecast.icon(d.code) })
                 addView(text(12f, Color.WHITE, bold = true).apply { text = d.tMax?.let { "%.0f°".format(it) } ?: "–" })
                 addView(text(11f, MUTED).apply { text = d.tMin?.let { "%.0f°".format(it) } ?: "" })
@@ -693,7 +703,7 @@ class MainActivity : Activity() {
                         (d.windKmh?.let { ", wind up to ${it.toInt()} km/h" } ?: "") + (snow?.let { ", %.0f cm new snow".format(it) } ?: ""))
                     true
                 }
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
+            }, LinearLayout.LayoutParams(px(62), WRAP_CONTENT).apply { setMargins(px(3), px(3), px(3), px(3)) })
         }
     }
 
@@ -854,7 +864,7 @@ class MainActivity : Activity() {
             val info = infoFromMap(m)
             val top = try { OpenMeteo.weather(info.topLat, info.topLon, info.topEle) } catch (e: Exception) { null }
             val base = try { OpenMeteo.weather(info.baseLat, info.baseLon, info.baseEle) } catch (e: Exception) { null }
-            val fc = try { Forecast.days(info.topLat, info.topLon, info.topEle) } catch (e: Exception) { null }
+            val fc = try { Forecast.days(info.topLat, info.topLon, info.topEle, 14) } catch (e: Exception) { null }
             main.post { if (resort?.resort == m.resort) { forecast = fc; renderForecast() } }
             val live = statusProviders.firstNotNullOfOrNull { p -> try { p.status(m.resort) } catch (e: Exception) { null } }
             val d = here?.let { distanceM(it.latitude, it.longitude, m.resort.lat, m.resort.lon) } ?: 0.0
