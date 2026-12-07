@@ -2,11 +2,13 @@
 
 Output (per resort id N):
   watch-app/map<N>.png                       466x466, black background
+  watch-app/res<N>.js                        runs/lifts in local metres + next-hop routing table
+                                             (loaded on the watch with evalFile)
   android-bridge/app/src/main/assets/maps.json   geo bounds of every map, so the phone
                                                can turn a GPS fix into a pixel position.
 Map data (c) OpenStreetMap contributors, ODbL.
 """
-import json, math, os, sys, time, urllib.parse, urllib.request
+import heapq, json, math, os, sys, time, unicodedata, urllib.parse, urllib.request
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,21 +37,123 @@ def overpass(q):
     raise SystemExit("overpass failed")
 
 
+def ascii_name(s):
+    cyr = dict(zip("абвгдежзийклмнопрстуфхцчшщъьюя",
+                   "a b v g d e zh z i y k l m n o p r s t u f h ts ch sh sht a y yu ya".split()))
+    out = "".join(cyr.get(c.lower(), c).upper() if c.lower() in cyr else c for c in s)
+    out = unicodedata.normalize("NFKD", out).encode("ascii", "ignore").decode()
+    return " ".join(out.upper().split())[:18]
+
+
+def label(t, kind):
+    n = t.get("piste:name") or t.get("name:en") or t.get("name") or t.get("piste:ref") or t.get("ref") or ""
+    return ascii_name(n) or kind
+
+
+def simplify(pts, tol):
+    """Douglas-Peucker on (x, y) metre points."""
+    if len(pts) < 3:
+        return pts
+    (x1, y1), (x2, y2) = pts[0], pts[-1]
+    dx, dy = x2 - x1, y2 - y1
+    L = math.hypot(dx, dy) or 1
+    best, idx = 0, 0
+    for i in range(1, len(pts) - 1):
+        d = abs(dy * (pts[i][0] - x1) - dx * (pts[i][1] - y1)) / L
+        if d > best:
+            best, idx = d, i
+    if best <= tol:
+        return [pts[0], pts[-1]]
+    return simplify(pts[:idx + 1], tol)[:-1] + simplify(pts[idx:], tol)
+
+
+def write_graph(r, elems, lat_c, lon_c, scale):
+    """Elements in local metres (x east, y north from map centre) plus a next-hop table:
+    nh[e][t] = element to take after e to reach lift t (-1 none). Runs go downhill in
+    their drawn direction, lifts go bottom->top (OSM convention)."""
+    k = math.cos(math.radians(lat_c))
+    m_per_deg = 111320.0
+
+    def loc(p):
+        return ((p[1] - lon_c) * k * m_per_deg, (p[0] - lat_c) * m_per_deg)
+
+    for e in elems:
+        e["m"] = simplify([loc(p) for p in e["g"]], 8)
+        e["len"] = sum(math.dist(a, b) for a, b in zip(e["m"], e["m"][1:]))
+    n = len(elems)
+    JOIN = 80.0
+
+    def near_poly(p, poly):
+        best = 1e18
+        for a, b in zip(poly, poly[1:]):
+            ax, ay = a; bx, by = b
+            dx, dy = bx - ax, by - ay
+            L2 = dx * dx + dy * dy or 1
+            u = max(0, min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L2))
+            best = min(best, math.hypot(p[0] - ax - u * dx, p[1] - ay - u * dy))
+        return best
+
+    # edges: from end of A to B (B a lift: near its bottom station; B a run: anywhere along it)
+    adj = [[] for _ in range(n)]
+    for i, a in enumerate(elems):
+        end = a["m"][-1]
+        for j, b in enumerate(elems):
+            if i == j:
+                continue
+            d = math.dist(end, b["m"][0]) if b["k"] == "L" else near_poly(end, b["m"])
+            if d <= JOIN:
+                w = b["len"] * (0.3 if b["k"] == "L" else 1.0) + d
+                adj[i].append((j, w))
+    lifts = [i for i, e in enumerate(elems) if e["k"] == "L"]
+    rev = [[] for _ in range(n)]
+    for i in range(n):
+        for j, w in adj[i]:
+            rev[j].append((i, w))
+    nh = [[-1] * len(lifts) for _ in range(n)]
+    for ti, t in enumerate(lifts):
+        dist = {t: 0.0}; nxt = {t: t}
+        pq = [(0.0, t)]
+        while pq:
+            d, v = heapq.heappop(pq)
+            if d > dist.get(v, 1e18):
+                continue
+            for u, w in rev[v]:
+                nd = d + w
+                if nd < dist.get(u, 1e18):
+                    dist[u] = nd; nxt[u] = v
+                    heapq.heappush(pq, (nd, u))
+        for u, v in nxt.items():
+            nh[u][ti] = v if u != t else t
+    data = {
+        "c": [round(lat_c, 6), round(lon_c, 6)],
+        "mpp": round(1 / scale * m_per_deg, 3),
+        "e": [[e["k"], e["n"], e["d"][:4], [int(round(v)) for p in e["m"] for v in p]] for e in elems],
+        "lifts": lifts,
+        "nh": nh,
+    }
+    path = os.path.join(ROOT, "watch-app", f"res{r['id']}.js")
+    with open(path, "w") as f:
+        f.write("(" + json.dumps(data, separators=(",", ":")) + ")")
+    print(r["name"], "graph", n, "elements", sum(len(a) for a in adj), "edges", os.path.getsize(path), "bytes")
+
+
 def render(r):
     q = f"""[out:json][timeout:120];
     (way["piste:type"="downhill"](around:{r['radius_m']},{r['lat']},{r['lon']});
      way["aerialway"](around:{r['radius_m']},{r['lat']},{r['lon']}););
     out tags geom;"""
     els = overpass(q)["elements"]
-    runs, lifts = [], []
+    runs, lifts, elems = [], [], []
     for e in els:
         t = e.get("tags", {}); g = [(p["lat"], p["lon"]) for p in e.get("geometry", [])]
         if len(g) < 2:
             continue
         if t.get("aerialway") in LIFTS:
             lifts.append(g)
+            elems.append({"k": "L", "n": label(t, "LIFT"), "d": t.get("aerialway"), "g": g})
         elif t.get("piste:type") == "downhill" and t.get("area") != "yes":
             runs.append((t.get("piste:difficulty", ""), g))
+            elems.append({"k": "R", "n": label(t, "RUN"), "d": t.get("piste:difficulty", ""), "g": g})
     pts = [p for _, g in runs for p in g] + [p for g in lifts for p in g]
     if not pts:
         raise SystemExit(f"no pistes for {r['name']}")
@@ -82,6 +186,7 @@ def render(r):
     out = os.path.join(ROOT, "watch-app", f"map{r['id']}.png")
     img.save(out, optimize=True)
     print(r["name"], len(runs), "runs", len(lifts), "lifts", os.path.getsize(out), "bytes")
+    write_graph(r, elems, cy, cx / k, scale)
     return {"id": r["id"], "name": r["name"], "size": SIZE, **bounds}
 
 
