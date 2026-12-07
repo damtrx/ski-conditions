@@ -95,8 +95,9 @@ def main():
             sub = p.get("difficulty") or "" if key == "r" else p.get("liftType") or ""
             for ln in lines(f["geometry"]):
                 flat = [round(v, 6) for c in ln for v in (c[1], c[0])]
+                ele = [round(c[2]) for c in ln] if all(len(c) > 2 and c[2] is not None for c in ln) else None
                 for i in ids:
-                    keep[i][key].append([name, sub, flat])
+                    keep[i][key].append([name, sub, flat, ele])
     out = os.path.join(ROOT, "android-bridge", "app", "src", "main", "assets", "resorts")
     os.makedirs(out, exist_ok=True)
     index = []
@@ -105,19 +106,19 @@ def main():
             continue
         safe = re.sub(r"[^A-Za-z0-9]", "", a["id"])[:40]
         with open(os.path.join(out, safe + ".json"), "w") as f:
-            json.dump({"r": a["r"], "l": a["l"]}, f, separators=(",", ":"))
+            json.dump({"r": [x[:3] for x in a["r"]], "l": [x[:3] for x in a["l"]]}, f, separators=(",", ":"))
         index.append({"id": safe, "name": a["name"], "lat": a["lat"], "lon": a["lon"], "country": a["country"],
                       "runs": len(a["r"]), "lifts": len(a["l"])})
         # Overpass-shaped cache for the watch renderer
         for wname, wid in WATCH.items():
             if wname.upper() in a["name"]:
                 els = []
-                for n, d, flat in a["r"]:
+                for n, d, flat, ele in a["r"]:
                     els.append({"type": "way", "tags": {"piste:type": "downhill", "piste:difficulty": d, "name": n},
-                                "geometry": [{"lat": flat[i], "lon": flat[i + 1]} for i in range(0, len(flat), 2)]})
-                for n, t, flat in a["l"]:
+                                "ele": ele, "geometry": [{"lat": flat[i], "lon": flat[i + 1]} for i in range(0, len(flat), 2)]})
+                for n, t, flat, ele in a["l"]:
                     els.append({"type": "way", "tags": {"aerialway": t, "name": n},
-                                "geometry": [{"lat": flat[i], "lon": flat[i + 1]} for i in range(0, len(flat), 2)]})
+                                "ele": ele, "geometry": [{"lat": flat[i], "lon": flat[i + 1]} for i in range(0, len(flat), 2)]})
                 cdir = os.path.join(ROOT, "tools", "osm-cache"); os.makedirs(cdir, exist_ok=True)
                 with open(os.path.join(cdir, "resort%d.json" % wid), "w") as f:
                     json.dump({"elements": els}, f, separators=(",", ":"))

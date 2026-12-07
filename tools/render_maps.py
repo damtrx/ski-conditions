@@ -87,6 +87,33 @@ def simplify(pts, tol):
     return simplify(pts[:idx + 1], tol)[:-1] + simplify(pts[idx:], tol)
 
 
+def orient(elems):
+    """Runs must go downhill and lifts uphill. Use OpenSkiMap elevations when present,
+    else ask Open-Meteo's elevation API for the two ends."""
+    need = [e for e in elems if not e.get("ele")]
+    pts = [p for e in need for p in (e["g"][0], e["g"][-1])]
+    got = []
+    for i in range(0, len(pts), 100):
+        chunk = pts[i:i + 100]
+        url = ("https://api.open-meteo.com/v1/elevation?latitude=" + ",".join("%.5f" % p[0] for p in chunk)
+               + "&longitude=" + ",".join("%.5f" % p[1] for p in chunk))
+        try:
+            got += json.load(urllib.request.urlopen(url, timeout=60))["elevation"]
+        except Exception as ex:
+            print("elevation lookup failed", ex, file=sys.stderr)
+            got += [None] * len(chunk)
+    for k, e in enumerate(need):
+        e["ele"] = [got[2 * k], got[2 * k + 1]]
+    flipped = 0
+    for e in elems:
+        a, b = e["ele"][0], e["ele"][-1]
+        if a is None or b is None:
+            continue
+        if (e["k"] == "R" and a < b - 2) or (e["k"] == "L" and a > b + 2):
+            e["g"] = e["g"][::-1]; e["ele"] = e["ele"][::-1]; flipped += 1
+    print("oriented", len(elems), "elements, flipped", flipped, "; elevations looked up for", len(need), flush=True)
+
+
 def write_graph(r, elems, lat_c, lon_c, scale):
     """Elements in local metres (x east, y north from map centre) plus a next-hop table:
     nh[e][t] = element to take after e to reach lift t (-1 none). Runs go downhill in
@@ -97,6 +124,7 @@ def write_graph(r, elems, lat_c, lon_c, scale):
     def loc(p):
         return ((p[1] - lon_c) * k * m_per_deg, (p[0] - lat_c) * m_per_deg)
 
+    orient(elems)
     for e in elems:
         e["m"] = simplify([loc(p) for p in e["g"]], 8)
         e["len"] = sum(math.dist(a, b) for a, b in zip(e["m"], e["m"][1:]))
@@ -169,12 +197,13 @@ def render(r):
         t = e.get("tags", {}); g = [(p["lat"], p["lon"]) for p in e.get("geometry", [])]
         if len(g) < 2:
             continue
+        ele = e.get("ele")
         if t.get("aerialway") in LIFTS:
             lifts.append(g)
-            elems.append({"k": "L", "n": label(t, "LIFT"), "d": t.get("aerialway"), "g": g})
+            elems.append({"k": "L", "n": label(t, "LIFT"), "d": t.get("aerialway"), "g": g, "ele": ele})
         elif t.get("piste:type") == "downhill" and t.get("area") != "yes":
             runs.append((t.get("piste:difficulty", ""), g))
-            elems.append({"k": "R", "n": label(t, "RUN"), "d": t.get("piste:difficulty", ""), "g": g})
+            elems.append({"k": "R", "n": label(t, "RUN"), "d": t.get("piste:difficulty", ""), "g": g, "ele": ele})
     pts = [p for _, g in runs for p in g] + [p for g in lifts for p in g]
     if not pts:
         raise SystemExit(f"no pistes for {r['name']}")
