@@ -42,6 +42,7 @@ import java.util.concurrent.Executors
 
 /** Piste map with you on it, which run/lift you're on, conditions, and a route to any lift. */
 class MainActivity : Activity() {
+    companion object { val SUUNTO_PKGS = listOf("com.stt.android.suunto", "com.stt.android") }
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var map: MapView
@@ -66,6 +67,7 @@ class MainActivity : Activity() {
     private var route: List<Element>? = null
     private var centred = false
     private var loading = false
+    private var pendingSync = false
 
     private val perms: Array<String> get() {
         val p = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -143,7 +145,7 @@ class MainActivity : Activity() {
         val actions = LinearLayout(this).apply {
             setPadding(0, px(8), 0, 0)
             addView(pill("Go to lift", Color.rgb(0, 122, 255)) { pickLift() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(4) })
-            addView(pill("Conditions to watch", Color.rgb(52, 58, 70)) { exportRoute() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(4) })
+            addView(pill("Sync to Suunto", Color.rgb(52, 58, 70)) { exportRoute() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(4) })
         }
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -163,6 +165,8 @@ class MainActivity : Activity() {
             addView(sheet, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -px(20) })
         })
         renderLink()
+        pendingSync = intent?.getBooleanExtra(SyncReceiver.EXTRA_SYNC, false) == true
+        SyncReceiver.schedule(this)
 
         // Offline start: last resort from the phone's cache
         SkiData.lastResort(this)?.let { r -> io.execute { val m = try { SkiData.load(this, r, false) } catch (e: Exception) { null }; main.post { m?.let { show(it) } } } }
@@ -175,6 +179,11 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) startLocation()
         else where.text = "SkiBridge needs location permission."
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent); setIntent(intent)
+        if (intent.getBooleanExtra(SyncReceiver.EXTRA_SYNC, false)) { if (resort != null) exportRoute() else pendingSync = true }
     }
 
     override fun onResume() {
@@ -348,6 +357,7 @@ class MainActivity : Activity() {
 
     private fun show(m: ResortMap) {
         resort = m; graph = SkiGraph(m); current = null; target = null; route = null
+        if (pendingSync) { pendingSync = false; main.post { exportRoute() } }
         map.overlays.removeAll { it is Polyline }
         for (e in m.elements) {
             val pl = Polyline(map)
@@ -424,7 +434,7 @@ class MainActivity : Activity() {
     private fun exportRoute() {
         val m = resort ?: run { toast("No resort loaded"); return }
         val l = here
-        toast("Preparing today's route…")
+        toast("Syncing today's conditions to Suunto…")
         io.execute {
             val snapCond = BridgeService.snap?.cond?.takeIf { it.info.resort == m.resort }
             val info = snapCond?.info ?: infoFromMap(m)
@@ -460,7 +470,14 @@ class MainActivity : Activity() {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "application/gpx+xml"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                startActivity(Intent.createChooser(send, "Open in the Suunto app"))
+                // Straight to the Suunto app when it's installed; otherwise let the user pick.
+                val direct = SUUNTO_PKGS.firstNotNullOfOrNull { pkg ->
+                    listOf(Intent(send).setPackage(pkg),
+                        Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/gpx+xml").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).setPackage(pkg))
+                        .firstOrNull { it.resolveActivity(packageManager) != null }
+                }
+                try { startActivity(direct ?: Intent.createChooser(send, "Sync to Suunto")) }
+                catch (e: Exception) { startActivity(Intent.createChooser(send, "Sync to Suunto")) }
             }
         }
     }
