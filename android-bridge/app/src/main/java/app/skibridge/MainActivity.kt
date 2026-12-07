@@ -153,7 +153,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply { setColor(Color.argb(240, 16, 18, 22)); cornerRadii = floatArrayOf(px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), 0f, 0f, 0f, 0f) }
             setPadding(px(16), px(14), px(16), px(14)); elevation = px(8).toFloat()
-            addView(grid); addView(hint); addView(actions)
+            addView(linkRow); addView(logPanel); addView(grid); addView(hint); addView(actions)
         }
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
         val mapArea = FrameLayout(this).apply {
@@ -190,11 +190,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume(); map.onResume()
-        if (BridgeService.running) BridgeService.stop(this)  // old watch link is no longer used
+        BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
         resort?.let { m -> if (cond?.info?.resort != m.resort || System.currentTimeMillis() - (cond?.fetchedAtMs ?: 0) > 30 * 60_000L) loadConditions(m) }
         renderLink()
     }
-    override fun onPause() { map.onPause(); super.onPause() }
+    override fun onPause() { BridgeService.listener = null; map.onPause(); super.onPause() }
     override fun onDestroy() { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
 
     @SuppressLint("MissingPermission")
@@ -293,10 +293,10 @@ class MainActivity : Activity() {
             this.adapter = adapter
             setOnItemClickListener { _, _, i, _ ->
                 dlg.dismiss()
-                if (i == 0) { autoPick = true; here?.let { resort = null; autoResort(it) } }
+                if (i == 0) { autoPick = true; BridgeService.chosen = null; BridgeService.chosenChanged = true; here?.let { resort = null; autoResort(it) } }
                 else {
                     val r = shown[i - 1].first
-                    autoPick = false
+                    autoPick = false; BridgeService.chosen = r; BridgeService.chosenChanged = true
                     io.execute {
                         val m = try { SkiData.load(this@MainActivity, r) } catch (e: Exception) { null }
                         main.post { if (m != null) { show(m); fitResort() } else toast("Couldn't load ${r.name}") }
@@ -340,7 +340,25 @@ class MainActivity : Activity() {
     }
 
     private fun renderLink() {
-        val c = cond
+        val on = BridgeService.running
+        val sn = BridgeService.snap
+        val lines = (sn?.ble ?: "").split('\n')
+        val (dotColour, label) = when {
+            !on -> Color.rgb(120, 126, 136) to "Watch link off"
+            sn?.watchOn == true -> Color.rgb(52, 199, 89) to "Watch connected"
+            else -> Color.rgb(255, 179, 0) to "Waiting for watch…"
+        }
+        linkPill.text = SpannableStringBuilder("●  ").apply {
+            setSpan(ForegroundColorSpan(dotColour), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); append(label); append("  ▾")
+        }
+        linkBtn.text = if (on) "Stop" else "Start link"
+        linkBtn.background = round(if (on) Color.rgb(52, 58, 70) else Color.rgb(52, 199, 89), 20f)
+        logText.text = (listOf(lines.firstOrNull() ?: "") + lines.drop(1) + listOfNotNull(sn?.error?.let { "note: $it" }))
+            .filter { it.isNotBlank() }.joinToString("\n").ifBlank { "No Bluetooth events yet" }
+
+        // Newest of: what the watch link fetched for this resort, or the phone's own fetch
+        val linkCond = sn?.cond?.takeIf { it.info.resort == resort?.resort }
+        val c = if (linkCond != null && linkCond.fetchedAtMs >= (cond?.fetchedAtMs ?: 0)) linkCond else cond
         hint.visibility = if (c == null) View.VISIBLE else View.GONE
         hint.text = if (resort == null) "Pick a resort to see conditions." else if (condLoading) "Loading conditions…" else "Couldn't load conditions. Check your internet."
         fun t(i: Int, s: String) { tiles[i].first.text = s }

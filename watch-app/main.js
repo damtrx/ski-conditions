@@ -1,17 +1,81 @@
 /*
- * Ski Conditions - SuuntoPlus sports app (Suunto Vertical 2), works on the watch alone.
+ * Ski Conditions - SuuntoPlus device app (Suunto Vertical 2).
  *
- * Piste map, your position, which run/lift you are on, and the way to a chosen lift,
- * from the watch GPS and the bundled ext3.js / ext<4+N>.js / map<N>.png
- * (made by tools/render_maps.py from OpenSkiMap data).
- * Weather comes from what the Suunto app syncs to the watch (/Weather/..., read in t.html).
- * No Bluetooth link: the phone link was dropped because the watch's device search
- * never accepted the phone it is already paired with.
+ * On the watch alone: piste map, your position, which run/lift you are on, the way to a
+ * chosen lift (watch GPS + bundled ext3.js / ext<4+N>.js / map<N>.png), weather from the
+ * Suunto app sync (/Weather/..., read in t.html).
+ * From the SkiBridge phone app over BLE (packets max 20 bytes):
+ *  Type 1  STATUS  [1, flags, liftsOpen, liftsTotal, runsOpen, runsTotal,
+ *                   snowTop lo, hi, snowBase lo, hi, newSnow24h,
+ *                   tempTop+100, tempBase+100, windTop km/h, WMO weather code,
+ *                   dist lo, hi (100 m), ageMin]   255 / 65535 = unknown
+ *  Type 2  NAME    [2, ascii...] resort name
+ *  Type 4  AVAL    [4, danger level 1..5 or 255, trend, ageHours]
+ * BLE event ids: 100 connected, 101 disconnected, 106 notification,
+ * 107 char registered, 109 notify enabled.
  */
 
-var SIMULATE = false;
+var SIMULATE = false;   // true: Bansko sample phone data + walk down a run without GPS
 
-var loads = 0;   // one template per page (t0/t1/t2)   // true: walk down a Bansko run without GPS
+var state, connection, registered, ext, d, nm, conOn;
+var WAIT = 99, READY = 10;
+var mapLifts, mapRuns;
+
+var u16 = function(a, i) { return a[i] | (a[i + 1] << 8); };
+var opt8 = function(v) { return v === 255 ? undefined : v; };
+var opt16 = function(v) { return v === 65535 ? undefined : v; };
+var tC = function(v) { return v === 255 ? undefined : v - 100; };
+
+var parsePacket = function(a) {
+  var i, s;
+  if (!a || a.length < 1) return;
+  if (a[0] === 1 && a.length >= 18) {
+    d.statusKnown = a[1] & 1;
+    d.liftsOpen = opt8(a[2]);  d.liftsTotal = opt8(a[3]);
+    d.runsOpen = opt8(a[4]);   d.runsTotal = opt8(a[5]);
+    d.snowTop = opt16(u16(a, 6)); d.snowBase = opt16(u16(a, 8));
+    d.newSnow = opt8(a[10]);
+    d.tTop = tC(a[11]); d.tBase = tC(a[12]);
+    d.windTop = opt8(a[13]);
+    d.hasData = 1;
+  } else if (a[0] === 2) {
+    s = '';
+    for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
+    nm = s;
+  }
+};
+
+var ble = function(charId, eventId, data) {
+  switch (eventId) {
+    case 100: state = registered ? 4 : 1; break;
+    case 107: registered = 1; state = 4; break;
+    case 101: state = 5; break;
+    case 109: state = 6; break;
+    case 106: parsePacket(data); break;
+  }
+};
+
+var loadExt = function(ix) {
+  ext = undefined;
+  ext = evalFile('{file_path}/ext' + ix + '.js');
+};
+
+// Phone data (when linked) overrides the counts from the bundled map.
+var writePhone = function(output) {
+  var s = '';
+  output.link = conOn ? (d.hasData ? 2 : 1) : 0;
+  if (d.liftsOpen !== undefined) output.lifts = d.liftsOpen + '/' + (d.liftsTotal !== undefined ? d.liftsTotal : mapLifts);
+  else output.lifts = mapLifts === undefined ? '--' : '' + mapLifts;
+  if (d.runsOpen !== undefined) output.runs = d.runsOpen + '/' + (d.runsTotal !== undefined ? d.runsTotal : mapRuns);
+  else output.runs = mapRuns === undefined ? '--' : '' + mapRuns;
+  if (d.hasData) {
+    if (d.snowTop !== undefined) s += 'SNOW ' + d.snowTop + ' CM';
+    if (d.newSnow) s += (s ? '  ' : '') + 'NEW ' + d.newSnow;
+    if (!s && d.tTop !== undefined) s = 'TOP ' + d.tTop + ' C';
+  }
+  output.ph = conOn ? (s || 'PHONE LINKED') : 'NO PHONE';
+  if (!R && nm) output.name = nm;
+};
 
 var idx, R, resId, tick, curEl, lastLat, lastLon;
 var JOIN_M = 45;            // closer than this to a run/lift = on it
@@ -75,11 +139,12 @@ var navUpdate = function(lat, lon, output) {
     }
     output.mapId = id < 0 ? 255 : id;
     if (R) {
-      output.liftsTotal = R.lifts.length; output.runsTotal = R.e.length - R.lifts.length;
+      mapLifts = R.lifts.length; mapRuns = R.e.length - R.lifts.length;
       output.away = ''; output.name = idx[id][1];
     } else {
-      output.liftsTotal = undefined; output.runsTotal = undefined;
+      mapLifts = undefined; mapRuns = undefined;
     }
+    writePhone(output);
   }
   if (!R) { nearest(lat, lon, output); }
   if (!R) { output.dot = -1; output.cur = 'NO MAP HERE|'; output.navVer = (output.navVer || 0) + 1; return; }
@@ -126,8 +191,8 @@ var navUpdate = function(lat, lon, output) {
 
 
 function onLoad(input, output) {
-  loads = (loads || 0) + 1; output.loads = loads;
-  if (output.downs === undefined) { output.downs = 0; }
+  state = 0; registered = 0; nm = ''; conOn = 0;
+  d = { hasData: 0, statusKnown: 0 };
   resId = -2; tick = 0; curEl = -1;
   output.name = 'SKI CONDITIONS'; output.away = 'WAITING FOR GPS';
   output.mapId = 255; output.dot = -1;
@@ -135,14 +200,18 @@ function onLoad(input, output) {
   output.hops = ''; output.liftDist = ''; output.liftNames = '';
   output.navVer = 0;
   output.tgt = 0;
+  writePhone(output);
 }
 
 function evaluate(input, output) {
   var g, lat, lon;
   tick++;
   if (SIMULATE) {
+    parsePacket([1, 1, 11, 14, 17, 26, 0x96, 0, 0x50, 0, 12, 92, 97, 28, 73, 4, 0, 3]);
+    conOn = 1;
     lat = 41.77366 + (tick % 120) / 120 * 0.00739; lon = 23.43837 - (tick % 120) / 120 * 0.00057;  // down ALBERTO TOMBA
     if (tick % 2 === 0) navUpdate(lat, lon, output);
+    writePhone(output);
     return;
   }
   // Watch GPS: latitude/longitude are degrees * 1e7
@@ -154,12 +223,20 @@ function evaluate(input, output) {
       navUpdate(lat, lon, output);
     }
   }
+  // Phone link (SkiBridge)
+  switch (state) {
+    case 0: loadExt(1); connection = ext(ble); state = WAIT; break;
+    case 1: loadExt(2); ext(connection); state = WAIT; break;
+    case 4: appConn.enaCharNotf(connection, 0); state = WAIT; break;
+    case 5: conOn = 0; writePhone(output); state = WAIT; break;
+    case 6: conOn = 1; state = READY; break;
+    case READY: if (tick % 5 === 0) writePhone(output); break;
+  }
 }
 
-// Events from t.html: 3 = Down (counted for the on-screen diagnostics), 5 = tap on the route page (next lift)
+// Events from t.html: 5 = tap on the route page (next lift)
 function onEvent(input, output, eventId) {
-  if (eventId === 3) { output.downs = (output.downs || 0) + 1; }
-  else if (eventId === 5) { output.tgt = (output.tgt || 0) + 1; }
+  if (eventId === 5) { output.tgt = (output.tgt || 0) + 1; }
 }
 
 function getUserInterface() { return { template: 't' }; }
