@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     companion object {
         val BG = Color.rgb(15, 17, 21); val CARD = Color.argb(240, 24, 27, 33); val TILE = Color.rgb(32, 36, 44)
         val MUTED = Color.rgb(150, 158, 172); val ACCENT = Color.rgb(46, 139, 255)
+        @Volatile var visible = false
     }
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -77,6 +78,12 @@ class MainActivity : Activity() {
     private var friendsReg: com.google.firebase.firestore.ListenerRegistration? = null
     private val friendMarkers = ArrayList<Marker>()
     private var friendList: List<Chat.Friend> = emptyList()
+    private var msgReg: com.google.firebase.firestore.ListenerRegistration? = null
+    private var lastToastTs = 0L
+    private lateinit var chatBadge: TextView
+    private lateinit var condBody: LinearLayout
+    private lateinit var condSummary: TextView
+    private lateinit var condArrow: TextView
     private lateinit var friendStrip: LinearLayout
     private var heading = Float.NaN          // phone compass, degrees from north
     private var lastStripAt = 0L
@@ -186,17 +193,39 @@ class MainActivity : Activity() {
         }
         fcRow = LinearLayout(this).apply { setPadding(0, px(2), 0, px(4)); visibility = View.GONE }
         hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Loading conditions…"; setPadding(px(3), 0, 0, px(4)) }
-        val actions = LinearLayout(this).apply {
-            setPadding(0, px(8), 0, 0)
-            addView(pill("Route to a lift or run", ACCENT) { pickLift() }, LinearLayout.LayoutParams(0, px(52), 1f))
-            addView(pill("❄ 14 days", TILE) { openForecast() }, LinearLayout.LayoutParams(WRAP_CONTENT, px(52)).apply { leftMargin = px(8) })
+        // Collapsible conditions: header (summary + ▾) always visible, the rest folds away
+        condSummary = text(14f, Color.WHITE, bold = true).apply { text = "Conditions"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        condArrow = text(16f, MUTED).apply { gravity = Gravity.CENTER }
+        val condHead = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(px(4), px(2), px(4), px(8))
+            addView(condSummary, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(condArrow, LinearLayout.LayoutParams(px(32), px(28)))
+            setOnClickListener { setExpanded(!expanded()) }
+        }
+        condBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(linkRow); addView(logPanel); addView(grid); addView(fcRow); addView(hint)
         }
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply { setColor(BG); cornerRadii = floatArrayOf(px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), 0f, 0f, 0f, 0f) }
-            setPadding(px(16), px(18), px(16), px(16)); elevation = px(8).toFloat()
-            addView(linkRow); addView(logPanel); addView(grid); addView(fcRow); addView(hint); addView(actions)
+            setPadding(px(16), px(10), px(16), px(4)); elevation = px(8).toFloat()
+            addView(View(this@MainActivity).apply { background = round(Color.rgb(70, 76, 88), 3f) },
+                LinearLayout.LayoutParams(px(40), px(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(8) })
+            addView(condHead); addView(condBody)
         }
+        // Bottom bar: the main actions, always one tap away
+        chatBadge = text(10f, Color.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER; background = round(Color.rgb(255, 60, 240), 9f); visibility = View.GONE; setPadding(px(5), 0, px(5), 0)
+        }
+        val bar = LinearLayout(this).apply {
+            setBackgroundColor(Color.rgb(20, 23, 28)); setPadding(px(6), px(6), px(6), px(8))
+            addView(navBtn("💬", "Chat", chatBadge) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn("➜", "Route") { pickLift() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn("❄", "14 days") { openForecast() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn("📷", "Webcams") { openWebcams() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn("⛷", "Resorts") { pickResort() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }
+        setExpanded(expanded())
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
         val mapArea = FrameLayout(this).apply {
             addView(this@MainActivity.map as View, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -209,6 +238,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(BG)
             addView(mapArea, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(sheet, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -px(20) })
+            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         })
         renderLink()
 
@@ -303,7 +333,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume(); map.onResume()
         BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
-        showFriends()
+        visible = true; showFriends(); listenChat()
         (getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager).let { sm ->
             sm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(compass, it, android.hardware.SensorManager.SENSOR_DELAY_UI) }
         }
@@ -311,7 +341,7 @@ class MainActivity : Activity() {
         renderLink()
     }
     override fun onPause() {
-        BridgeService.listener = null; friendsReg?.remove(); friendsReg = null
+        visible = false; BridgeService.listener = null; friendsReg?.remove(); friendsReg = null; msgReg?.remove(); msgReg = null
         (getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager).unregisterListener(compass)
         map.onPause(); super.onPause()
     }
@@ -548,6 +578,7 @@ class MainActivity : Activity() {
         val c = if (linkCond != null && linkCond.fetchedAtMs >= (cond?.fetchedAtMs ?: 0)) linkCond else cond
         hint.visibility = if (c == null) View.VISIBLE else View.GONE
         hint.text = if (resort == null) "Pick a resort to see conditions." else if (condLoading) "Loading conditions…" else "Couldn't load conditions. Check your internet."
+        summarize(c)
         fun t(i: Int, s: String) { tiles[i].first.text = s }
         if (c == null) { for (i in tiles.indices) t(i, "–"); return }
         val i = c.info
@@ -607,6 +638,57 @@ class MainActivity : Activity() {
             putExtra("topLat", i.topLat); putExtra("topLon", i.topLon); putExtra("baseLat", i.baseLat); putExtra("baseLon", i.baseLon)
             i.topEle?.let { putExtra("topEle", it) }; i.baseEle?.let { putExtra("baseEle", it) }
         })
+    }
+
+    private fun expanded() = getSharedPreferences("ui", 0).getBoolean("expanded", true)
+    private fun setExpanded(on: Boolean) {
+        getSharedPreferences("ui", 0).edit().putBoolean("expanded", on).apply()
+        condBody.visibility = if (on) View.VISIBLE else View.GONE
+        condArrow.text = if (on) "▾" else "▴"
+    }
+
+    /** One-line summary for the folded conditions panel. */
+    private fun summarize(c: Conditions?) {
+        if (c == null) { condSummary.text = resort?.resort?.name?.let { "Conditions · $it" } ?: "Conditions"; return }
+        val live = c.status; val i = c.info
+        val parts = ArrayList<String>()
+        parts += "Lifts " + (if (live?.liftsOpen != null) "${live.liftsOpen}/${live.liftsTotal ?: i.liftsTotal}" else "${i.liftsTotal}")
+        (live?.snowTopCm ?: c.top?.snowDepthCm)?.let { parts += "Snow $it cm" }
+        c.top?.tempC?.let { parts += "Top %.0f°".format(it) }
+        c.top?.newSnow24hCm?.takeIf { it > 0 }?.let { parts += "+$it cm" }
+        condSummary.text = parts.joinToString("  ·  ")
+    }
+
+    private fun navBtn(icon: String, label: String, badge: TextView? = null, f: () -> Unit) = FrameLayout(this).apply {
+        addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, px(4), 0, px(2))
+            addView(text(20f, Color.WHITE).apply { text = icon; gravity = Gravity.CENTER })
+            addView(text(11f, MUTED).apply { text = label; gravity = Gravity.CENTER })
+        }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (badge != null) addView(badge, FrameLayout.LayoutParams(WRAP_CONTENT, px(18), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { leftMargin = px(18) })
+        background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.rgb(50, 56, 68)), null, round(Color.WHITE, 12f))
+        isClickable = true; setOnClickListener { f() }
+    }
+
+    /** New chat messages while the map is open: a toast + the unread badge on Chat. */
+    private fun listenChat() {
+        msgReg?.remove(); msgReg = null
+        if (Chat.code(this) == null) { chatBadge.visibility = View.GONE; return }
+        Chat.signIn(this) { uid ->
+            if (uid == null) return@signIn
+            if (lastToastTs == 0L) lastToastTs = System.currentTimeMillis()
+            msgReg = Chat.listenMessages(this) { msgs ->
+                val seen = Chat.seenTs(this)
+                val unread = msgs.count { it.uid != uid && it.ts > seen }
+                chatBadge.text = if (unread > 9) "9+" else "$unread"; chatBadge.visibility = if (unread > 0) View.VISIBLE else View.GONE
+                val fresh = msgs.filter { it.uid != uid && it.ts > lastToastTs }
+                if (fresh.isNotEmpty()) {
+                    lastToastTs = fresh.maxOf { it.ts }
+                    val m = fresh.last()
+                    Toast.makeText(this, "💬 ${m.name}: ${m.text.take(80)}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     // --- small view helpers

@@ -12,8 +12,8 @@ android {
         applicationId = "app.snowslopedev"   // matches the Firebase app (google-services.json)
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "1.7"
+        versionCode = 22
+        versionName = "1.8"
     }
     // One fixed key, so updates install over each other and Firebase/Google sign-in know the app (SHA-1 in Firebase).
     signingConfigs {

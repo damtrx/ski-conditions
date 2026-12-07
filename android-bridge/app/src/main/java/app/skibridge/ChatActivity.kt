@@ -32,6 +32,7 @@ class ChatActivity : Activity() {
 
     companion object {
         const val LINK = "https://snowslope-dev.web.app/j/"
+        @Volatile var visible = false
         fun codeFrom(i: Intent?): String? {
             val u = i?.data ?: return null
             val c = u.lastPathSegment ?: u.getQueryParameter("c") ?: return null
@@ -88,6 +89,8 @@ class ChatActivity : Activity() {
         if (err != null) toast(err) else { toast("Joined the group"); render() }
     }
 
+    override fun onResume() { super.onResume(); visible = true; Chat.markSeen(this) }
+    override fun onPause() { visible = false; Chat.markSeen(this); super.onPause() }
     override fun onDestroy() { reg?.remove(); super.onDestroy() }
 
     private fun render() {

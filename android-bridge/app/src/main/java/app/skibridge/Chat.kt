@@ -69,6 +69,10 @@ object Chat {
             .addOnFailureListener { done(if (it.message?.contains("NOT_FOUND") == true) "No group with code $c" else it.message) }
     }
 
+    /** Newest message time you have seen (chat screen open). */
+    fun seenTs(ctx: Context) = prefs(ctx).getLong("seen", 0)
+    fun markSeen(ctx: Context) = prefs(ctx).edit().putLong("seen", System.currentTimeMillis()).apply()
+
     fun leave(ctx: Context) = prefs(ctx).edit().remove("code").apply()
 
     fun groupName(ctx: Context, done: (String) -> Unit) {

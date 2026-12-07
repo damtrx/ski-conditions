@@ -22,6 +22,7 @@ import java.util.concurrent.Executors
 class BridgeService : Service() {
     companion object {
         const val CHANNEL = "skibridge"
+        const val MSG_CHANNEL = "chat"
         const val RESORT_RADIUS_M = 25000
         const val REFIND_AFTER_M = 3000.0           // look for a new resort after moving this far
         const val WEATHER_EVERY_MS = 15 * 60_000L
@@ -87,9 +88,16 @@ class BridgeService : Service() {
             val m = msgs.lastOrNull { it.uid != uid && it.ts > lastMsgTs && it.ts > startedAt - 120_000 } ?: return@listenMessages
             lastMsgTs = m.ts
             if (::ble.isInitialized && ble.watchCount() > 0) ble.send(listOf(Packets.message(m.name, m.text)))
+            if (!MainActivity.visible && !ChatActivity.visible) {   // app in the background: a heads-up notification
+                val pi = PendingIntent.getActivity(this, 2, Intent(this, ChatActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+                getSystemService(NotificationManager::class.java).notify(2, Notification.Builder(this, MSG_CHANNEL)
+                    .setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle(m.name).setContentText(m.text)
+                    .setContentIntent(pi).setAutoCancel(true).build())
+            }
         } }
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "SnowSlope-DEV", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(MSG_CHANNEL, "Chat messages", NotificationManager.IMPORTANCE_HIGH))
         val n = notification("Starting")
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
