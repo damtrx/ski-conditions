@@ -143,14 +143,14 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
         val params = AdvertisingSetParameters.Builder()
             .setLegacyMode(true).setConnectable(true).setScannable(true)
             .setInterval(AdvertisingSetParameters.INTERVAL_LOW)
-            .setTxPowerLevel(AdvertisingSetParameters.TX_POWER_MEDIUM)
+            .setTxPowerLevel(AdvertisingSetParameters.TX_POWER_HIGH)
             .build()
         val data = AdvertiseData.Builder()
             .setIncludeDeviceName(false)
             .addServiceUuid(ParcelUuid(SERVICE))   // goes out as AD type 0x07, which the watch scans for
             .build()
-        // Like the working ESP32 bridge: UUID in the advert, device name in the scan response
-        val scan = AdvertiseData.Builder().setIncludeDeviceName(true).build()
+        // Like Live.tau (scanned 2026-12-07): only the 128-bit service UUID, empty scan response, no name
+        val scan = AdvertiseData.Builder().setIncludeDeviceName(false).build()
         adapter.bluetoothLeAdvertiser?.startAdvertisingSet(params, data, scan, null, null, 0, 0, advCallback)
             ?: onState("This phone can't advertise BLE")
     }
