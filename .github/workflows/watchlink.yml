@@ -1,0 +1,37 @@
+name: Build WatchLink firmware
+on:
+  push:
+    paths: ['watchlink/firmware/**', '.github/workflows/watchlink.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install platformio
+      - run: pio run -e esp32dev -e esp32s3 -e esp32c3
+        working-directory: watchlink/firmware
+      - name: Merge into one file per board (flash at offset 0x0)
+        working-directory: watchlink/firmware
+        run: |
+          ESPTOOL=$(ls ~/.platformio/packages/tool-esptoolpy/esptool.py)
+          APP0=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
+          mkdir -p ../../out
+          for e in esp32dev:esp32:0x1000 esp32s3:esp32s3:0x0 esp32c3:esp32c3:0x0; do
+            IFS=: read env chip boot <<< "$e"; b=.pio/build/$env
+            python $ESPTOOL --chip $chip merge_bin -o ../../out/watchlink-$env.bin \
+              $boot $b/bootloader.bin 0x8000 $b/partitions.bin 0xe000 $APP0 0x10000 $b/firmware.bin
+          done
+          ls -l ../../out
+      - uses: actions/upload-artifact@v4
+        with: { name: watchlink-firmware, path: out/*.bin }
+      - name: Publish as release "watchlink-latest"
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view watchlink-latest >/dev/null 2>&1 || gh release create watchlink-latest --title "WatchLink firmware latest" --notes "Built from ${GITHUB_SHA::7}" --latest=false
+          gh release upload watchlink-latest out/*.bin --clobber
+          gh release edit watchlink-latest --notes "Built from ${GITHUB_SHA::7}. Flash watchlink-<board>.bin at 0x0 (e.g. https://espressif.github.io/esptool-js/)."
