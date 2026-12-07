@@ -164,7 +164,13 @@ class ChatActivity : Activity() {
     /** Me: photo (tap to change) and name. */
     private fun profileRow(): View = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL; background = Ui.pressable(this@ChatActivity, Ui.SURFACE_HI, 20); setPadding(px(12), px(12), px(16), px(12))
-        isClickable = true; setOnClickListener { pickPhoto() }
+        isClickable = true
+        setOnClickListener { v ->
+            val pm = android.widget.PopupMenu(this@ChatActivity, v)
+            pm.menu.add(0, 1, 0, "Change name"); pm.menu.add(0, 2, 1, if (Avatars.hasMine(this@ChatActivity)) "Change photo" else "Add photo")
+            pm.setOnMenuItemClickListener { if (it.itemId == 1) renameDialog() else pickPhoto(); true }
+            pm.show()
+        }
         val av = Ui.avatar(this@ChatActivity, Chat.myName(this@ChatActivity), 52, Chat.uid())
         if (Chat.uid() == null) Avatars.mine(this@ChatActivity)?.let { Ui.showPhoto(av, it) }
         addView(FrameLayout(this@ChatActivity).apply {
@@ -177,13 +183,25 @@ class ChatActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             addView(Ui.text(this@ChatActivity, 16f, Ui.ON, 600).apply { text = Chat.myName(this@ChatActivity) })
             addView(Ui.text(this@ChatActivity, 12f, Ui.MUTED).apply {
-                text = if (Avatars.hasMine(this@ChatActivity)) "Tap to change your photo" else "Tap to add your photo"; setPadding(0, px(2), 0, 0)
+                text = "Tap to change your name or photo"; setPadding(0, px(2), 0, 0)
             })
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     }
 
     /** Photo picker target: null = my photo, else a group code. */
     private var photoFor: String? = null
+    private fun renameDialog() {
+        val f = Ui.field(this, "Your name", Chat.myName(this).takeIf { it != "Skier" } ?: "").apply { filters = arrayOf(android.text.InputFilter.LengthFilter(30)) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Your name")
+            .setMessage("Friends see it on the map, next to your messages, and when they search for you.")
+            .setView(FrameLayout(this).apply { setPadding(px(20), px(8), px(20), 0); addView(f) })
+            .setPositiveButton("Save") { _, _ ->
+                val n = f.text.toString().trim()
+                if (n.isEmpty()) toast("Enter a name") else { Chat.setName(this, n); toast("You're now $n"); render() }
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     private fun pickPhoto(group: String? = null) {
         photoFor = group
         val i = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*"; addCategory(Intent.CATEGORY_OPENABLE) }
