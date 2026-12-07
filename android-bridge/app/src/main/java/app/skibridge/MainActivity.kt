@@ -97,7 +97,7 @@ class MainActivity : Activity() {
             addView(info); addView(row)
         }
         setContentView(FrameLayout(this).apply {
-            addView(map, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(this@MainActivity.map as android.view.View, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(top, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
             addView(bottom, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         })
