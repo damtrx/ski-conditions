@@ -876,9 +876,7 @@ class MainActivity : Activity() {
         val d = distanceM(l.latitude, l.longitude, t.lat[0], t.lon[0])
         val sb = StringBuilder("➜ ").append(t.name).append("  %.1f km".format(d / 1000))
         approach?.let { a ->
-            val min = (a.durS / 60).toInt()
-            sb.append("\n").append(modeIcon(effMode(a.distM))).append(" %.1f km · ".format(a.distM / 1000))
-              .append(if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min").append(" to the slopes  ·  tap to change")
+            sb.append("\n").append(modeIcon(effMode(a.distM))).append(" ").append(fmtLeg(a)).append(" to the slopes  ·  tap to change")
         }
         if (current === t) sb.append(" · you're on it")
         else route?.firstOrNull { it !== current }?.let { sb.append("\nNext: ").append(if (it.isLift) "lift " else "run ").append(it.name) }
@@ -960,15 +958,41 @@ class MainActivity : Activity() {
     private fun effMode(distM: Double) = mode().let { if (it == "auto") (if (distM > 3000) "car" else "foot") else it }
     private fun modeIcon(m: String) = when (m) { "car" -> "🚗"; "bike" -> "🚲"; else -> "🚶" }
 
+    private fun fmtLeg(a: RoadRoute.Leg?): String {
+        if (a == null) return "no route"
+        val min = (a.durS / 60).toInt()
+        return "%.1f km · ".format(a.distM / 1000) + (if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min")
+    }
+
+    /** Pick car / bike / foot, with the distance and time of each way to the slopes. */
     private fun chooseMode() {
         val t = target ?: return
-        val opts = arrayOf("Auto (car when far, else on foot)", "🚗  By car", "🚲  By bike", "🚶  On foot", "Navigate in Google Maps")
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Way to ${t.name}")
-            .setItems(opts) { _, w ->
-                if (w == 4) { openNavigation(); return@setItems }
-                getSharedPreferences("ui", 0).edit().putString("mode", arrayOf("auto", "car", "bike", "foot")[w]).apply()
-                approachFrom = null; here?.let { drawRoute(it) }; updatePosition()
-            }.show()
+        val l = here ?: return
+        val to = approachTo ?: GeoPoint(t.lat[0], t.lon[0])
+        toast("Checking routes…")
+        io.execute {
+            val legs = listOf("car", "bike", "foot").associateWith { m ->
+                try { RoadRoute.route(m, l.latitude, l.longitude, to.latitude, to.longitude) } catch (e: Exception) { null }
+            }
+            main.post {
+                val cur = mode()
+                fun mark(m: String) = if (cur == m) "  ✓" else ""
+                val opts = arrayOf(
+                    "Auto (car when far, else on foot)" + mark("auto"),
+                    "🚗  By car  ·  " + fmtLeg(legs["car"]) + mark("car"),
+                    "🚲  By bike  ·  " + fmtLeg(legs["bike"]) + mark("bike"),
+                    "🚶  On foot  ·  " + fmtLeg(legs["foot"]) + mark("foot"),
+                    "Navigate in Google Maps")
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Way to ${t.name}")
+                    .setItems(opts) { _, w ->
+                        if (w == 4) { openNavigation(); return@setItems }
+                        val m = arrayOf("auto", "car", "bike", "foot")[w]
+                        getSharedPreferences("ui", 0).edit().putString("mode", m).apply()
+                        legs[m]?.let { approach = it; approachFrom = l; approachTo = to; drawApproach(); updatePosition() }
+                            ?: run { approachFrom = null; drawRoute(l); updatePosition() }
+                    }.show()
+            }
+        }
     }
 
     /** Turn-by-turn to the start of the route in Google Maps (or any maps app). */
