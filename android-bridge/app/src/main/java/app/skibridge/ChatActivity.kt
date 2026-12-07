@@ -26,6 +26,11 @@ class ChatActivity : Activity() {
     private var dp = 1f
     private lateinit var root: LinearLayout
     private var reg: ListenerRegistration? = null
+    private var receiptRegs: List<ListenerRegistration> = emptyList()
+    private var members: List<String> = emptyList()
+    private var receipts: Map<String, Chat.Receipt> = emptyMap()
+    private var lastMsgs: List<Chat.Msg> = emptyList()
+    private var drawMsgs: (() -> Unit)? = null
     private val clock = SimpleDateFormat("HH:mm", Locale.US)
     /** Code from an invite link (https://snowslope-dev.web.app/j/CODE or snowslope://join/CODE). */
     private var linkCode: String? = null
@@ -89,12 +94,12 @@ class ChatActivity : Activity() {
         if (err != null) toast(err) else { toast("Joined the group"); render() }
     }
 
-    override fun onResume() { super.onResume(); visible = true; Chat.markSeen(this) }
+    override fun onResume() { super.onResume(); visible = true; Chat.markSeen(this); drawMsgs?.invoke() }
     override fun onPause() { visible = false; Chat.markSeen(this); super.onPause() }
-    override fun onDestroy() { reg?.remove(); super.onDestroy() }
+    override fun onDestroy() { reg?.remove(); receiptRegs.forEach { it.remove() }; super.onDestroy() }
 
     private fun render() {
-        reg?.remove(); reg = null
+        reg?.remove(); reg = null; receiptRegs.forEach { it.remove() }; receiptRegs = emptyList(); drawMsgs = null
         root.removeAllViews()
         root.addView(text(22f, Color.WHITE, true).apply { text = "Friends" })
         val email = Chat.googleEmail()
@@ -165,7 +170,12 @@ class ChatActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         root.addView(bottom, lp(0))
         val me = Chat.uid()
-        reg = Chat.listenMessages(this) { msgs ->
+        receiptRegs = Chat.listenReceipts(this) { m, r -> members = m; receipts = r; drawMsgs?.invoke() }
+        reg = Chat.listenMessages(this) { msgs -> lastMsgs = msgs; drawMsgs?.invoke() }
+        drawMsgs = draw@{
+            val msgs = lastMsgs
+            if (visible) msgs.filter { it.uid != me }.maxOfOrNull { it.ts }?.let { Chat.markRead(this, it) }
+            val others = members.filter { it != me }
             list.removeAllViews()
             if (msgs.isEmpty()) list.addView(text(14f, MainActivity.MUTED).apply { text = "No messages yet. Say hi!" })
             for (m in msgs) {
@@ -176,12 +186,41 @@ class ChatActivity : Activity() {
                     setPadding(px(12), px(8), px(12), px(8))
                     addView(text(12f, if (mine) Color.rgb(170, 200, 255) else MainActivity.ACCENT, true).apply { text = (if (mine) "You" else m.name) + "  ·  " + clock.format(Date(m.ts)) })
                     addView(text(15f, Color.WHITE).apply { text = m.text })
+                    if (mine) {
+                        val got = others.count { (receipts[it]?.got ?: 0) >= m.ts }
+                        val read = others.count { (receipts[it]?.read ?: 0) >= m.ts }
+                        // ⏱ waiting · ✓ sent · ✓✓ grey: on everyone's phone · ✓✓ blue: read by everyone
+                        val (tick, col) = when {
+                            m.pending -> "⏱" to Color.rgb(150, 170, 200)
+                            others.isNotEmpty() && read == others.size -> "✓✓" to Color.rgb(83, 189, 255)
+                            others.isNotEmpty() && got == others.size -> "✓✓" to Color.rgb(170, 185, 205)
+                            else -> "✓" to Color.rgb(170, 185, 205)
+                        }
+                        val group = others.size > 1 && !m.pending && read in 1 until others.size
+                        addView(text(12f, col, true).apply {
+                            text = if (group) "$tick  read by $read of ${others.size}" else tick
+                            gravity = Gravity.END
+                        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                        setOnLongClickListener { showReceipts(m, others); true }
+                    }
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                     setMargins(if (mine) px(48) else 0, px(4), if (mine) 0 else px(48), px(4)); gravity = if (mine) Gravity.END else Gravity.START
                 })
             }
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         }
+    }
+
+    /** Who has it: read / on their phone / not yet (long-press your message). */
+    private fun showReceipts(m: Chat.Msg, others: List<String>) {
+        if (others.isEmpty()) { toast("Nobody else in the group yet"); return }
+        val lines = others.map { u ->
+            val r = receipts[u]
+            val st = when { r == null -> "not yet"; r.read >= m.ts -> "✓✓ read"; r.got >= m.ts -> "✓✓ delivered"; else -> "✓ not yet" }
+            "${r?.name ?: "Friend"}  ·  $st"
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Message info")
+            .setItems(lines.toTypedArray(), null).setPositiveButton("OK", null).show()
     }
 
     private fun share(code: String) {

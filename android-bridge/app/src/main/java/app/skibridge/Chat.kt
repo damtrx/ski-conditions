@@ -25,7 +25,9 @@ import com.google.firebase.firestore.Query
  *   groups/{code}/pos/{uid}      {name, lat, lon, ts, on}   (your position, while sharing is on)
  */
 object Chat {
-    data class Msg(val uid: String, val name: String, val text: String, val ts: Long)
+    data class Msg(val uid: String, val name: String, val text: String, val ts: Long, val pending: Boolean = false)
+    /** Per member: newest message time their phone received (got) and read on the chat screen (read). */
+    data class Receipt(val name: String, val got: Long, val read: Long)
     data class Friend(val uid: String, val name: String, val lat: Double, val lon: Double, val ts: Long, val on: String)
 
     private const val ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -92,12 +94,49 @@ object Chat {
         val c = code(ctx) ?: return null
         return db().collection("groups").document(c).collection("messages")
             .orderBy("ts", Query.Direction.DESCENDING).limit(100)
-            .addSnapshotListener { s, _ ->
+            .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, _ ->
                 if (s == null) return@addSnapshotListener
-                onMsgs(s.documents.mapNotNull { d ->
-                    Msg(d.getString("uid") ?: return@mapNotNull null, d.getString("name") ?: "?", d.getString("text") ?: "", d.getLong("ts") ?: 0)
-                }.reversed())
+                val list = s.documents.mapNotNull { d ->
+                    Msg(d.getString("uid") ?: return@mapNotNull null, d.getString("name") ?: "?", d.getString("text") ?: "",
+                        d.getLong("ts") ?: 0, d.metadata.hasPendingWrites())
+                }.reversed()
+                if (!s.metadata.isFromCache) markGot(ctx, list.filter { it.uid != uid() }.maxOfOrNull { it.ts } ?: 0)
+                onMsgs(list)
             }
+    }
+
+    private var gotSent = 0L
+    /** "Delivered": this phone has received messages up to [ts]. */
+    private fun markGot(ctx: Context, ts: Long) {
+        if (ts <= gotSent) return
+        val c = code(ctx) ?: return; val u = uid() ?: return
+        gotSent = ts
+        db().collection("groups").document(c).collection("reads").document(u)
+            .set(mapOf("got" to ts, "name" to myName(ctx)), com.google.firebase.firestore.SetOptions.merge())
+    }
+    private var readSent = 0L
+    /** "Read": you saw messages up to [ts] on the chat screen. */
+    fun markRead(ctx: Context, ts: Long) {
+        if (ts <= readSent) return
+        val c = code(ctx) ?: return; val u = uid() ?: return
+        readSent = ts; if (ts > gotSent) gotSent = ts
+        db().collection("groups").document(c).collection("reads").document(u)
+            .set(mapOf("read" to ts, "got" to ts, "name" to myName(ctx)), com.google.firebase.firestore.SetOptions.merge())
+    }
+
+    /** Receipts of the other members (uid -> Receipt), plus everyone in the group (members list). */
+    fun listenReceipts(ctx: Context, cb: (members: List<String>, r: Map<String, Receipt>) -> Unit): List<ListenerRegistration> {
+        val c = code(ctx) ?: return emptyList()
+        var members: List<String> = emptyList(); var receipts: Map<String, Receipt> = emptyMap()
+        val g = db().collection("groups").document(c)
+        return listOf(
+            g.addSnapshotListener { d, _ -> @Suppress("UNCHECKED_CAST")
+                members = (d?.get("members") as? List<String>) ?: return@addSnapshotListener; cb(members, receipts) },
+            g.collection("reads").addSnapshotListener { s, _ ->
+                if (s == null) return@addSnapshotListener
+                receipts = s.documents.associate { it.id to Receipt(it.getString("name") ?: "?", it.getLong("got") ?: 0, it.getLong("read") ?: 0) }
+                cb(members, receipts)
+            })
     }
 
     fun postPosition(ctx: Context, lat: Double, lon: Double, on: String) {

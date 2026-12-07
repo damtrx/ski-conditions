@@ -25,6 +25,11 @@ service cloud.firestore {
                       && request.resource.data.text is string && request.resource.data.text.size() <= 500
                       && request.resource.data.name is string && request.resource.data.name.size() <= 30;
       }
+      // Read receipts: newest message time each member received (got) and read (read)
+      match /reads/{uid} {
+        allow read: if isMember(code);
+        allow write: if isMember(code) && uid == request.auth.uid;
+      }
       match /pos/{uid} {
         allow read: if isMember(code);
         allow write: if isMember(code) && uid == request.auth.uid;
