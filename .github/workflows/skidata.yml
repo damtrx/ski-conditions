@@ -5,6 +5,7 @@ on:
     paths: ['tools/openskimap_extract.py']
 permissions:
   contents: write
+  actions: write
 concurrency: { group: maps, cancel-in-progress: false }
 jobs:
   extract:
@@ -22,3 +23,6 @@ jobs:
           git add android-bridge/app/src/main/assets tools/osm-cache
           git diff --cached --quiet || git commit -m "Ski data from OpenSkiMap"
           git pull --rebase origin main && git push
+      - name: Start the next job
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh workflow run maps.yml --ref main

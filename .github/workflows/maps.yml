@@ -5,6 +5,7 @@ on:
     paths: ['tools/render_maps.py', 'tools/resorts.json', 'tools/osm-cache/**']
 permissions:
   contents: write
+  actions: write
 concurrency: { group: maps, cancel-in-progress: false }
 jobs:
   render:
@@ -23,3 +24,6 @@ jobs:
           git add watch-app/map*.png watch-app/ext*.js tools/osm-cache android-bridge/app/src/main/assets/maps.json
           git diff --cached --quiet || git commit -m "Render piste maps from OpenStreetMap"
           git pull --rebase origin main && git push
+      - name: Start the next job
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh workflow run build.yml --ref main
