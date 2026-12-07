@@ -172,6 +172,21 @@ object OpenMeteo {
     }
 }
 
+/** Road/path routing (OSRM servers of FOSSGIS, routing.openstreetmap.de): car, bike or on foot. */
+object RoadRoute {
+    data class Leg(val pts: List<Pair<Double, Double>>, val distM: Double, val durS: Double)
+    fun route(mode: String, fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): Leg? {
+        val prof = when (mode) { "bike" -> "routed-bike"; "foot" -> "routed-foot"; else -> "routed-car" }
+        val u = "https://routing.openstreetmap.de/$prof/route/v1/driving/" +
+            "%.6f,%.6f;%.6f,%.6f".format(java.util.Locale.US, fromLon, fromLat, toLon, toLat) + "?overview=full&geometries=geojson"
+        val j = JSONObject(Http.get(u))
+        if (j.optString("code") != "Ok") return null
+        val r = j.getJSONArray("routes").optJSONObject(0) ?: return null
+        val c = r.getJSONObject("geometry").getJSONArray("coordinates")
+        return Leg(List(c.length()) { c.getJSONArray(it).let { p -> p.getDouble(1) to p.getDouble(0) } }, r.optDouble("distance"), r.optDouble("duration"))
+    }
+}
+
 /** One forecast day at a point (summit by default). */
 data class Day(val date: String, val code: Int?, val tMax: Double?, val tMin: Double?, val snowCm: Double?, val windKmh: Double?)
 

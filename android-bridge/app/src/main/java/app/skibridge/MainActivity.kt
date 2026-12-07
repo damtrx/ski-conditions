@@ -70,6 +70,11 @@ class MainActivity : Activity() {
     private var current: Element? = null
     private var target: Element? = null
     private var routeLine: Polyline? = null
+    private var approachLine: Polyline? = null
+    private var approach: RoadRoute.Leg? = null
+    private var approachFrom: Location? = null
+    private var approachTo: GeoPoint? = null
+    private var approachBusy = false
     private var route: List<Element>? = null
     private var centred = false
     private var loading = false
@@ -150,7 +155,7 @@ class MainActivity : Activity() {
         // Top bar: menu, resort (tap to change) + where you are + route, webcams
         title = text(19f, Color.WHITE, bold = true).apply { text = "Finding you…  ▾"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         where = text(14f, MUTED).apply { maxLines = 2 }
-        routeText = text(14f, ACCENT).apply { visibility = View.GONE }
+        routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { chooseMode() } }
         val menuBtn = Ui.iconButton(this, R.drawable.ic_menu) { v -> openMenu(v) }
         camBtn = Ui.iconButton(this, R.drawable.ic_cam) { openWebcams() }.apply { visibility = View.GONE }
         val titles = LinearLayout(this).apply {
@@ -867,8 +872,14 @@ class MainActivity : Activity() {
             drawRoute(l)
         }
         pushNav(l)
+        if (approachTo != null && (approachFrom?.distanceTo(l) ?: 0f) > 250) drawRoute(l)   // moved on: route the way there again
         val d = distanceM(l.latitude, l.longitude, t.lat[0], t.lon[0])
         val sb = StringBuilder("➜ ").append(t.name).append("  %.1f km".format(d / 1000))
+        approach?.let { a ->
+            val min = (a.durS / 60).toInt()
+            sb.append("\n").append(modeIcon(effMode(a.distM))).append(" %.1f km · ".format(a.distM / 1000))
+              .append(if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min").append(" to the slopes  ·  tap to change")
+        }
         if (current === t) sb.append(" · you're on it")
         else route?.firstOrNull { it !== current }?.let { sb.append("\nNext: ").append(if (it.isLift) "lift " else "run ").append(it.name) }
         routeText.text = sb; routeText.visibility = View.VISIBLE
@@ -924,6 +935,7 @@ class MainActivity : Activity() {
     private fun clearTarget() {
         target = null; route = null; lastRouteFrom = null
         routeLine?.let { map.overlays.remove(it) }; routeLine = null
+        approachLine?.let { map.overlays.remove(it) }; approachLine = null; approach = null; approachFrom = null; approachTo = null
         BridgeService.nav = null; BridgeService.pushNav()
         updatePosition(); map.invalidate()
     }
@@ -943,19 +955,82 @@ class MainActivity : Activity() {
         BridgeService.pushNav()
     }
 
+    /** car / bike / foot for the way to the slopes; "auto" = car when more than 3 km away, else on foot. */
+    private fun mode(): String = getSharedPreferences("ui", 0).getString("mode", "auto")!!
+    private fun effMode(distM: Double) = mode().let { if (it == "auto") (if (distM > 3000) "car" else "foot") else it }
+    private fun modeIcon(m: String) = when (m) { "car" -> "🚗"; "bike" -> "🚲"; else -> "🚶" }
+
+    private fun chooseMode() {
+        val t = target ?: return
+        val opts = arrayOf("Auto (car when far, else on foot)", "🚗  By car", "🚲  By bike", "🚶  On foot", "Navigate in Google Maps")
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Way to ${t.name}")
+            .setItems(opts) { _, w ->
+                if (w == 4) { openNavigation(); return@setItems }
+                getSharedPreferences("ui", 0).edit().putString("mode", arrayOf("auto", "car", "bike", "foot")[w]).apply()
+                approachFrom = null; here?.let { drawRoute(it) }; updatePosition()
+            }.show()
+    }
+
+    /** Turn-by-turn to the start of the route in Google Maps (or any maps app). */
+    private fun openNavigation() {
+        val p = approachTo ?: target?.let { GeoPoint(it.lat[0], it.lon[0]) } ?: return
+        val m = when (effMode(here?.let { distanceM(it.latitude, it.longitude, p.latitude, p.longitude) } ?: 0.0)) { "bike" -> "b"; "foot" -> "w"; else -> "d" }
+        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=${p.latitude},${p.longitude}&mode=$m"))
+        try { startActivity(i) } catch (e: Exception) {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:${p.latitude},${p.longitude}?q=${p.latitude},${p.longitude}")))
+        }
+    }
+
     private fun drawRoute(l: Location) {
         routeLine?.let { map.overlays.remove(it) }; routeLine = null
-        val r = route ?: return
-        run {
-            val pts = ArrayList<GeoPoint>().apply { add(GeoPoint(l.latitude, l.longitude)) }
-            for (e in r) for (i in e.lat.indices) pts.add(GeoPoint(e.lat[i], e.lon[i]))
+        val t = target ?: return
+        val r = route
+        // on the slopes: runs and lifts from the piste graph
+        val pts = ArrayList<GeoPoint>()
+        if (r != null) for (e in r) for (i in e.lat.indices) pts.add(GeoPoint(e.lat[i], e.lon[i]))
+        if (pts.isNotEmpty()) {
             routeLine = Polyline(map).apply {
-                setPoints(pts); outlinePaint.color = Color.argb(200, 0, 215, 255); outlinePaint.strokeWidth = 16f
-                outlinePaint.strokeCap = Paint.Cap.ROUND
+                setPoints(pts); outlinePaint.color = Color.argb(220, 0, 215, 255); outlinePaint.strokeWidth = 16f
+                outlinePaint.strokeCap = Paint.Cap.ROUND; outlinePaint.strokeJoin = Paint.Join.ROUND
             }
             map.overlays.add(routeLine)
         }
-        map.invalidate()
+        // getting there: real roads / paths from you to where the slope part starts
+        val start = pts.firstOrNull() ?: GeoPoint(t.lat[0], t.lon[0])
+        val d = distanceM(l.latitude, l.longitude, start.latitude, start.longitude)
+        if (d < 120) { approachLine?.let { map.overlays.remove(it) }; approachLine = null; approach = null; approachTo = null; map.invalidate(); return }
+        val moved = approachFrom?.distanceTo(l) ?: Float.MAX_VALUE
+        val sameEnd = approachTo?.let { distanceM(it.latitude, it.longitude, start.latitude, start.longitude) < 30 } ?: false
+        if (approach != null && sameEnd && moved < 250) { drawApproach(); return }
+        if (approachBusy) return
+        approachBusy = true; approachFrom = l; approachTo = start
+        val m = effMode(d)
+        io.execute {
+            val leg = try { RoadRoute.route(m, l.latitude, l.longitude, start.latitude, start.longitude) } catch (e: Exception) { null }
+            main.post {
+                approachBusy = false
+                if (target !== t) return@post
+                approach = leg
+                if (leg == null) toast("No ${if (m == "car") "road" else "path"} route found; showing the direct line")
+                drawApproach(); updatePosition()
+            }
+        }
+    }
+
+    /** The way there: dashed, white-cased; a straight dotted line when no road route was found. */
+    private fun drawApproach() {
+        approachLine?.let { map.overlays.remove(it) }; approachLine = null
+        val to = approachTo ?: return
+        val l = here ?: return
+        val leg = approach
+        val pts = leg?.pts?.map { GeoPoint(it.first, it.second) } ?: listOf(GeoPoint(l.latitude, l.longitude), to)
+        approachLine = Polyline(map).apply {
+            setPoints(pts)
+            outlinePaint.color = if (leg != null) Color.rgb(255, 196, 0) else Color.argb(200, 255, 255, 255)
+            outlinePaint.strokeWidth = 12f; outlinePaint.strokeCap = Paint.Cap.ROUND; outlinePaint.strokeJoin = Paint.Join.ROUND
+            outlinePaint.pathEffect = android.graphics.DashPathEffect(if (leg != null) floatArrayOf(28f, 14f) else floatArrayOf(4f, 18f), 0f)
+        }
+        map.overlays.add(approachLine); map.invalidate()
     }
 
     private fun toggleBridge() {
