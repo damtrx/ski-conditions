@@ -50,7 +50,7 @@ var ble = function(charId, eventId, data) {
     case 100: state = registered ? 4 : 1; break;
     case 107: registered = 1; state = 4; break;
     case 101: state = 5; break;
-    case 112: state = 5; break;   // connect failed: try again shortly
+    case 112: state = 7; break;   // connect failed: try again shortly
     case 109: state = 6; break;
     case 106: parsePacket(data); break;
   }
@@ -192,7 +192,7 @@ var navUpdate = function(lat, lon, output) {
 
 
 function onLoad(input, output) {
-  state = 0; registered = 0; nm = ''; conOn = 0;
+  state = 0; registered = 0; nm = ''; conOn = 0; output.con = 0;
   d = { hasData: 0, statusKnown: 0 };
   resId = -2; tick = 0; curEl = -1;
   output.name = 'SKI CONDITIONS'; output.away = 'WAITING FOR GPS';
@@ -229,9 +229,10 @@ function evaluate(input, output) {
     case 0: loadExt(1); connection = ext(ble); state = WAIT; break;
     case 1: loadExt(2); ext(connection); state = WAIT; break;
     case 4: appConn.enaCharNotf(connection, 0); state = WAIT; break;
-    case 5: conOn = 0; registered = 0; writePhone(output); retryAt = tick + 5; state = RETRY; break;
-    case RETRY: if (tick >= retryAt) state = 0; break;   // reconnect on our own, like Live.tau does
-    case 6: conOn = 1; state = READY; break;
+    case 5: conOn = 0; output.con = 0; writePhone(output); state = WAIT; break;   // the system reconnects by itself
+    case 7: conOn = 0; output.con = 0; writePhone(output); retryAt = tick + 5; state = RETRY; break;
+    case RETRY: if (tick >= retryAt) { registered = 0; state = 0; } break;
+    case 6: conOn = 1; output.con = 1; writePhone(output); state = READY; break;   // con != 0 closes the watch's Searching view
     case READY: if (tick % 5 === 0) writePhone(output); break;
   }
 }
