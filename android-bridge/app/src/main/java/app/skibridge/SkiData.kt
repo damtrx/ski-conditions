@@ -56,12 +56,15 @@ object SkiData {
             val r = Resort("bundled:" + o.getString("id"), 0, o.getString("name"), o.getDouble("lat"), o.getDouble("lon"))
             bundledSize[r.osmType] = o.optInt("runs") + o.optInt("lifts")
             bundledCounts[r.osmType] = o.optInt("runs") to o.optInt("lifts")
+            o.optString("country").takeIf { it.isNotBlank() }?.let { bundledCountry[r.osmType] = it }
             r }
     } catch (e: Exception) { emptyList() }.also { bundled = it }
 
     /** Runs + lifts of a bundled resort, or -1 if unknown. */
     fun size(r: Resort): Int = bundledSize[r.osmType] ?: -1
     fun counts(r: Resort): Pair<Int, Int>? = bundledCounts[r.osmType]
+    private val bundledCountry = HashMap<String, String>()
+    fun country(r: Resort): String? = bundledCountry[r.osmType]
 
     /** Ranking distance: a big resort a bit further away beats a lone nameless drag lift.
      *  Inside an area (under 1.5 km) plain distance wins. */

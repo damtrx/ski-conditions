@@ -241,35 +241,76 @@ class MainActivity : Activity() {
     private fun pickResort() {
         val l = here
         io.execute {
-            val list = try {
-                if (l != null) SkiData.nearby(this, l.latitude, l.longitude, 1_000_000)
-                else SkiData.bundledResorts(this).sortedBy { it.name }.map { it to -1.0 }
-            } catch (e: Exception) { main.post { toast("Couldn't list resorts, try again") }; return@execute }
-            main.post {
-                if (list.isEmpty()) { toast("No ski areas found"); return@post }
-                val rows = ArrayList<Pair<String, String>>()
-                rows += "◎  Nearest resort" to (if (autoPick) "Selected · follows your position" else "Follow your position")
-                for ((r, d) in list) {
-                    val c = SkiData.counts(r)
-                    val parts = ArrayList<String>()
-                    if (c != null) { parts += "${c.first} runs"; parts += "${c.second} lifts" }
-                    if (d >= 0) parts += "%.0f km".format(d / 1000)
-                    val sel = !autoPick && resort?.resort == r
-                    rows += (if (sel) "✓  " else "") + r.name to parts.joinToString(" · ")
+            val all = try { SkiData.bundledResorts(this) } catch (e: Exception) { emptyList() }
+            if (all.isEmpty()) { main.post { toast("No ski areas found") }; return@execute }
+            val byDist = if (l != null) all.map { it to distanceM(l.latitude, l.longitude, it.lat, it.lon) }.sortedBy { it.second }
+                         else all.sortedBy { it.name }.map { it to -1.0 }
+            main.post { showPicker(byDist) }
+        }
+    }
+
+    /** Searchable resort list: nearest first; typing searches every bundled European resort. */
+    private fun showPicker(all: List<Pair<Resort, Double>>) {
+        var shown: List<Pair<Resort, Double>> = all.take(60)
+        lateinit var dlg: AlertDialog
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = shown.size + 1
+            override fun getItem(i: Int) = i
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getView(i: Int, v: View?, parent: ViewGroup?): View = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(px(20), px(12), px(20), px(12))
+                if (i == 0) {
+                    addView(text(16f, Color.WHITE, bold = true).apply { text = "◎  Nearest resort" })
+                    addView(text(13f, Color.rgb(150, 158, 170)).apply { text = if (autoPick) "Selected · follows your position" else "Follow your position" })
+                    return@apply
                 }
-                choose("Ski resorts", rows) { i ->
-                    if (i == 0) { autoPick = true; BridgeService.chosen = null; BridgeService.chosenChanged = true; here?.let { resort = null; autoResort(it) } }
-                    else {
-                        val r = list[i - 1].first
-                        autoPick = false; BridgeService.chosen = r; BridgeService.chosenChanged = true
-                        io.execute {
-                            val m = try { SkiData.load(this, r) } catch (e: Exception) { null }
-                            main.post { if (m != null) { show(m); fitResort() } else toast("Couldn't load ${r.name}") }
-                        }
+                val (r, d) = shown[i - 1]
+                val c = SkiData.counts(r)
+                val parts = ArrayList<String>()
+                SkiData.country(r)?.let { parts += it }
+                if (c != null) { parts += "${c.first} runs"; parts += "${c.second} lifts" }
+                if (d >= 0) parts += "%.0f km".format(d / 1000)
+                val sel = !autoPick && resort?.resort == r
+                addView(text(16f, Color.WHITE, bold = true).apply { text = (if (sel) "✓  " else "") + r.name })
+                addView(text(13f, Color.rgb(150, 158, 170)).apply { text = parts.joinToString(" · ") })
+            }
+        }
+        val search = android.widget.EditText(this).apply {
+            hint = "Search ${all.size} resorts in Europe"; setTextColor(Color.WHITE); setHintTextColor(Color.rgb(130, 138, 150))
+            setSingleLine(); setPadding(px(20), px(12), px(20), px(12))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(e: android.text.Editable?) {
+                    val q = Translit.toAscii(e?.toString() ?: "").uppercase().trim()
+                    shown = if (q.isEmpty()) all.take(60)
+                            else all.filter { (r, _) -> r.name.contains(q) || SkiData.country(r) == q }.take(200)
+                    adapter.notifyDataSetChanged()
+                }
+            })
+        }
+        val list = android.widget.ListView(this).apply {
+            this.adapter = adapter
+            setOnItemClickListener { _, _, i, _ ->
+                dlg.dismiss()
+                if (i == 0) { autoPick = true; here?.let { resort = null; autoResort(it) } }
+                else {
+                    val r = shown[i - 1].first
+                    autoPick = false
+                    io.execute {
+                        val m = try { SkiData.load(this@MainActivity, r) } catch (e: Exception) { null }
+                        main.post { if (m != null) { show(m); fitResort() } else toast("Couldn't load ${r.name}") }
                     }
                 }
             }
         }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(search); addView(list, LinearLayout.LayoutParams(MATCH_PARENT, px(420)))
+        }
+        dlg = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Ski resorts")
+            .setView(box).setNegativeButton("Cancel", null).create()
+        dlg.show()
     }
 
     /** Dark list dialog with a title and a grey subtitle per row. */
@@ -350,9 +391,10 @@ class MainActivity : Activity() {
             val pl = Polyline(map)
             pl.setPoints(e.lat.indices.map { GeoPoint(e.lat[it], e.lon[it]) })
             pl.outlinePaint.color = colour(e)
-            pl.outlinePaint.strokeWidth = if (e.isLift) 5f else 9f
+            pl.outlinePaint.strokeWidth = if (e.isLift) 8f else 9f
             if (e.isLift) pl.outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 10f), 0f)
             pl.title = (if (e.isLift) "Lift: " else "Run: ") + e.name + (if (!e.isLift && e.kind.isNotBlank()) " (${e.kind})" else "")
+            if (e.isLift) pl.setOnClickListener { _, _, _ -> liftTapped(e); true }
             map.overlays.add(0, pl)
         }
         updatePosition(); map.invalidate()
@@ -408,6 +450,29 @@ class MainActivity : Activity() {
         if (lifts.isEmpty()) { toast("No lifts mapped here"); return }
         val rows = lifts.map { it.name to (if (l != null) "%.1f km to the bottom".format(distanceM(l.latitude, l.longitude, it.lat[0], it.lon[0]) / 1000) else "") }
         choose("Go to lift", rows) { i -> setTarget(lifts[i]) }
+    }
+
+    /** Tap on a lift: name, route there, and the resort's webcams. */
+    private fun liftTapped(e: Element) {
+        val m = resort ?: return
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(e.name.ifBlank { "Lift" })
+            .setMessage(listOf(e.kind.replace('_', ' '), m.resort.name).filter { it.isNotBlank() }.joinToString(" · "))
+            .setPositiveButton("Webcams") { _, _ -> openWebcams(m.resort) }
+            .setNeutralButton("Go here") { _, _ -> setTarget(e) }
+            .setNegativeButton("Close", null).show()
+    }
+
+    private fun openWebcams(r: Resort) {
+        toast("Finding webcams…")
+        io.execute {
+            val url = SkiresortInfo.webcams(r)
+                ?: "https://www.google.com/search?q=" + java.net.URLEncoder.encode("${r.name} ski webcam", "UTF-8")
+            main.post {
+                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                catch (ex: Exception) { toast("No browser found") }
+            }
+        }
     }
 
     private fun setTarget(t: Element) {

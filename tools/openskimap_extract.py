@@ -10,7 +10,9 @@ import gzip, json, os, re, sys, urllib.request, unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = "https://tiles.openskimap.org/geojson/"
-COUNTRIES = {"BG"}                 # ISO codes to bundle; add more here
+# Europe (ISO 3166-1 alpha-2). RU/TR/GE left out: mostly outside Europe and large.
+COUNTRIES = set("""AD AL AT BA BE BG BY CH CY CZ DE DK EE ES FI FR GB GR HR HU IE IS IT LI LT LU LV
+MC MD ME MK MT NL NO PL PT RO RS SE SI SK SM UA XK""".split())
 BBOX = {"BG": (41.2, 44.3, 22.3, 28.7)}   # fallback when a feature has no country code
 WATCH = {"bansko": 0, "borovets": 1, "pamporovo": 2}   # name -> watch map id
 TMP = os.environ.get("RUNNER_TEMP", "/tmp")
@@ -38,6 +40,8 @@ def ascii_name(s):
     cyr = dict(zip("абвгдежзийклмнопрстуфхцчшщъьюя",
                    "a b v g d e zh z i y k l m n o p r s t u f h ts ch sh sht a y yu ya".split()))
     out = "".join(cyr.get(c.lower(), c).upper() if c.lower() in cyr else c for c in s or "")
+    for a, b in (("ø", "o"), ("Ø", "O"), ("æ", "ae"), ("Æ", "AE"), ("ß", "ss"), ("ł", "l"), ("Ł", "L"), ("đ", "d"), ("Đ", "D")):
+        out = out.replace(a, b)
     out = unicodedata.normalize("NFKD", out).encode("ascii", "ignore").decode()
     return " ".join(out.upper().split())
 
@@ -94,7 +98,7 @@ def main():
             name = ascii_name(p.get("name") or p.get("ref") or "")
             sub = p.get("difficulty") or "" if key == "r" else p.get("liftType") or ""
             for ln in lines(f["geometry"]):
-                flat = [round(v, 6) for c in ln for v in (c[1], c[0])]
+                flat = [round(v, 5) for c in ln for v in (c[1], c[0])]
                 ele = [round(c[2]) for c in ln] if all(len(c) > 2 and c[2] is not None for c in ln) else None
                 for i in ids:
                     keep[i][key].append([name, sub, flat, ele])
@@ -126,7 +130,8 @@ def main():
     index.sort(key=lambda x: x["name"])
     with open(os.path.join(out, "index.json"), "w") as f:
         json.dump(index, f, indent=0)
-    print("resorts written", len(index), [i["name"] for i in index], flush=True)
+    total = sum(os.path.getsize(os.path.join(out, f)) for f in os.listdir(out))
+    print("resorts written", len(index), "bytes", total, flush=True)
 
 
 if __name__ == "__main__":

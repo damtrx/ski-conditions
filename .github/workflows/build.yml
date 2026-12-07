@@ -17,6 +17,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: SkiBridge-apk, path: SkiBridge.apk }
       - name: Publish as the "latest" release (direct download on the phone)
+        if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "SkiBridge latest build" --notes "Built from ${GITHUB_SHA::7}" --latest
