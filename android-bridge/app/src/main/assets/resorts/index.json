@@ -1,77 +1,5 @@
 [
 {
-"id": "0efb846b33a8549697217afffcfc510541b52822",
-"name": "",
-"lat": 39.55014,
-"lon": 21.50201,
-"country": "GR",
-"runs": 4,
-"lifts": 2
-},
-{
-"id": "447a04745da86f79a480a9a3bd0cb1a956382a05",
-"name": "",
-"lat": 39.39036,
-"lon": 23.08602,
-"country": "GR",
-"runs": 10,
-"lifts": 5
-},
-{
-"id": "5a058d2077ba71a805a496eca8a375c154ed3863",
-"name": "",
-"lat": 37.9975,
-"lon": 22.19471,
-"country": "GR",
-"runs": 21,
-"lifts": 7
-},
-{
-"id": "611c5f306d193965d569b1d45fd531b4b4a6e14b",
-"name": "",
-"lat": 42.48592,
-"lon": 44.49434,
-"country": "GE",
-"runs": 48,
-"lifts": 16
-},
-{
-"id": "7a1e05f651fe7f74ecd1fdc3086e020fdd29a352",
-"name": "",
-"lat": 38.94697,
-"lon": 21.8055,
-"country": "GR",
-"runs": 11,
-"lifts": 5
-},
-{
-"id": "a06f4e81bbb3de7e113b1f906b2d2e327e42e3f7",
-"name": "",
-"lat": 38.5517,
-"lon": 22.59136,
-"country": "GR",
-"runs": 24,
-"lifts": 20
-},
-{
-"id": "e3e96756bfcec3ebd745ed70d51fe72e8e2edc48",
-"name": "",
-"lat": 41.26276,
-"lon": 23.60317,
-"country": "GR",
-"runs": 4,
-"lifts": 3
-},
-{
-"id": "e8a6ca6d3428fe6f8834452132ac04f0fce1ebca",
-"name": "",
-"lat": 40.05005,
-"lon": 21.08942,
-"country": "GR",
-"runs": 25,
-"lifts": 7
-},
-{
 "id": "e4cb8f251be4f32e7b18329b63811629b7e22e19",
 "name": "\"ERSTE BERG\" MASSERBERG",
 "lat": 50.51557,
@@ -99,17 +27,8 @@
 "lifts": 22
 },
 {
-"id": "e7b48a2da073f01026eb5ac8ab16cf259090eebf",
-"name": "3-5",
-"lat": 40.63299,
-"lon": 21.96811,
-"country": "GR",
-"runs": 15,
-"lifts": 6
-},
-{
 "id": "fa9477e20c9caa871737f7a1348b911870394799",
-"name": "4 VALLEES VERBIER/LA TZOUMAZ/NENDAZ/VEYSONNAZ/THYON",
+"name": "4 VALLEES - VERBIER/LA TZOUMAZ/NENDAZ/VEYSONNAZ/THYON",
 "lat": 46.12979,
 "lon": 7.26816,
 "country": "CH",
@@ -145,7 +64,7 @@
 },
 {
 "id": "9491841dcca8e5f1feaeb6c9c09f30cd07f5acd8",
-"name": "ABAL KAYAK MERKEZI",
+"name": "ABALI KAYAK MERKEZI",
 "lat": 38.26424,
 "lon": 43.20898,
 "country": "TR",
@@ -1378,7 +1297,7 @@
 },
 {
 "id": "bb859b4269eb6f934c05064197bbc9b80c57185f",
-"name": "BALDERSCHWANG HOCHSCHELPEN/RIEDBERGER HORN",
+"name": "BALDERSCHWANG - HOCHSCHELPEN/ RIEDBERGER HORN",
 "lat": 47.4554,
 "lon": 10.11045,
 "country": "DE",
@@ -2097,15 +2016,6 @@
 "lifts": 3
 },
 {
-"id": "82d71ca6ff6afb5fd869023d802e608c1ef247ce",
-"name": "BOANINE VODE",
-"lat": 43.21934,
-"lon": 22.11524,
-"country": "RS",
-"runs": 0,
-"lifts": 2
-},
-{
 "id": "a7ae94367439ef746ea1a6fd43d6b403f605ccc3",
 "name": "BOCKSLIDEN",
 "lat": 64.52381,
@@ -2158,6 +2068,15 @@
 "country": "ES",
 "runs": 49,
 "lifts": 9
+},
+{
+"id": "82d71ca6ff6afb5fd869023d802e608c1ef247ce",
+"name": "BOJANINE VODE",
+"lat": 43.21934,
+"lon": 22.11524,
+"country": "RS",
+"runs": 0,
+"lifts": 2
 },
 {
 "id": "ff1fdc0d9fe3321688eabd2c04e88810241022ef",
@@ -2287,7 +2206,7 @@
 },
 {
 "id": "84fec65c59cbaf4d37901b0cf65f9539d41a3919",
-"name": "BOSCO GURIN GROSSALP",
+"name": "BOSCO GURIN - GROSSALP",
 "lat": 46.31694,
 "lon": 8.46822,
 "country": "CH",
@@ -2386,7 +2305,7 @@
 },
 {
 "id": "8209eb8445fb31f73b7de8b2a3c022ea8d2cdf3b",
-"name": "BRANDNERTAL BRAND/BURSERBERG",
+"name": "BRANDNERTAL - BRAND/ BURSERBERG",
 "lat": 47.1198,
 "lon": 9.72994,
 "country": "AT",
@@ -2620,7 +2539,7 @@
 },
 {
 "id": "4211bb1a7b9f6bcb09ea57ad7f1595b106b8979f",
-"name": "BRUSNICA FOJNICA",
+"name": "BRUSNICA - FOJNICA",
 "lat": 43.92797,
 "lon": 17.8846,
 "country": "BA",
@@ -2638,7 +2557,7 @@
 },
 {
 "id": "71cf9958c639247ae6cac4a3bec2eb9137937e60",
-"name": "BRUSTI ATTINGHAUSEN",
+"name": "BRUSTI - ATTINGHAUSEN",
 "lat": 46.8464,
 "lon": 8.60258,
 "country": "CH",
@@ -2764,7 +2683,7 @@
 },
 {
 "id": "fc70da490a7e971de7a6fec2071d91b4e18e452a",
-"name": "BUNDALIFT DAVOS",
+"name": "BUNDALIFT - DAVOS",
 "lat": 46.80665,
 "lon": 9.84783,
 "country": "CH",
@@ -3331,7 +3250,7 @@
 },
 {
 "id": "b61605e5f50bffc3a0908fbb912a31111b48bf62",
-"name": "CHAMPERY LES CROSETS CHAMPOUSSIN MORGINS",
+"name": "CHAMPERY - LES CROSETS - CHAMPOUSSIN - MORGINS",
 "lat": 46.20648,
 "lon": 6.83088,
 "country": "CH",
@@ -3556,7 +3475,7 @@
 },
 {
 "id": "d63d2e6deda516a3c67bc526cbda3f54370ad1e8",
-"name": "CIMA PIAZZI SAN COLOMBANO",
+"name": "CIMA PIAZZI - SAN COLOMBANO",
 "lat": 46.47244,
 "lon": 10.31351,
 "country": "IT",
@@ -3682,7 +3601,7 @@
 },
 {
 "id": "cf6423ae2c9659dd332399a2ca796cff5ede5146",
-"name": "COL DE TURINI/CAMP D'ARGENT",
+"name": "COL DE TURINI/ CAMP D'ARGENT",
 "lat": 43.98959,
 "lon": 7.404,
 "country": "FR",
@@ -3898,7 +3817,7 @@
 },
 {
 "id": "33f99c48251827da7f8c21fd2bb84dbd7f202a1f",
-"name": "CRNI VRH BOR",
+"name": "CRNI VRH - BOR",
 "lat": 44.13738,
 "lon": 21.96571,
 "country": "RS",
@@ -4060,7 +3979,7 @@
 },
 {
 "id": "0667f93bbb7fc069d342b415f7301aefdcb55036",
-"name": "DAVRAZ DAG",
+"name": "DAVRAZ DAGI",
 "lat": 37.77101,
 "lon": 30.74987,
 "country": "TR",
@@ -4141,7 +4060,7 @@
 },
 {
 "id": "e1d7eef7b452bf7f73fc2448c07a980ceefc1e8e",
-"name": "DENT DE VAULION LE MOREZ",
+"name": "DENT DE VAULION - LE MOREZ",
 "lat": 46.68139,
 "lon": 6.35637,
 "country": "CH",
@@ -4618,7 +4537,7 @@
 },
 {
 "id": "701e2d36f3b821014845a1aece4fd39b2365083a",
-"name": "ELLEGGLIFTE FAISTENOY",
+"name": "ELLEGGLIFTE - FAISTENOY",
 "lat": 47.63131,
 "lon": 10.44287,
 "country": "DE",
@@ -4735,7 +4654,7 @@
 },
 {
 "id": "31a4a4a3f24088796b768c7f7f71495e6915c67a",
-"name": "ERGAN DAG KS SPORLAR TURIZM MERKEZI",
+"name": "ERGAN DAGI KIS SPORLARI TURIZM MERKEZI",
 "lat": 39.6141,
 "lon": 39.49669,
 "country": "TR",
@@ -5001,6 +4920,15 @@
 "lon": -5.77896,
 "country": "ES",
 "runs": 42,
+"lifts": 7
+},
+{
+"id": "e8a6ca6d3428fe6f8834452132ac04f0fce1ebca",
+"name": "ETHNIKO KHIONODROMIKO KENTRO BASILITSAS",
+"lat": 40.05005,
+"lon": 21.08942,
+"country": "GR",
+"runs": 25,
 "lifts": 7
 },
 {
@@ -6085,7 +6013,7 @@
 },
 {
 "id": "989d5aae8c00edda3ff072decccdba8c17251be0",
-"name": "GEMSSTOCKANDERMATT",
+"name": "GEMSSTOCK-ANDERMATT",
 "lat": 46.62458,
 "lon": 8.60217,
 "country": "CH",
@@ -6192,6 +6120,24 @@
 "lifts": 1
 },
 {
+"id": "998b48058a07def811df79cca61333bf0e5c25e8",
+"name": "GIRSYKOLIZHNA BAZA <<KORCHAK>>",
+"lat": 49.7402,
+"lon": 34.57981,
+"country": "UA",
+"runs": 0,
+"lifts": 1
+},
+{
+"id": "255c2d03d5913e4c6d07d8a6c42fb069c75e5908",
+"name": "GIRSYKOLIZHNIY KOMPLEKS \"PLAY\"",
+"lat": 48.90099,
+"lon": 23.29077,
+"country": "UA",
+"runs": 16,
+"lifts": 3
+},
+{
 "id": "6ff57b9fc9073c238cb59e44b5b24b6b0aba269d",
 "name": "GITSCHBERG JOCHTAL",
 "lat": 46.83903,
@@ -6202,7 +6148,7 @@
 },
 {
 "id": "4b3a2178702f15f1b715837ddc29851e423aaf57",
-"name": "GITSCHENEN ISENTHAL",
+"name": "GITSCHENEN - ISENTHAL",
 "lat": 46.89944,
 "lon": 8.50132,
 "country": "CH",
@@ -6355,7 +6301,7 @@
 },
 {
 "id": "f74977f4c765d6364b2e146e7594685c3c2e703c",
-"name": "GOHRERSBERG KREUZTHAL",
+"name": "GOHRERSBERG - KREUZTHAL",
 "lat": 47.72108,
 "lon": 10.11988,
 "country": "DE",
@@ -6670,7 +6616,7 @@
 },
 {
 "id": "6f998e6097cc28785d5949e31515f47cbe6f0dc4",
-"name": "GREGUSKA SKI POD LESOM",
+"name": "GREGUSKA SKI - POD LESOM",
 "lat": 49.12888,
 "lon": 20.25368,
 "country": "SK",
@@ -6840,24 +6786,6 @@
 "lifts": 6
 },
 {
-"id": "998b48058a07def811df79cca61333bf0e5c25e8",
-"name": "GRSYKOLIZHNA BAZA KORCHAK",
-"lat": 49.7402,
-"lon": 34.57981,
-"country": "UA",
-"runs": 0,
-"lifts": 1
-},
-{
-"id": "255c2d03d5913e4c6d07d8a6c42fb069c75e5908",
-"name": "GRSYKOLIZHNIY KOMPLEKS \"PLAY\"",
-"lat": 48.90099,
-"lon": 23.29077,
-"country": "UA",
-"runs": 16,
-"lifts": 3
-},
-{
 "id": "e4490b6f29ce8d11e0a0756f2af79f4452122e33",
 "name": "GRUB-KAIEN",
 "lat": 47.44077,
@@ -6955,6 +6883,15 @@
 "country": "PL",
 "runs": 2,
 "lifts": 7
+},
+{
+"id": "611c5f306d193965d569b1d45fd531b4b4a6e14b",
+"name": "GUDAURI",
+"lat": 42.48592,
+"lon": 44.49434,
+"country": "GE",
+"runs": 48,
+"lifts": 16
 },
 {
 "id": "79921eb2bfcf733d480c3c8e7bf39ff219854413",
@@ -7156,7 +7093,7 @@
 },
 {
 "id": "b9ba7d7576731de18ea807786ce1eaa728544249",
-"name": "HAPPYLIFT SEMMERING",
+"name": "HAPPYLIFT - SEMMERING",
 "lat": 47.63364,
 "lon": 15.82776,
 "country": "AT",
@@ -7399,7 +7336,7 @@
 },
 {
 "id": "6bb6f8e13ce9b773646aabcb863cf2b29f59e286",
-"name": "HEITI GSTEIG B. GSTAAD",
+"name": "HEITI - GSTEIG B. GSTAAD",
 "lat": 46.37952,
 "lon": 7.26405,
 "country": "CH",
@@ -7678,7 +7615,7 @@
 },
 {
 "id": "bfaf7859a62833a0ffbe369e6009dd1b662e10a9",
-"name": "HLIARFJALL",
+"name": "HLIDARFJALL",
 "lat": 65.65963,
 "lon": -18.21397,
 "country": "IS",
@@ -9405,6 +9342,69 @@
 "lifts": 3
 },
 {
+"id": "e7b48a2da073f01026eb5ac8ab16cf259090eebf",
+"name": "KHIONODROMIKO KENTRO 3-5 PEGADIA",
+"lat": 40.63299,
+"lon": 21.96811,
+"country": "GR",
+"runs": 15,
+"lifts": 6
+},
+{
+"id": "5a058d2077ba71a805a496eca8a375c154ed3863",
+"name": "KHIONODROMIKO KENTRO KALABRUTON",
+"lat": 37.9975,
+"lon": 22.19471,
+"country": "GR",
+"runs": 21,
+"lifts": 7
+},
+{
+"id": "7a1e05f651fe7f74ecd1fdc3086e020fdd29a352",
+"name": "KHIONODROMIKO KENTRO KARPENESIOU",
+"lat": 38.94697,
+"lon": 21.8055,
+"country": "GR",
+"runs": 11,
+"lifts": 5
+},
+{
+"id": "e3e96756bfcec3ebd745ed70d51fe72e8e2edc48",
+"name": "KHIONODROMIKO KENTRO LAILIA",
+"lat": 41.26276,
+"lon": 23.60317,
+"country": "GR",
+"runs": 4,
+"lifts": 3
+},
+{
+"id": "a06f4e81bbb3de7e113b1f906b2d2e327e42e3f7",
+"name": "KHIONODROMIKO KENTRO PARNASSOU",
+"lat": 38.5517,
+"lon": 22.59136,
+"country": "GR",
+"runs": 24,
+"lifts": 20
+},
+{
+"id": "447a04745da86f79a480a9a3bd0cb1a956382a05",
+"name": "KHIONODROMIKO KENTRO PELIOU AGRIOLEUKES",
+"lat": 39.39036,
+"lon": 23.08602,
+"country": "GR",
+"runs": 10,
+"lifts": 5
+},
+{
+"id": "0efb846b33a8549697217afffcfc510541b52822",
+"name": "KHIONODROMIKO KENTRO PERTOULIOU",
+"lat": 39.55014,
+"lon": 21.50201,
+"country": "GR",
+"runs": 4,
+"lifts": 2
+},
+{
 "id": "93a817a4da3fa457c5b2de7d5580a2ecdb6961c1",
 "name": "KICZERA SKI",
 "lat": 49.49538,
@@ -9955,7 +9955,7 @@
 },
 {
 "id": "6e90028f251772eb7ed2fe861a03ebcb58304c72",
-"name": "KONAKL KAYAK MERKEZI",
+"name": "KONAKLI KAYAK MERKEZI",
 "lat": 39.77945,
 "lon": 41.20694,
 "country": "TR",
@@ -12916,7 +12916,7 @@
 },
 {
 "id": "9462960da38745d8cf603bf7e9f3ee02e49bc202",
-"name": "MATTHIAS-SCHMIDT-BERG ST. ANDREASBERG",
+"name": "MATTHIAS-SCHMIDT-BERG - ST. ANDREASBERG",
 "lat": 51.70661,
 "lon": 10.52672,
 "country": "DE",
@@ -13852,7 +13852,7 @@
 },
 {
 "id": "c9044985d2b2d6f89b5437b8726977a44e40455e",
-"name": "MUSELLA LA PUNT",
+"name": "MUSELLA - LA PUNT",
 "lat": 46.57192,
 "lon": 9.93007,
 "country": "CH",
@@ -14572,7 +14572,7 @@
 },
 {
 "id": "52d85d8e521fd831af3922b22a28cd4c1a526f0a",
-"name": "ODDSSKAR",
+"name": "ODDSSKARD",
 "lat": 65.06664,
 "lon": -13.89981,
 "country": "IS",
@@ -14599,7 +14599,7 @@
 },
 {
 "id": "aa4898a35811657ba96b647d8a0bfeb4e36de78c",
-"name": "OFTERSCHWANG/GUNZESRIED",
+"name": "OFTERSCHWANG/ GUNZESRIED",
 "lat": 47.5023,
 "lon": 10.22038,
 "country": "DE",
@@ -14868,6 +14868,15 @@
 "lifts": 2
 },
 {
+"id": "3861c05f6af7d83c80d59d9c280f05efb8903f94",
+"name": "OSRODEK NARCIARSKI ,,ZA GRONIEM\"",
+"lat": 49.59694,
+"lon": 19.08092,
+"country": "PL",
+"runs": 1,
+"lifts": 1
+},
+{
 "id": "0f8835a2f4fdcb5d19a63c665a77e9e99f8aa42a",
 "name": "OSRODEK NARCIARSKI KOTELNICA BIALCZANSKA",
 "lat": 49.37738,
@@ -14902,15 +14911,6 @@
 "country": "PL",
 "runs": 7,
 "lifts": 5
-},
-{
-"id": "3861c05f6af7d83c80d59d9c280f05efb8903f94",
-"name": "OSRODEK NARCIARSKI ZA GRONIEM",
-"lat": 49.59694,
-"lon": 19.08092,
-"country": "PL",
-"runs": 1,
-"lifts": 1
 },
 {
 "id": "bacf2a67ef2c365be5da67a93a54a57021912794",
@@ -14968,7 +14968,7 @@
 },
 {
 "id": "d65e62f07c8273d252a107b4a1fd0f9fd65a492b",
-"name": "OVACK KAYAK MERKEZI",
+"name": "OVACIK KAYAK MERKEZI",
 "lat": 39.34471,
 "lon": 39.21424,
 "country": "TR",
@@ -15121,7 +15121,7 @@
 },
 {
 "id": "3a8db20d9d05795719f024585d181dd880567bb5",
-"name": "PANAROTTA 2002 VALSUGANA",
+"name": "PANAROTTA 2002 - VALSUGANA",
 "lat": 46.05401,
 "lon": 11.32045,
 "country": "IT",
@@ -15850,7 +15850,7 @@
 },
 {
 "id": "8502ea026c656d8e4b7b28405f3894e37bd68fc2",
-"name": "PIERSCIENICA KIELCE",
+"name": "PIERSCIENICA - KIELCE",
 "lat": 50.84071,
 "lon": 20.60335,
 "country": "PL",
@@ -17128,7 +17128,7 @@
 },
 {
 "id": "48bde2eb8817678258762c201b26167e8e869982",
-"name": "RELLERLI SCHONRIED",
+"name": "RELLERLI - SCHONRIED",
 "lat": 46.51479,
 "lon": 7.2812,
 "country": "CH",
@@ -17155,7 +17155,7 @@
 },
 {
 "id": "855e0ca24b963c6b7eb24d074f4f304a283a97d7",
-"name": "RENCISOV BUCE",
+"name": "RENCISOV - BUCE",
 "lat": 49.0779,
 "lon": 20.94816,
 "country": "SK",
@@ -17938,7 +17938,7 @@
 },
 {
 "id": "5bb668c45a3f511cb72402d4b956c3b4e38edc36",
-"name": "SAKLKENT",
+"name": "SAKLIKENT",
 "lat": 36.83346,
 "lon": 30.3316,
 "country": "TR",
@@ -18181,7 +18181,7 @@
 },
 {
 "id": "a00459ece894425bfa699cada452e149ce22f7f1",
-"name": "SARKAMS CBLTEPE",
+"name": "SARIKAMIS CIBILTEPE",
 "lat": 40.30179,
 "lon": 42.6041,
 "country": "TR",
@@ -26749,7 +26749,7 @@
 },
 {
 "id": "7ea081717c3e9d487fb4ad0db13552ccd15fb631",
-"name": "SKI PISTA BIGELL DARDHE",
+"name": "SKI PISTA BIGELL - DARDHE",
 "lat": 40.51899,
 "lon": 20.79903,
 "country": "AL",
@@ -26875,7 +26875,7 @@
 },
 {
 "id": "05b055afd00c4023b36706544cd8b3a77859a374",
-"name": "SKI TSENTAR MIHAOVO",
+"name": "SKI TSENTAR MIHAJOVO",
 "lat": 41.18644,
 "lon": 22.06464,
 "country": "MK",
@@ -27052,24 +27052,6 @@
 "country": "DE",
 "runs": 1,
 "lifts": 1
-},
-{
-"id": "f3c460921997b7a952418bdb735251e921e89466",
-"name": "SKIACHKI TSENTAR POPOVA SHAPKA",
-"lat": 42.01297,
-"lon": 20.87043,
-"country": "MK",
-"runs": 20,
-"lifts": 8
-},
-{
-"id": "f3dd942c5b2d4065a515d39b207fc2838a4cecc5",
-"name": "SKIALISHTE IVER",
-"lat": 43.83411,
-"lon": 19.46535,
-"country": "RS",
-"runs": 0,
-"lifts": 3
 },
 {
 "id": "e0c950bba3437073eedacb3eded2ef144ce151c0",
@@ -27820,7 +27802,7 @@
 },
 {
 "id": "468fe9ea558d68bf9adc3dd23418bdcd465ea805",
-"name": "SKIGEBIET HORNLE BAD KOHLGRUB",
+"name": "SKIGEBIET HORNLE - BAD KOHLGRUB",
 "lat": 47.65387,
 "lon": 11.0498,
 "country": "DE",
@@ -28159,6 +28141,24 @@
 "country": "DE",
 "runs": 1,
 "lifts": 1
+},
+{
+"id": "f3c460921997b7a952418bdb735251e921e89466",
+"name": "SKIJACHKI TSENTAR POPOVA SHAPKA",
+"lat": 42.01297,
+"lon": 20.87043,
+"country": "MK",
+"runs": 20,
+"lifts": 8
+},
+{
+"id": "f3dd942c5b2d4065a515d39b207fc2838a4cecc5",
+"name": "SKIJALISHTE IVER",
+"lat": 43.83411,
+"lon": 19.46535,
+"country": "RS",
+"runs": 0,
+"lifts": 3
 },
 {
 "id": "00b24f9b2d9c482b26e337f75b37abd8f30666ca",
@@ -31213,7 +31213,7 @@
 },
 {
 "id": "83328e5ba16379f07b4d9da05f942ba97aff55c9",
-"name": "TINDAOXL OLAFSFJORUR",
+"name": "TINDAOXL - OLAFSFJORDUR",
 "lat": 66.07028,
 "lon": -18.64427,
 "country": "IS",
@@ -31537,7 +31537,7 @@
 },
 {
 "id": "48b2f3c288bb924c22714c1a5f561202b890067f",
-"name": "TSCHARDUND NENZING",
+"name": "TSCHARDUND - NENZING",
 "lat": 47.17856,
 "lon": 9.67003,
 "country": "AT",
@@ -32284,7 +32284,7 @@
 },
 {
 "id": "e558cbc2862255e21ad8cc51d8d2a3b4a75b5bc6",
-"name": "VELEBNO BASKE OSTARIJE",
+"name": "VELEBNO - BASKE OSTARIJE",
 "lat": 44.52498,
 "lon": 15.17142,
 "country": "HR",
@@ -32509,7 +32509,7 @@
 },
 {
 "id": "0efd144548478ddf59e64796ed154e9a9fa94df6",
-"name": "VIMKA VIIMSI MAEPARK",
+"name": "VIMKA - VIIMSI MAEPARK",
 "lat": 59.51797,
 "lon": 24.84178,
 "country": "EE",
@@ -32652,6 +32652,15 @@
 "lifts": 1
 },
 {
+"id": "b2497c87a204501f355dff17ecba9221e5891849",
+"name": "VOIEVODINO",
+"lat": 48.66005,
+"lon": 22.64308,
+"country": "UA",
+"runs": 1,
+"lifts": 1
+},
+{
 "id": "4139742179b06a70534afbc8ea7daed195d749eb",
 "name": "VOJSIN MALA LEHOTA",
 "lat": 48.48516,
@@ -32695,15 +32704,6 @@
 "country": "NO",
 "runs": 42,
 "lifts": 11
-},
-{
-"id": "b2497c87a204501f355dff17ecba9221e5891849",
-"name": "VOVODINO",
-"lat": 48.66005,
-"lon": 22.64308,
-"country": "UA",
-"runs": 1,
-"lifts": 1
 },
 {
 "id": "3c3fb43b01c929715eec17ac0e9662e52d1cd448",
@@ -32815,7 +32815,7 @@
 },
 {
 "id": "f99cde1b9847c84a8164a6b429681296a8ea8684",
-"name": "WALDRASTLIFT EHENBICHL (REUTTE)",
+"name": "WALDRASTLIFT - EHENBICHL (REUTTE)",
 "lat": 47.47115,
 "lon": 10.71862,
 "country": "AT",
@@ -33148,7 +33148,7 @@
 },
 {
 "id": "c822724e8cea27504e4e84768f0d33ad41cae877",
-"name": "WISPILE GSTAAD",
+"name": "WISPILE - GSTAAD",
 "lat": 46.44889,
 "lon": 7.29288,
 "country": "CH",
@@ -33409,7 +33409,7 @@
 },
 {
 "id": "c9dcc23c153a04d5c9cf23500167b7c9573dad08",
-"name": "ZAHDNIY REABLTATSYNO-SPORTIVNIY TSENTR NATSONALYNOGO KOMTETU SPORTU NVALDV UKRANI",
+"name": "ZAHIDNIY REABILITATSIYNO-SPORTIVNIY TSENTR NATSIONALYNOGO KOMITETU SPORTU INVALIDIV UKRAYINI",
 "lat": 49.03502,
 "lon": 22.93236,
 "country": "UA",
@@ -33598,7 +33598,7 @@
 },
 {
 "id": "ae3cd8edec4919c6e3888b22332b75c4c3092cc1",
-"name": "ZINKENLIFTE DURRNBERG (HALLEIN)",
+"name": "ZINKENLIFTE - DURRNBERG (HALLEIN)",
 "lat": 47.65608,
 "lon": 13.09248,
 "country": "DE",
