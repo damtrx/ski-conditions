@@ -130,7 +130,7 @@ function onLoad(input, output) {
   output.cur = 'WAITING FOR GPS|';
   output.hops = ''; output.liftDist = ''; output.liftNames = '';
   output.navVer = 0;
-  output.page = 0; output.tgt = 0;
+  output.tgt = 0;
 }
 
 function evaluate(input, output) {
@@ -154,17 +154,23 @@ function evaluate(input, output) {
 
 // Lap button (middle right): next page. The system button event, so it works even when the
 // watch keeps Down for itself during an exercise. (Also marks a lap - one per run is handy.)
-function onLap(input, output) {
-  output.page = ((output.page || 0) + 1) % 3;
-}
+var page = 0;
+// One template per page; switching = unload the screen so getUserInterface runs again
+// (Suunto's MultiView / TemplateLayout2Views examples).
+var nextPage = function() {
+  page = (page + 1) % 3;
+  unload('_cm');
+};
+
+function onLap(input, output) { nextPage(); }
 
 // Buttons and taps from t.html: 3 = Down (next page), 5 = tap (next lift on the route page, else next page)
 function onEvent(input, output, eventId) {
-  if (eventId === 3 || (eventId === 5 && output.page !== 2)) {
-    output.page = ((output.page || 0) + 1) % 3;
+  if (eventId === 3 || (eventId === 5 && page !== 2)) {
+    nextPage();
   } else if (eventId === 5) {
     output.tgt = (output.tgt || 0) + 1;
   }
 }
 
-function getUserInterface() { return { template: 't' }; }
+function getUserInterface() { return { template: 't' + page }; }

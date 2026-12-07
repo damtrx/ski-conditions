@@ -1,9 +1,9 @@
-<!-- Ski Conditions: 3 pages, Down button (or tap) moves between them.
+<!-- t2.html (page 2). Ski Conditions: 3 pages, one template each; main.js switches with unload('_cm')., Down button (or tap) moves between them.
      0 resort + weather | 1 piste map + you | 2 route to a lift (tap = next lift) -->
 <uiView
   onLoad="
     var subs = [];
-    var page = 0, PAGES = 3, MAPS = 3, tgt = 0;
+    var page = 2, PAGES = 3, MAPS = 3, tgt = 0;
     function g(n, cb) { $.get('Zapp/{zapp_index}/Output/' + n, cb); }
     function vis(id, on) { setStyle(id, 'visibility', on ? 'visible' : 'hidden'); }
     function showName() {
@@ -46,13 +46,10 @@
         });
       });
     }
-    function syncUi() {
-      g('page', function(p) { page = (p || 0) % PAGES; g('tgt', function(x) { tgt = x || 0; showPage(); }); });
-    }
+    function syncUi() { g('tgt', function(x) { tgt = x || 0; showPage(); }); }
   "
   onActivate="
     showName(); syncUi();
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/page', function() { syncUi(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/tgt', function() { syncUi(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/name', function() { showName(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/away', function() { showName(); }));
@@ -94,7 +91,7 @@
       <div class="sp-t-s" style="top:76%;left:50%;width:42%;height:8%;text-align:center;color:#00D7FF;">
         <eval input="/Weather/Future/3.weatherType" outputFormat="keyValue 0=CLEAR|1=FEW CLOUDS|2=CLOUDY|3=OVERCAST|4=SHOWERS|5=RAIN|6=THUNDER|7=SNOW|8=FOG" default="" />
       </div>
-      <div class="sp-t-s" style="top:87%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">LAP BUTTON = MAP  v0.5</div>
+      <div class="sp-t-s" style="top:87%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">LAP BUTTON = MAP  v0.6</div>
     </div>
 
     <!-- PAGE 1: piste map + your position -->

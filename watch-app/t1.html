@@ -1,0 +1,132 @@
+<!-- t1.html (page 1). Ski Conditions: 3 pages, one template each; main.js switches with unload('_cm')., Down button (or tap) moves between them.
+     0 resort + weather | 1 piste map + you | 2 route to a lift (tap = next lift) -->
+<uiView
+  onLoad="
+    var subs = [];
+    var page = 1, PAGES = 3, MAPS = 3, tgt = 0;
+    function g(n, cb) { $.get('Zapp/{zapp_index}/Output/' + n, cb); }
+    function vis(id, on) { setStyle(id, 'visibility', on ? 'visible' : 'hidden'); }
+    function showName() {
+      g('name', function(n) { setText('#rname', n ? n : 'SKI CONDITIONS'); });
+      g('away', function(a) { setText('#away', a || ''); });
+    }
+    function showPage() {
+      var i;
+      for (i = 0; i < PAGES; i++) { vis('#p' + i, page === i); }
+      setText('#pg', ['o . .', '. o .', '. . o'][page]);
+      showMap(); showNav();
+    }
+    function showMap() {
+      g('mapId', function(id) {
+        var i, has = (id >= 0) ? (id < MAPS) : false;
+        for (i = 0; i < MAPS; i++) { vis('#m' + i, page === 1 ? id === i : false); }
+        vis('#nomap', page === 1 ? !has : false);
+      });
+      g('dot', function(v) {
+        var on = page === 1 ? v >= 0 : false;
+        if (on) { setStyle('#dot', 'left', (Math.floor(v / 1000) - 10) + 'px'); setStyle('#dot', 'top', (v % 1000 - 10) + 'px'); }
+        vis('#dot', on);
+      });
+      g('cur', function(s) {
+        var p = (s || '|').split('|');
+        setText('#mapcur', p[0]); setText('#navcur', p[0]); setText('#navkind', p[1] || '');
+      });
+    }
+    function showNav() {
+      g('liftNames', function(names) {
+        var L = names ? names.split('|') : [];
+        if (!L.length) { setText('#tgt', 'NO LIFTS HERE'); setText('#hop', ''); setText('#tdist', ''); setText('#tnum', ''); return; }
+        tgt = tgt % L.length;
+        setText('#tnum', 'LIFT ' + (tgt + 1) + '/' + L.length + '  TAP = NEXT');
+        setText('#tgt', L[tgt]);
+        g('hops', function(s) { setText('#hop', (s || '').split('|')[tgt] || ''); });
+        g('liftDist', function(s) {
+          var m = parseInt((s || '').split(',')[tgt], 10);
+          setText('#tdist', isNaN(m) ? '' : (m >= 1000 ? (Math.round(m / 100) / 10) + ' KM' : m + ' M') + ' TO LIFT');
+        });
+      });
+    }
+    function syncUi() { g('tgt', function(x) { tgt = x || 0; showPage(); }); }
+  "
+  onActivate="
+    showName(); syncUi();
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/tgt', function() { syncUi(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/name', function() { showName(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/away', function() { showName(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/navVer', function() { showMap(); showNav(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/liftNames', function() { showNav(); }));
+  "
+  onDeactivate="
+    var i; for (i = 0; i < subs.length; i++) { $.unsubscribe(subs[i]); } subs = [];
+  ">
+  <div id="suuntoplus">
+
+    <!-- PAGE 0: resort + weather (weather is what the Suunto app synced) -->
+    <div id="p0" style="top:0px;left:0px;width:100%;height:100%;">
+      <div id="rname" class="sp-t-m" style="top:7%;left:10%;width:80%;height:9%;text-align:center;color:#00D7FF;">SKI CONDITIONS</div>
+      <div id="away" class="sp-t-s" style="top:16%;left:15%;width:70%;height:7%;text-align:center;color:#888888;"></div>
+
+      <div class="sp-t-s" style="top:23%;left:8%;width:42%;height:8%;text-align:center;">LIFTS</div>
+      <div class="sp-t-s" style="top:23%;left:50%;width:42%;height:8%;text-align:center;">RUNS</div>
+      <div class="sp-d-s f-num" style="top:30%;left:8%;width:42%;height:18%;text-align:center;">
+        <eval input="Zapp/{zapp_index}/Output/liftsTotal" outputFormat="Count_Twodigits" default="--" />
+      </div>
+      <div class="sp-d-s f-num" style="top:30%;left:50%;width:42%;height:18%;text-align:center;">
+        <eval input="Zapp/{zapp_index}/Output/runsTotal" outputFormat="Count_Twodigits" default="--" />
+      </div>
+
+      <div style="top:49%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
+
+      <div class="sp-t-s" style="top:51%;left:8%;width:42%;height:8%;text-align:center;">NOW °C</div>
+      <div class="sp-t-s" style="top:51%;left:50%;width:42%;height:8%;text-align:center;">IN 3H °C</div>
+      <div class="sp-d-s f-num" style="top:58%;left:8%;width:42%;height:18%;text-align:center;">
+        <eval input="/Weather/Future/0.temp" outputFormat="Temperature_Fourdigits" default="--" />
+      </div>
+      <div class="sp-d-s f-num" style="top:58%;left:50%;width:42%;height:18%;text-align:center;">
+        <eval input="/Weather/Future/3.temp" outputFormat="Temperature_Fourdigits" default="--" />
+      </div>
+      <div class="sp-t-s" style="top:76%;left:8%;width:42%;height:8%;text-align:center;color:#00D7FF;">
+        <eval input="/Weather/Future/0.weatherType" outputFormat="keyValue 0=CLEAR|1=FEW CLOUDS|2=CLOUDY|3=OVERCAST|4=SHOWERS|5=RAIN|6=THUNDER|7=SNOW|8=FOG" default="" />
+      </div>
+      <div class="sp-t-s" style="top:76%;left:50%;width:42%;height:8%;text-align:center;color:#00D7FF;">
+        <eval input="/Weather/Future/3.weatherType" outputFormat="keyValue 0=CLEAR|1=FEW CLOUDS|2=CLOUDY|3=OVERCAST|4=SHOWERS|5=RAIN|6=THUNDER|7=SNOW|8=FOG" default="" />
+      </div>
+      <div class="sp-t-s" style="top:87%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">LAP BUTTON = MAP  v0.6</div>
+    </div>
+
+    <!-- PAGE 1: piste map + your position -->
+    <div id="p1" style="top:0px;left:0px;width:100%;height:100%;background-color:#000000;visibility:hidden;">
+      <img id="m0" src="map0.png" style="top:0px;left:0px;visibility:hidden;"/>
+      <img id="m1" src="map1.png" style="top:0px;left:0px;visibility:hidden;"/>
+      <img id="m2" src="map2.png" style="top:0px;left:0px;visibility:hidden;"/>
+      <div id="nomap" class="sp-t-m" style="top:45%;left:10%;width:80%;height:10%;text-align:center;visibility:hidden;">NO MAP HERE</div>
+      <div id="dot" style="top:0px;left:0px;width:20px;height:20px;border-radius:10px;background-color:#00D7FF;border:3px solid #FFFFFF;box-sizing:border-box;visibility:hidden;"></div>
+      <div id="mapcur" class="sp-t-s" style="top:5%;left:20%;width:60%;height:8%;text-align:center;color:#00D7FF;"></div>
+    </div>
+
+    <!-- PAGE 2: route to a lift -->
+    <div id="p2" style="top:0px;left:0px;width:100%;height:100%;visibility:hidden;">
+      <div class="sp-t-s" style="top:8%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">YOU ARE ON</div>
+      <div id="navcur" class="sp-t-m" style="top:15%;left:8%;width:84%;height:10%;text-align:center;"></div>
+      <div id="navkind" class="sp-t-s" style="top:25%;left:15%;width:70%;height:7%;text-align:center;color:#888888;"></div>
+      <div style="top:34%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
+      <div id="tnum" class="sp-t-s" style="top:37%;left:10%;width:80%;height:7%;text-align:center;color:#888888;"></div>
+      <div id="tgt" class="sp-t-m" style="top:44%;left:6%;width:88%;height:10%;text-align:center;color:#FFD400;"></div>
+      <div id="tdist" class="sp-t-s" style="top:55%;left:10%;width:80%;height:7%;text-align:center;"></div>
+      <div style="top:64%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
+      <div class="sp-t-s" style="top:67%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">NEXT</div>
+      <div id="hop" class="sp-t-m" style="top:74%;left:8%;width:84%;height:10%;text-align:center;color:#00D7FF;"></div>
+    </div>
+
+    <!-- Page indicator -->
+    <div id="pg" class="sp-t-s" style="top:93%;left:35%;width:30%;height:6%;text-align:center;color:#00D7FF;">o . .</div>
+
+    <!-- Tap: next page (on the route page: next lift) -->
+    <div style="top:0px;left:0px;width:100%;height:100%;" onTap="$.put('/Zapp/{zapp_index}/Event', 5, null, 'int32');"></div>
+
+    <!-- Buttons, the way Suunto's Buttons example does it: inside #suuntoplus, events go to onEvent in main.js -->
+    <userInput>
+      <pushButton name="down" onClick="$.put('/Zapp/{zapp_index}/Event', 3, null, 'int32');" />
+    </userInput>
+  </div>
+</uiView>
