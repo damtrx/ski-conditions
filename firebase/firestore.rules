@@ -1,5 +1,5 @@
 rules_version = '2';
-// SkiBridge chat: groups joined by invite code. Paste into Firebase console > Firestore > Rules > Publish.
+// SnowSlope-DEV chat: groups joined by invite code. Paste into Firebase console > Firestore > Rules > Publish.
 service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null; }

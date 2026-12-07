@@ -1,4 +1,4 @@
-package app.skibridge
+package app.snowslopedev
 
 import android.app.Activity
 import android.app.AlertDialog

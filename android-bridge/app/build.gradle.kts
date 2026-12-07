@@ -6,14 +6,14 @@ plugins {
 if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
 
 android {
-    namespace = "app.skibridge"
+    namespace = "app.snowslopedev"
     compileSdk = 34
     defaultConfig {
         applicationId = "app.snowslopedev"   // matches the Firebase app (google-services.json)
         minSdk = 26
         targetSdk = 34
-        versionCode = 30
-        versionName = "2.2.1"
+        versionCode = 31
+        versionName = "2.3"
     }
     // One fixed key, so updates install over each other and Firebase/Google sign-in know the app (SHA-1 in Firebase).
     signingConfigs {

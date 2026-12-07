@@ -1,4 +1,4 @@
-package app.skibridge
+package app.snowslopedev
 
 import android.annotation.SuppressLint
 import android.app.*
@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
  */
 class BridgeService : Service() {
     companion object {
-        const val CHANNEL = "skibridge"
+        const val CHANNEL = "snowslope"
         const val MSG_CHANNEL = "chat"
         const val RESORT_RADIUS_M = 25000
         const val REFIND_AFTER_M = 3000.0           // look for a new resort after moving this far
@@ -130,7 +130,7 @@ class BridgeService : Service() {
                     lm.requestLocationUpdates(p, 5_000L, 10f, locListener, Looper.getMainLooper())
                     lm.getLastKnownLocation(p)?.let { if (here == null) here = it }
                 }
-            } catch (e: Exception) { Log.w("SkiBridge", "location $p: $e") }
+            } catch (e: Exception) { Log.w("SnowSlope-DEV", "location $p: $e") }
         }
     }
 
@@ -170,7 +170,7 @@ class BridgeService : Service() {
                 lastError = if (info == null) lastError else null
             } catch (e: Exception) {
                 lastError = e.message ?: e.toString()
-                Log.w("SkiBridge", "refresh", e)
+                Log.w("SnowSlope-DEV", "refresh", e)
             } finally {
                 main.post { busy = false; sendNow(); publish() }
             }

@@ -1,4 +1,4 @@
-package app.skibridge
+package app.snowslopedev
 
 import android.annotation.SuppressLint
 import android.bluetooth.*
@@ -29,7 +29,7 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
         val DATA: UUID = UUID.fromString("6b1f0002-5ce5-4c0a-8d2e-a1b2c3d4e5f6")
         val RX: UUID = UUID.fromString("6b1f0003-5ce5-4c0a-8d2e-a1b2c3d4e5f6")    // watch -> phone (write)
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
-        private const val TAG = "SkiBridgeBle"
+        private const val TAG = "SnowSlopeBle"
     }
 
     private val manager = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager

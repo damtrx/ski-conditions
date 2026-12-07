@@ -1,4 +1,4 @@
-package app.skibridge
+package app.snowslopedev
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -130,7 +130,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Configuration.getInstance().userAgentValue = "SkiBridge/0.3 (personal ski map)"
+        Configuration.getInstance().userAgentValue = "SnowSlope-DEV/0.3 (personal ski map)"
         Configuration.getInstance().osmdroidBasePath = File(filesDir, "osmdroid")
         Configuration.getInstance().osmdroidTileCache = File(cacheDir, "tiles")
         dp = resources.displayMetrics.density
@@ -521,35 +521,34 @@ class MainActivity : Activity() {
     }
 
     /** Searchable resort list: nearest first; typing searches every bundled European resort. */
+    /** Resort search: a bottom sheet with a search bar, "nearest" first, then resorts by distance. */
     private fun showPicker(all: List<Pair<Resort, Double>>) {
         var shown: List<Pair<Resort, Double>> = all.take(60)
-        lateinit var dlg: AlertDialog
+        lateinit var dlg: android.app.Dialog
         val adapter = object : BaseAdapter() {
             override fun getCount() = shown.size + 1
             override fun getItem(i: Int) = i
             override fun getItemId(i: Int) = i.toLong()
-            override fun getView(i: Int, v: View?, parent: ViewGroup?): View = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(px(20), px(12), px(20), px(12))
-                if (i == 0) {
-                    addView(text(16f, Color.WHITE, bold = true).apply { text = "◎  Nearest resort" })
-                    addView(text(13f, Color.rgb(150, 158, 170)).apply { text = if (autoPick) "Selected · follows your position" else "Follow your position" })
-                    return@apply
-                }
+            override fun getView(i: Int, v: View?, parent: ViewGroup?): View {
+                if (i == 0) return Ui.row(this@MainActivity, "Nearest resort",
+                    if (autoPick) "Selected · follows your position" else "Follow your position",
+                    Ui.icon(this@MainActivity, R.drawable.ic_near_me, Ui.ON_PRIMARY_C).apply {
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.PRIMARY_C) } }, null, autoPick)
                 val (r, d) = shown[i - 1]
                 val c = SkiData.counts(r)
                 val parts = ArrayList<String>()
-                SkiData.country(r)?.let { parts += it }
-                if (SkiData.needsDownload(this@MainActivity, r)) parts += "⬇ downloads on first open"
                 if (c != null) { parts += "${c.first} runs"; parts += "${c.second} lifts" }
-                if (d >= 0) parts += "%.0f km".format(d / 1000)
+                if (SkiData.needsDownload(this@MainActivity, r)) parts += "downloads on first open"
                 val sel = !autoPick && resort?.resort == r
-                addView(text(16f, Color.WHITE, bold = true).apply { text = (if (sel) "✓  " else "") + r.name })
-                addView(text(13f, Color.rgb(150, 158, 170)).apply { text = parts.joinToString(" · ") })
+                val cc = SkiData.country(r) ?: "?"
+                return Ui.row(this@MainActivity, r.name.lowercase().split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } },
+                    parts.joinToString(" · "), Ui.chip(this@MainActivity, cc.take(2)), if (d >= 0) "%.0f km".format(d / 1000) else null, sel)
             }
         }
-        val search = android.widget.EditText(this).apply {
-            hint = "Search ${all.size} ski resorts worldwide"; setTextColor(Color.WHITE); setHintTextColor(Color.rgb(130, 138, 150))
-            setSingleLine(); setPadding(px(20), px(12), px(20), px(12))
+        val search = Ui.field(this, "Search ${all.size} resorts worldwide").apply {
+            background = Ui.shape(this@MainActivity, Ui.SURFACE_HI, 28)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(getDrawable(R.drawable.ic_search)?.mutate()?.apply { setTint(Ui.MUTED) }, null, null, null)
+            compoundDrawablePadding = px(12); setPadding(px(16), px(14), px(16), px(14))
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -562,7 +561,7 @@ class MainActivity : Activity() {
             })
         }
         val list = android.widget.ListView(this).apply {
-            this.adapter = adapter
+            this.adapter = adapter; divider = null; selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             setOnItemClickListener { _, _, i, _ ->
                 dlg.dismiss()
                 if (i == 0) { autoPick = true; BridgeService.chosen = null; BridgeService.chosenChanged = true; here?.let { resort = null; autoResort(it) } }
@@ -579,27 +578,28 @@ class MainActivity : Activity() {
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(search); addView(list, LinearLayout.LayoutParams(MATCH_PARENT, px(420)))
+            addView(search, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(16), 0, px(16), px(8)) })
+            addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
-        dlg = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Ski resorts")
-            .setView(box).setNegativeButton("Cancel", null).create()
+        dlg = Ui.sheet(this, "Ski resorts", box, tall = true)
         dlg.show()
     }
 
-    /** Dark list dialog with a title and a grey subtitle per row. */
+    /** Bottom-sheet list with a title and a grey subtitle per row (lifts, runs, menus). */
     private fun choose(heading: String, rows: List<Pair<String, String>>, onPick: (Int) -> Unit) {
+        lateinit var dlg: android.app.Dialog
         val adapter = object : BaseAdapter() {
             override fun getCount() = rows.size
             override fun getItem(i: Int) = rows[i]
             override fun getItemId(i: Int) = i.toLong()
-            override fun getView(i: Int, v: View?, parent: ViewGroup?): View = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(px(20), px(12), px(20), px(12))
-                addView(text(16f, Color.WHITE, bold = true).apply { text = rows[i].first })
-                if (rows[i].second.isNotBlank()) addView(text(13f, Color.rgb(150, 158, 170)).apply { text = rows[i].second })
-            }
+            override fun getView(i: Int, v: View?, parent: ViewGroup?): View = Ui.row(this@MainActivity, rows[i].first, rows[i].second)
         }
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(heading)
-            .setAdapter(adapter) { _, i -> onPick(i) }.setNegativeButton("Cancel", null).show()
+        val list = android.widget.ListView(this).apply {
+            this.adapter = adapter; divider = null; selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+            setOnItemClickListener { _, _, i, _ -> dlg.dismiss(); onPick(i) }
+        }
+        dlg = Ui.sheet(this, heading, list, tall = rows.size > 6)
+        dlg.show()
     }
 
     private fun fitResort() {
@@ -977,20 +977,18 @@ class MainActivity : Activity() {
             main.post {
                 val cur = mode()
                 fun mark(m: String) = if (cur == m) "  ✓" else ""
-                val opts = arrayOf(
-                    "Auto (car when far, else on foot)" + mark("auto"),
-                    "🚗  By car  ·  " + fmtLeg(legs["car"]) + mark("car"),
-                    "🚲  By bike  ·  " + fmtLeg(legs["bike"]) + mark("bike"),
-                    "🚶  On foot  ·  " + fmtLeg(legs["foot"]) + mark("foot"),
-                    "Navigate in Google Maps")
-                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Way to ${t.name}")
-                    .setItems(opts) { _, w ->
-                        if (w == 4) { openNavigation(); return@setItems }
+                choose("Way to ${t.name}", listOf(
+                    "Auto" + mark("auto") to "Car when far away, else on foot",
+                    "🚗  By car" + mark("car") to fmtLeg(legs["car"]),
+                    "🚲  By bike" + mark("bike") to fmtLeg(legs["bike"]),
+                    "🚶  On foot" + mark("foot") to fmtLeg(legs["foot"]),
+                    "Navigate in Google Maps" to "Turn-by-turn with voice")) { w ->
+                        if (w == 4) { openNavigation(); return@choose }
                         val m = arrayOf("auto", "car", "bike", "foot")[w]
                         getSharedPreferences("ui", 0).edit().putString("mode", m).apply()
                         legs[m]?.let { approach = it; approachFrom = l; approachTo = to; drawApproach(); updatePosition() }
                             ?: run { approachFrom = null; drawRoute(l); updatePosition() }
-                    }.show()
+                    }
             }
         }
     }

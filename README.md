@@ -1,9 +1,9 @@
-# Ski Conditions (Suunto Vertical 2 + Android bridge)
+# SnowSlope-DEV: ski app for Android + Suunto Vertical 2
 
 Shows the nearest ski resort's conditions as a SuuntoPlus sport-app screen during a ski/snowboard activity.
 
 ```
-GPS -> SkiBridge (Android) -> OpenStreetMap (Overpass): nearest landuse=winter_sports area, lifts, downhill runs
+GPS -> SnowSlope-DEV (Android) -> OpenStreetMap (Overpass): nearest landuse=winter_sports area, lifts, downhill runs
                            -> Open-Meteo: temp, wind, weather code, modelled snow depth, snowfall last 24 h (top + base lift station)
                            -> Liftie: live lifts open, where the resort is covered (mostly North America)
         BLE peripheral, service 6b1f0001-5ce5-4c0a-8d2e-a1b2c3d4e5f6, notify char ...0002

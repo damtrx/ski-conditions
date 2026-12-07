@@ -1,4 +1,4 @@
-/* ext1.js: connect to the SkiBridge phone app.
+/* ext1.js: connect to the SnowSlope-DEV phone app.
  * Service 6b1f0001-5ce5-4c0a-8d2e-a1b2c3d4e5f6 as a little-endian byte array,
  * prefixed with the advertising data type (0x07 complete 128-bit list, 0x06 incomplete). */
 function(evHandler) {

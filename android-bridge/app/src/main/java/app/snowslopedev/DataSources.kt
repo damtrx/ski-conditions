@@ -1,4 +1,4 @@
-package app.skibridge
+package app.snowslopedev
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,7 +15,7 @@ object Http {
     private fun request(url: String, form: String?): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 20000; c.readTimeout = 60000
-        c.setRequestProperty("User-Agent", "SkiBridge/0.1 (personal watch bridge)")
+        c.setRequestProperty("User-Agent", "SnowSlope-DEV/0.1 (personal watch bridge)")
         if (form != null) {
             c.requestMethod = "POST"; c.doOutput = true
             c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")

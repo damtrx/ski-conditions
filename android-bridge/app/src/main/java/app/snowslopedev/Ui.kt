@@ -1,4 +1,4 @@
-package app.skibridge
+package app.snowslopedev
 
 import android.content.Context
 import android.content.res.ColorStateList
@@ -110,5 +110,54 @@ object Ui {
             override fun onViewAttachedToWindow(x: View) { androidx.core.view.ViewCompat.requestApplyInsets(x) }
             override fun onViewDetachedFromWindow(x: View) {}
         })
+    }
+
+    /**
+     * Modal bottom sheet (Material 3): rounded top, drag handle, title, then [content].
+     * Returns the dialog; [tall] = 85 % of the screen (lists), else wraps its content.
+     */
+    fun sheet(a: android.app.Activity, title: String, content: View, tall: Boolean = false): android.app.Dialog {
+        val d = android.app.Dialog(a, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+        val box = android.widget.LinearLayout(a).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(SURFACE); val r = dp(a, 28).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
+            setPadding(0, dp(a, 10), 0, 0)
+            addView(View(a).apply { background = shape(a, OUTLINE, 3) },
+                android.widget.LinearLayout.LayoutParams(dp(a, 32), dp(a, 4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(a, 14) })
+            addView(text(a, 22f, ON, 500).apply { text = title; setPadding(dp(a, 24), 0, dp(a, 24), dp(a, 12)) })
+            addView(content, android.widget.LinearLayout.LayoutParams(-1, if (tall) 0 else -2, 1f))
+        }
+        insets(box, top = false, bottom = true)
+        d.setContentView(box)
+        d.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.BOTTOM)
+            setLayout(-1, if (tall) (a.resources.displayMetrics.heightPixels * 0.85).toInt() else -2)
+            setDimAmount(0.5f)
+            attributes = attributes.apply { windowAnimations = android.R.style.Animation_InputMethod }
+            if (Build.VERSION.SDK_INT >= 30) setDecorFitsSystemWindows(false)
+        }
+        return d
+    }
+
+    /** List row for sheets: optional leading view, title, subtitle, optional trailing text. */
+    fun row(c: Context, title: String, sub: String?, lead: View? = null, trail: String? = null, selected: Boolean = false) =
+        android.widget.LinearLayout(c).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(c, 24), dp(c, 12), dp(c, 20), dp(c, 12)); minimumHeight = dp(c, 64)
+            background = pressable(c, if (selected) PRIMARY_C else Color.TRANSPARENT, 0)
+            if (lead != null) addView(lead, android.widget.LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)).apply { marginEnd = dp(c, 16) })
+            addView(android.widget.LinearLayout(c).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(text(c, 16f, if (selected) ON_PRIMARY_C else ON, 500).apply { text = title; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                if (!sub.isNullOrBlank()) addView(text(c, 13f, MUTED).apply { text = sub; setPadding(0, dp(c, 3), 0, 0); maxLines = 2 })
+            }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            if (trail != null) addView(text(c, 13f, MUTED, 500).apply { text = trail; setPadding(dp(c, 12), 0, 0, 0) })
+        }
+
+    /** Round tonal chip with a short text (country code, kind…). */
+    fun chip(c: Context, t: String, bg: Int = SURFACE_TOP, fg: Int = ON) = text(c, 13f, fg, 600).apply {
+        text = t; gravity = Gravity.CENTER; background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg) }
     }
 }

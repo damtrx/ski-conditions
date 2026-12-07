@@ -4,7 +4,7 @@
  * On the watch alone: piste map, your position, which run/lift you are on, the way to a
  * chosen lift (watch GPS + bundled ext3.js / ext<4+N>.js / map<N>.png), weather from the
  * Suunto app sync (/Weather/..., read in t.html).
- * From the SkiBridge phone app over BLE (packets max 20 bytes):
+ * From the SnowSlope-DEV phone app over BLE (packets max 20 bytes):
  *  Type 1  STATUS  [1, flags, liftsOpen, liftsTotal, runsOpen, runsTotal,
  *                   snowTop lo, hi, snowBase lo, hi, newSnow24h,
  *                   tempTop+100, tempBase+100, windTop km/h, WMO weather code,
@@ -283,7 +283,7 @@ function evaluate(input, output) {
     }
   }
   friendsOut(input, output);
-  // Phone link (SkiBridge)
+  // Phone link (SnowSlope-DEV)
   switch (state) {
     case 0: loadExt(1); connection = ext(ble); state = WAIT; break;
     case 1: loadExt(2); ext(connection); state = WAIT; break;

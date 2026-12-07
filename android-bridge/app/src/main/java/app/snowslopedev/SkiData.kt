@@ -1,4 +1,4 @@
-package app.skibridge
+package app.snowslopedev
 
 import android.content.Context
 import org.json.JSONArray
@@ -240,7 +240,7 @@ object Gpx {
     fun route(name: String, startLat: Double, startLon: Double, path: List<Element>, wpts: List<Wpt> = emptyList()): String {
         val sb = StringBuilder()
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        sb.append("<gpx version=\"1.1\" creator=\"SkiBridge\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+        sb.append("<gpx version=\"1.1\" creator=\"SnowSlope-DEV\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
         // Waypoints carry the day's conditions; the Suunto app shows them as POIs on the watch map.
         for (w in wpts) sb.append("<wpt lat=\"%.6f\" lon=\"%.6f\"><name>".format(java.util.Locale.US, w.lat, w.lon)).append(esc(w.name)).append("</name></wpt>\n")
         sb.append("<trk><name>").append(esc(name)).append("</name><trkseg>\n")

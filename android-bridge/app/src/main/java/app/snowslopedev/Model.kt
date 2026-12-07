@@ -1,4 +1,4 @@
-package app.skibridge
+package app.snowslopedev
 
 /** Everything the watch shows. null = unknown. */
 data class Resort(
