@@ -55,6 +55,8 @@ class MainActivity : Activity() {
     private lateinit var linkPill: TextView
     private lateinit var linkBtn: TextView
     private lateinit var tiles: List<Pair<TextView, TextView>>
+    private lateinit var fcRow: LinearLayout
+    private var forecast: List<Day>? = null
     private lateinit var hint: TextView
     private lateinit var logText: TextView
     private lateinit var logPanel: View
@@ -168,6 +170,7 @@ class MainActivity : Activity() {
                 }
             })
         }
+        fcRow = LinearLayout(this).apply { setPadding(0, px(2), 0, px(4)); visibility = View.GONE }
         hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Loading conditions…"; setPadding(px(3), 0, 0, px(4)) }
         val actions = LinearLayout(this).apply {
             setPadding(0, px(8), 0, 0)
@@ -177,7 +180,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply { setColor(BG); cornerRadii = floatArrayOf(px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), 0f, 0f, 0f, 0f) }
             setPadding(px(16), px(18), px(16), px(16)); elevation = px(8).toFloat()
-            addView(linkRow); addView(logPanel); addView(grid); addView(hint); addView(actions)
+            addView(linkRow); addView(logPanel); addView(grid); addView(fcRow); addView(hint); addView(actions)
         }
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
         val mapArea = FrameLayout(this).apply {
@@ -508,6 +511,34 @@ class MainActivity : Activity() {
         tiles[4].second.text = "BASE " + (i.baseEle?.let { "${it.toInt()} M" } ?: "")
     }
 
+    /** Summit forecast: one small card per day (icon, day, max/min, new snow). Tap = details. */
+    private fun renderForecast() {
+        fcRow.removeAllViews()
+        val f = forecast
+        if (f.isNullOrEmpty()) { fcRow.visibility = View.GONE; return }
+        fcRow.visibility = View.VISIBLE
+        val names = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        f.forEachIndexed { i, d ->
+            val day = if (i == 0) "Today" else try { names[java.time.LocalDate.parse(d.date).dayOfWeek.value - 1] } catch (e: Exception) { d.date.takeLast(5) }
+            val snow = d.snowCm?.takeIf { it >= 0.5 }
+            fcRow.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; background = round(TILE, 14f)
+                setPadding(px(2), px(6), px(2), px(6))
+                addView(text(10f, MUTED).apply { text = day.uppercase(); letterSpacing = 0.06f })
+                addView(text(18f, Color.WHITE).apply { text = Forecast.icon(d.code) })
+                addView(text(12f, Color.WHITE, bold = true).apply { text = d.tMax?.let { "%.0f°".format(it) } ?: "–" })
+                addView(text(11f, MUTED).apply { text = d.tMin?.let { "%.0f°".format(it) } ?: "" })
+                addView(text(11f, if (snow != null) Color.rgb(125, 211, 252) else MUTED).apply {
+                    text = snow?.let { "❄ %.0f".format(it) } ?: "–" })
+                isClickable = true
+                setOnClickListener {
+                    toast("$day at the top: ${d.tMin?.let { "%.0f".format(it) } ?: "?"}…${d.tMax?.let { "%.0f".format(it) } ?: "?"} °C" +
+                        (d.windKmh?.let { ", wind up to ${it.toInt()} km/h" } ?: "") + (snow?.let { ", %.0f cm new snow".format(it) } ?: ""))
+                }
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
+        }
+    }
+
     // --- small view helpers
     private fun px(v: Int) = (v * dp).toInt()
     private fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r * dp }
@@ -539,6 +570,7 @@ class MainActivity : Activity() {
 
     private fun show(m: ResortMap) {
         resort = m; graph = SkiGraph(m); current = null; target = null; route = null
+        forecast = null; renderForecast()
         lastRouteFrom = null; BridgeService.nav = null
         map.overlays.removeAll { it is Polyline }
         for (e in m.elements) {
@@ -573,6 +605,8 @@ class MainActivity : Activity() {
             val info = infoFromMap(m)
             val top = try { OpenMeteo.weather(info.topLat, info.topLon, info.topEle) } catch (e: Exception) { null }
             val base = try { OpenMeteo.weather(info.baseLat, info.baseLon, info.baseEle) } catch (e: Exception) { null }
+            val fc = try { Forecast.days(info.topLat, info.topLon, info.topEle) } catch (e: Exception) { null }
+            main.post { if (resort?.resort == m.resort) { forecast = fc; renderForecast() } }
             val live = statusProviders.firstNotNullOfOrNull { p -> try { p.status(m.resort) } catch (e: Exception) { null } }
             val d = here?.let { distanceM(it.latitude, it.longitude, m.resort.lat, m.resort.lon) } ?: 0.0
             val c = Conditions(info, top, base, live, d, System.currentTimeMillis())

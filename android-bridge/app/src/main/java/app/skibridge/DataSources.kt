@@ -172,6 +172,30 @@ object OpenMeteo {
     }
 }
 
+/** One forecast day at a point (summit by default). */
+data class Day(val date: String, val code: Int?, val tMax: Double?, val tMin: Double?, val snowCm: Double?, val windKmh: Double?)
+
+object Forecast {
+    fun days(lat: Double, lon: Double, ele: Double?, n: Int = 6): List<Day> {
+        val e = if (ele != null) "&elevation=${ele.roundToInt()}" else ""
+        val j = JSONObject(Http.get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon$e" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_speed_10m_max&forecast_days=$n&timezone=auto"))
+            .getJSONObject("daily")
+        val t = j.getJSONArray("time")
+        fun d(k: String, i: Int) = j.optJSONArray(k)?.let { if (it.isNull(i)) null else it.getDouble(i) }
+        return List(t.length()) { i ->
+            Day(t.getString(i), d("weather_code", i)?.toInt(), d("temperature_2m_max", i), d("temperature_2m_min", i),
+                d("snowfall_sum", i), d("wind_speed_10m_max", i))
+        }
+    }
+
+    /** WMO weather code -> emoji. */
+    fun icon(code: Int?): String = when (code) {
+        null -> "·"; 0 -> "☀️"; 1, 2 -> "🌤️"; 3 -> "☁️"; 45, 48 -> "🌫️"
+        in 51..67, in 80..82 -> "🌧️"; in 71..77, 85, 86 -> "🌨️"; in 95..99 -> "⛈️"; else -> "☁️"
+    }
+}
+
 /** Live lift status. Liftie covers mostly North American resorts; others return null. */
 interface StatusProvider { fun status(r: Resort): LiveStatus? }
 
