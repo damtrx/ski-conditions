@@ -9,7 +9,9 @@
  * never accepted the phone it is already paired with.
  */
 
-var SIMULATE = false;   // true: walk down a Bansko run without GPS
+var SIMULATE = false;
+
+var page = 0, currentTemplate = 't0';   // one template per page (t0/t1/t2)   // true: walk down a Bansko run without GPS
 
 var idx, R, resId, tick, curEl, lastLat, lastLon;
 var JOIN_M = 45;            // closer than this to a run/lift = on it
@@ -154,11 +156,11 @@ function evaluate(input, output) {
 
 // Lap button (middle right): next page. The system button event, so it works even when the
 // watch keeps Down for itself during an exercise. (Also marks a lap - one per run is handy.)
-var page = 0;
 // One template per page; switching = unload the screen so getUserInterface runs again
 // (Suunto's MultiView / TemplateLayout2Views examples).
 var nextPage = function() {
   page = (page + 1) % 3;
+  currentTemplate = ['t0', 't1', 't2'][page];
   unload('_cm');
 };
 
@@ -173,4 +175,8 @@ function onEvent(input, output, eventId) {
   }
 }
 
-function getUserInterface() { return { template: 't' + page }; }
+function getUserInterface() {
+  return {
+    template: currentTemplate
+  };
+}
