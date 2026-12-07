@@ -27,13 +27,7 @@
   ],
   "out": [
     {
-      "name": "con"
-    },
-    {
-      "name": "hasData"
-    },
-    {
-      "name": "statusKnown"
+      "name": "link"
     },
     {
       "name": "liftsOpen",
@@ -75,34 +69,16 @@
       "name": "windTop"
     },
     {
-      "name": "wx"
-    },
-    {
-      "name": "distKm10"
-    },
-    {
-      "name": "ageMin"
-    },
-    {
       "name": "name"
-    },
-    {
-      "name": "nameVer"
     },
     {
       "name": "mapId"
     },
     {
-      "name": "dotX"
+      "name": "dot"
     },
     {
-      "name": "dotY"
-    },
-    {
-      "name": "curName"
-    },
-    {
-      "name": "curKind"
+      "name": "cur"
     },
     {
       "name": "hops"
@@ -114,19 +90,10 @@
       "name": "liftNames"
     },
     {
-      "name": "liftCount"
-    },
-    {
-      "name": "resVer"
-    },
-    {
       "name": "navVer"
     },
     {
       "name": "aval"
-    },
-    {
-      "name": "avalTrend"
     }
   ],
   "in": [

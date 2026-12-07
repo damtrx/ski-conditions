@@ -21,7 +21,7 @@
 var SIMULATE = false;   // true: Bansko sample data and position without phone/GPS
 
 var state, connection, registered, ext;
-var d, nm, nameVer;
+var d, nm, nameVer, conOn;
 var WAIT = 99, READY = 10;
 
 // Position / navigation
@@ -106,20 +106,18 @@ var navUpdate = function(lat, lon, output) {
       lifts = '';
       for (i = 0; i < R.lifts.length; i++) { lifts += (i ? '|' : '') + R.e[R.lifts[i]][1]; }
       output.liftNames = lifts;
-      output.liftCount = R.lifts.length;
     } else {
-      output.liftNames = ''; output.liftCount = 0;
+      output.liftNames = '';
     }
     output.mapId = id < 0 ? 255 : id;
-    output.resVer = (output.resVer || 0) + 1;
   }
-  if (!R) { output.dotX = -1; output.dotY = -1; output.curName = 'NO MAP HERE'; output.curKind = ''; return; }
+  if (!R) { output.dot = -1; output.cur = 'NO MAP HERE|'; output.navVer = (output.navVer || 0) + 1; return; }
 
   k = Math.cos(R.c[0] * Math.PI / 180);
   x = (lon - R.c[1]) * k * 111320;
   y = (lat - R.c[0]) * 111320;
-  output.dotX = Math.round(233 + x / R.mpp);
-  output.dotY = Math.round(233 - y / R.mpp);
+  i = Math.round(233 + x / R.mpp); e = Math.round(233 - y / R.mpp);
+  output.dot = (i < 0 || e < 0 || i > 465 || e > 465) ? -1 : i * 1000 + e;
 
   // Which run / lift am I on? Prefer staying on the current one.
   best = 1e12; bestI = -1;
@@ -132,11 +130,9 @@ var navUpdate = function(lat, lon, output) {
   curEl = bestI;
   if (curEl >= 0) {
     e = R.e[curEl];
-    output.curName = e[1];
-    output.curKind = e[0] === 'L' ? 'LIFT' : (e[2] ? e[2].toUpperCase() : 'RUN');
+    output.cur = e[1] + '|' + (e[0] === 'L' ? 'LIFT' : (e[2] ? e[2].toUpperCase() : 'RUN'));
   } else {
-    output.curName = 'OFF PISTE';
-    output.curKind = '';
+    output.cur = 'OFF PISTE|';
   }
 
   // For every lift: next step and straight-line distance to its bottom station.
@@ -160,8 +156,7 @@ var navUpdate = function(lat, lon, output) {
 // ---- outputs ------------------------------------------------------------------
 
 var writeOut = function(output) {
-  output.hasData = d.hasData;
-  output.statusKnown = d.statusKnown;
+  output.link = (conOn ? 1 : 0) + (d.hasData ? 2 : 0) + (d.statusKnown ? 4 : 0);
   output.liftsOpen = d.liftsOpen;
   output.liftsTotal = d.liftsTotal;
   output.runsOpen = d.runsOpen;
@@ -172,20 +167,15 @@ var writeOut = function(output) {
   output.tempTopK = d.tempTopK;
   output.tempBaseK = d.tempBaseK;
   output.windTop = d.windTop;
-  output.wx = d.wx;
-  output.distKm10 = d.distKm10;
-  output.ageMin = d.ageMin;
-  output.aval = d.aval === undefined ? 0 : d.aval;
-  output.avalTrend = d.avalTrend === undefined ? 0 : d.avalTrend;
+  output.aval = (d.aval === undefined ? 0 : d.aval * 10) + (d.avalTrend || 0);
   output.name = nm;
-  output.nameVer = nameVer;
 };
 
 var simulate = function(output) {
   parsePacket([1, 1, 11, 14, 17, 26, 0x96, 0, 0x50, 0, 12, 92, 97, 28, 73, 4, 0, 3]);
   parsePacket([2, 66, 65, 78, 83, 75, 79]);  // "BANSKO"
   parsePacket([4, 3, 1, 5]);                  // danger 3, rising
-  output.con = 1;
+  conOn = 1;
   writeOut(output);
 };
 
@@ -193,11 +183,11 @@ function onLoad(input, output) {
   state = 0; registered = 0; nameVer = 0; nm = '';
   d = { hasData: 0, statusKnown: 0 };
   resId = -2; tick = 0; curEl = -1;
-  output.con = 0;
-  output.mapId = 255; output.dotX = -1; output.dotY = -1;
-  output.curName = 'WAITING FOR GPS'; output.curKind = '';
-  output.hops = ''; output.liftDist = ''; output.liftNames = ''; output.liftCount = 0;
-  output.resVer = 0; output.navVer = 0;
+  conOn = 0;
+  output.mapId = 255; output.dot = -1;
+  output.cur = 'WAITING FOR GPS|';
+  output.hops = ''; output.liftDist = ''; output.liftNames = '';
+  output.navVer = 0;
   writeOut(output);
 }
 
@@ -224,8 +214,8 @@ function evaluate(input, output) {
     case 0: loadExt(1); connection = ext(ble); state = WAIT; break;
     case 1: loadExt(2); ext(connection); state = WAIT; break;
     case 4: appConn.enaCharNotf(connection, 0); state = WAIT; break;
-    case 5: output.con = 0; state = WAIT; break;
-    case 6: output.con = 1; state = READY; break;
+    case 5: conOn = 0; writeOut(output); state = WAIT; break;
+    case 6: conOn = 1; state = READY; break;
     case READY: writeOut(output); break;
   }
 }

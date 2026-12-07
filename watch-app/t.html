@@ -7,85 +7,45 @@
     var AV = ['N/A', 'LOW', 'MODERATE', 'CONSIDERABLE', 'HIGH', 'VERY HIGH'];
     var AVC = ['#888888', '#4CD964', '#FFE600', '#FF9500', '#FF3B30', '#B4004B'];
     function g(n, cb) { $.get('Zapp/{zapp_index}/Output/' + n, cb); }
-    function showName() { g('name', function(n) { setText('#rname', n ? n : 'SKI       <!-- Resort name -->
-      <div id="rname" class="sp-t-m" style="top:6%;left:10%;width:80%;height:9%;text-align:center;color:#00D7FF;">SKI CONDITIONS</div>
-
-      <!-- Row 1: lifts | runs -->
-      <div class="sp-t-s" style="top:15%;left:8%;width:42%;height:8%;text-align:center;">LIFTS</div>
-      <div class="sp-t-s" style="top:15%;left:50%;width:42%;height:8%;text-align:center;">RUNS</div>
-      <div class="sp-d-s f-num" style="top:22%;left:6%;width:44%;height:18%;text-align:center;">
-        <eval input="Zapp/{zapp_index}/Output/liftsOpen" outputFormat="Count_Twodigits" default="--" />/<eval input="Zapp/{zapp_index}/Output/liftsTotal" outputFormat="Count_Twodigits" default="--" />
-      </div>
-      <div class="sp-d-s f-num" style="top:22%;left:50%;width:44%;height:18%;text-align:center;">
-        <eval input="Zapp/{zapp_index}/Output/runsOpen" outputFormat="Count_Twodigits" default="--" />/<eval input="Zapp/{zapp_index}/Output/runsTotal" outputFormat="Count_Twodigits" default="--" />
-      </div>
-
-      <div style="top:40.5%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
-
-      <!-- Row 2: snow top | base | new -->
-      <div class="sp-t-s" style="top:41.5%;left:4%;width:31%;height:8%;text-align:center;">TOP cm</div>
-      <div class="sp-t-s" style="top:41.5%;left:35%;width:30%;height:8%;text-align:center;">BASE cm</div>
-      <div class="sp-t-s" style="top:41.5%;left:65%;width:31%;height:8%;text-align:center;color:#00D7FF;">NEW 24h</div>
-      <div class="sp-d-s f-num" style="top:48%;left:4%;width:31%;height:18%;text-align:center;">
-        <eval input="Zapp/{zapp_index}/Output/snowTop" outputFormat="Count_Threedigits" default="--" />
-      </div>
-      <div class="sp-d-s f-num" style="top:48%;left:35%;width:30%;height:18%;text-align:center;">
-        <eval input="Zapp/{zapp_index}/Output/snowBase" outputFormat="Count_Threedigits" default="--" />
-      </div>
-      <div class="sp-d-s f-num" style="top:48%;left:65%;width:31%;height:18%;text-align:center;color:#00D7FF;">
-        <eval input="Zapp/{zapp_index}/Output/newSnow" outputFormat="Count_Threedigits" default="--" />
-      </div>
-
-      <div style="top:66%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
-
-      <!-- Row 3: temp top | temp base | wind -->
-      <div class="sp-t-s" style="top:67%;left:8%;width:28%;height:8%;text-align:center;">T TOP</div>
-      <div class="sp-t-s" style="top:67%;left:36%;width:28%;height:8%;text-align:center;">T BASE</div>
-      <div class="sp-t-s" style="top:67%;left:64%;width:28%;height:8%;text-align:center;">WIND</div>
-      <div class="sp-d-s f-num" style="top:71%;left:8%;width:28%;height:17%;text-align:center;">
-        <eval input="Zapp/{zapp_index}/Output/tempTopK" outputFormat="Temperature_Fourdigits" default="--" />
-      </div>
-      <div class="sp-d-s f-num" style="top:71%;left:36%;width:28%;height:17%;text-align:center;">
-        <eval input="Zapp/{zapp_index}/Output/tempBaseK" outputFormat="Temperature_Fourdigits" default="--" />
-      </div>
-      <div class="sp-d-s f-num" style="top:71%;left:64%;width:28%;height:17%;text-align:center;">
-        <eval input="Zapp/{zapp_index}/Output/windTop" outputFormat="Count_Threedigits" default="--" />
-      </div>ITIONS'); }); }
+    function vis(id, on) { setStyle(id, 'visibility', on ? 'visible' : 'hidden'); }
+    function showName() { g('name', function(n) { setText('#rname', n ? n : 'SKI CONDITIONS'); }); }
     function showState() {
-      g('con', function(c) { g('hasData', function(h) { g('statusKnown', function(k) {
-        var msg = 'LIVE';
-        if (!c && !h) msg = 'NO PHONE - MAP ONLY';
-        else if (!c) msg = 'PHONE LOST - OLD DATA';
-        else if (!h) msg = 'PHONE OK - LOADING';
-        else if (!k) msg = 'LIFT STATUS N/A';
+      g('link', function(v) {
+        var c = v % 2, h = Math.floor(v / 2) % 2, k = Math.floor(v / 4) % 2, msg = 'LIVE';
+        if (!h) { msg = c ? 'PHONE OK - LOADING' : 'NO PHONE - MAP ONLY'; }
+        else if (!c) { msg = 'PHONE LOST - OLD DATA'; }
+        else if (!k) { msg = 'LIFT STATUS N/A'; }
         setText('#state', msg);
-      }); }); });
+      });
     }
     function showPage() {
       var i;
-      for (i = 0; i < PAGES; i++) { setStyle('#p' + i, 'visibility', page === i ? 'visible' : 'hidden'); }
+      for (i = 0; i < PAGES; i++) { vis('#p' + i, page === i); }
       showMap(); showNav(); showAval();
     }
     function showMap() {
       g('mapId', function(id) {
-        var i;
-        for (i = 0; i < MAPS; i++) { setStyle('#m' + i, 'visibility', (page === 1 && id === i) ? 'visible' : 'hidden'); }
-        setStyle('#nomap', 'visibility', (page === 1 && !(id >= 0 && id < MAPS)) ? 'visible' : 'hidden');
-        g('dotX', function(x) { g('dotY', function(y) {
-          var on = page === 1 && x >= 0 && y >= 0 && x < 466 && y < 466;
-          if (on) { setStyle('#dot', 'left', (x - 10) + 'px'); setStyle('#dot', 'top', (y - 10) + 'px'); }
-          setStyle('#dot', 'visibility', on ? 'visible' : 'hidden');
-        }); });
-        g('curName', function(n) { setText('#mapcur', n || ''); setText('#navcur', n || ''); });
-        g('curKind', function(k) { setText('#navkind', k || ''); });
+        var i, has = (id >= 0) ? (id < MAPS) : false;
+        for (i = 0; i < MAPS; i++) { vis('#m' + i, page === 1 ? id === i : false); }
+        vis('#nomap', page === 1 ? !has : false);
+      });
+      g('dot', function(v) {
+        var on = page === 1 ? v >= 0 : false;
+        if (on) { setStyle('#dot', 'left', (Math.floor(v / 1000) - 10) + 'px'); setStyle('#dot', 'top', (v % 1000 - 10) + 'px'); }
+        vis('#dot', on);
+      });
+      g('cur', function(s) {
+        var p = (s || '|').split('|');
+        setText('#mapcur', p[0]); setText('#navcur', p[0]); setText('#navkind', p[1] || '');
       });
     }
     function showNav() {
-      g('liftCount', function(cnt) {
-        if (!cnt) { setText('#tgt', 'NO LIFTS HERE'); setText('#hop', ''); setText('#tdist', ''); setText('#tnum', ''); return; }
-        if (tgt >= cnt) tgt = 0;
-        setText('#tnum', 'LIFT ' + (tgt + 1) + '/' + cnt + '  TAP = NEXT');
-        g('liftNames', function(s) { setText('#tgt', (s || '').split('|')[tgt] || ''); });
+      g('liftNames', function(names) {
+        var L = names ? names.split('|') : [];
+        if (!L.length) { setText('#tgt', 'NO LIFTS HERE'); setText('#hop', ''); setText('#tdist', ''); setText('#tnum', ''); return; }
+        if (tgt >= L.length) { tgt = 0; }
+        setText('#tnum', 'LIFT ' + (tgt + 1) + '/' + L.length + '  TAP = NEXT');
+        setText('#tgt', L[tgt]);
         g('hops', function(s) { setText('#hop', (s || '').split('|')[tgt] || ''); });
         g('liftDist', function(s) {
           var m = parseInt((s || '').split(',')[tgt], 10);
@@ -94,26 +54,25 @@
       });
     }
     function showAval() {
-      g('aval', function(a) { g('avalTrend', function(tr) {
-        var l = a >= 1 && a <= 5 ? a : 0;
+      g('aval', function(v) {
+        var l = Math.floor((v || 0) / 10), tr = (v || 0) % 10;
+        if (l > 5) { l = 0; }
         setText('#avnum', l ? '' + l : '-');
         setStyle('#avnum', 'color', AVC[l]);
         setText('#avtxt', AV[l]);
         setStyle('#avtxt', 'color', AVC[l]);
         setText('#avtr', l ? (tr === 1 ? 'RISING' : (tr === 2 ? 'FALLING' : 'STEADY')) : 'NO BULLETIN (NEEDS PHONE)');
-      }); });
+      });
     }
     function nextPage() { page = (page + 1) % PAGES; showPage(); }
     function tap() { if (page === 2) { tgt++; showNav(); } else { nextPage(); } }
   "
   onActivate="
     showName(); showState(); showPage();
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/nameVer', function() { showName(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/con', function() { showState(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/hasData', function() { showState(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/statusKnown', function() { showState(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/name', function() { showName(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/link', function() { showState(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/navVer', function() { showMap(); showNav(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/resVer', function() { tgt = 0; showMap(); showNav(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/liftNames', function() { tgt = 0; showNav(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/aval', function() { showAval(); }));
   "
   onDeactivate="
