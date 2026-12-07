@@ -11,6 +11,8 @@ import kotlin.math.*
 data class Element(
     val id: Int, val isLift: Boolean, val name: String, val kind: String,   // kind: difficulty or lift type
     val lat: DoubleArray, val lon: DoubleArray,
+    /** Seats per chair/cabin (0 = unknown), OSM status when not operating ("disused", "abandoned"…), bubble/heated chair. */
+    val seats: Int = 0, val osmStatus: String = "", val bubble: Boolean = false, val heated: Boolean = false,
 ) {
     val length: Double by lazy { (1 until lat.size).sumOf { distanceM(lat[it - 1], lon[it - 1], lat[it], lon[it]) } }
 }
@@ -108,7 +110,9 @@ object SkiData {
                 if (f.length() < 4) continue
                 val n = f.length() / 2
                 val nm = e.getString(0).ifBlank { if (lift) "LIFT" else "RUN" }
-                list.add(Element(list.size, lift, nm, e.getString(1), DoubleArray(n) { f.getDouble(2 * it) }, DoubleArray(n) { f.getDouble(2 * it + 1) }))
+                val meta = e.optJSONObject(3)
+                list.add(Element(list.size, lift, nm, e.getString(1), DoubleArray(n) { f.getDouble(2 * it) }, DoubleArray(n) { f.getDouble(2 * it + 1) },
+                    meta?.optInt("o") ?: 0, meta?.optString("s") ?: "", meta?.optInt("b") == 1, meta?.optInt("h") == 1))
             }
         }
         return ResortMap(r, list)

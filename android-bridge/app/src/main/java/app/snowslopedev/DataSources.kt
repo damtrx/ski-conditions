@@ -228,7 +228,8 @@ object Liftie : StatusProvider {
             var total = 0
             for (k in stats.keys()) { val v = stats.opt(k); if (v is Int) total += v }
             if (total == 0) continue
-            return LiveStatus(stats.optInt("open"), total, null, null)
+            val per = j.optJSONObject("lifts")?.optJSONObject("status")?.let { st -> st.keys().asSequence().associateWith { st.optString(it) } }
+            return LiveStatus(stats.optInt("open"), total, null, null, source = "liftie.info", perLift = per)
         }
         return null
     }

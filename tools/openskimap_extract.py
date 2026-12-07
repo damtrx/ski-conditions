@@ -110,11 +110,23 @@ def main():
                 continue
             name = ascii_name(p.get("name") or p.get("ref") or "")
             sub = p.get("difficulty") or "" if key == "r" else p.get("liftType") or ""
+            # extras: seats per chair/cabin (o), OSM status when not operating (s), bubble/heated (b/h), grooming (g)
+            meta = {}
+            st = p.get("status")
+            if st and st != "operating": meta["s"] = st
+            if key == "l":
+                occ = p.get("occupancy")
+                if isinstance(occ, (int, float)) and occ > 0: meta["o"] = int(occ)
+                if p.get("bubble"): meta["b"] = 1
+                if p.get("heating"): meta["h"] = 1
+                if p.get("detachable"): meta["d"] = 1
+            elif p.get("grooming"):
+                meta["g"] = str(p.get("grooming"))[:12]
             for ln in lines(f["geometry"]):
                 flat = [round(v, 5) for c in ln for v in (c[1], c[0])]
                 ele = [round(c[2]) for c in ln] if all(len(c) > 2 and c[2] is not None for c in ln) else None
                 for i in ids:
-                    keep[i][key].append([name, sub, flat, ele])
+                    keep[i][key].append([name, sub, flat, ele, meta])
     out = os.path.join(ROOT, "android-bridge", "app", "src", "main", "assets", "resorts")
     os.makedirs(out, exist_ok=True)
     index = []
@@ -123,7 +135,7 @@ def main():
             continue
         safe = re.sub(r"[^A-Za-z0-9]", "", a["id"])[:40]
         with open(os.path.join(out, safe + ".json"), "w") as f:
-            json.dump({"r": [x[:3] for x in a["r"]], "l": [x[:3] for x in a["l"]]}, f, separators=(",", ":"))
+            json.dump({"r": [x[:3] + ([x[4]] if x[4] else []) for x in a["r"]], "l": [x[:3] + ([x[4]] if x[4] else []) for x in a["l"]]}, f, separators=(",", ":"))
         index.append({"id": safe, "name": a["name"], "lat": a["lat"], "lon": a["lon"], "country": a["country"],
                       "runs": len(a["r"]), "lifts": len(a["l"])})
         # Overpass-shaped cache for the watch renderer

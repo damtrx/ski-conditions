@@ -230,6 +230,8 @@ class MainActivity : Activity() {
                 }
             })
         }
+        (tiles[0].first.parent as View).apply { isClickable = true; background = Ui.pressable(this@MainActivity, Ui.SURFACE_HI, 20); setOnClickListener { showStatusList(true) } }
+        (tiles[1].first.parent as View).apply { isClickable = true; background = Ui.pressable(this@MainActivity, Ui.SURFACE_HI, 20); setOnClickListener { showStatusList(false) } }
         fcRow = LinearLayout(this).apply { setPadding(0, px(2), 0, px(4)); visibility = View.GONE }
         hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Loading conditions…"; setPadding(px(3), 0, 0, px(4)) }
         // Collapsible conditions: header (summary + ▾) always visible, the rest folds away
@@ -1094,6 +1096,86 @@ class MainActivity : Activity() {
         else route?.firstOrNull { it !== current }?.let { sb.append("\nNext: ").append(if (it.isLift) "lift " else "run ").append(it.name) }
         routeText.text = sb; routeText.visibility = View.VISIBLE
     }
+
+    // --- lifts / slopes list with open-closed status ---
+    private fun liftIcon(kind: String) = when (kind.lowercase()) {
+        "chair_lift", "chairlift", "mixed_lift" -> R.drawable.ic_lift_chair
+        "gondola", "funitel" -> R.drawable.ic_lift_gondola
+        "cable_car", "funicular" -> R.drawable.ic_lift_cablecar
+        "magic_carpet", "conveyor" -> R.drawable.ic_lift_carpet
+        else -> R.drawable.ic_lift_drag   // t-bar, j-bar, platter, rope tow, drag lift
+    }
+    private fun liftType(e: Element): String {
+        val k = e.kind.lowercase()
+        val t = when (k) {
+            "chair_lift", "chairlift" -> "chairlift"; "mixed_lift" -> "chair + gondola"; "gondola" -> "gondola"; "cable_car" -> "cable car"
+            "funicular" -> "funicular"; "t-bar" -> "T-bar"; "j-bar" -> "J-bar"; "platter" -> "platter lift"; "rope_tow" -> "rope tow"
+            "magic_carpet" -> "magic carpet"; "drag_lift" -> "drag lift"; "" -> "lift"; else -> k.replace('_', ' ')
+        }
+        val seats = if (e.seats > 0) (if (k == "gondola" || k == "cable_car") "${e.seats}-person " else "${e.seats}-seat ") else ""
+        val extra = listOfNotNull(if (e.bubble) "bubble" else null, if (e.heated) "heated" else null)
+        return (seats + t).replaceFirstChar { it.uppercase() } + if (extra.isEmpty()) "" else " (" + extra.joinToString(", ") + ")"
+    }
+    private fun diffName(k: String) = when (k) {
+        "novice" -> "Beginner"; "easy" -> "Easy · blue"; "intermediate" -> "Intermediate · red"; "advanced" -> "Advanced · black"
+        "expert" -> "Expert · double black"; "freeride" -> "Freeride"; "extreme" -> "Extreme"; "" -> "Difficulty not mapped"; else -> k.replaceFirstChar { it.uppercase() }
+    }
+    private fun normName(s: String) = Translit.toAscii(s).lowercase().replace(Regex("[^a-z0-9]"), "")
+
+    /** 1 open, 0 closed, -1 not known. Uses a per-lift source when there is one, else the resort's count when it settles it (all or none open). */
+    private fun liftOpen(e: Element, live: LiveStatus?): Int {
+        if (e.osmStatus in setOf("disused", "abandoned", "proposed", "planned", "construction")) return 0
+        live?.perLift?.let { per ->
+            val n = normName(e.name)
+            per.entries.firstOrNull { normName(it.key) == n }?.let { return if (it.value == "open") 1 else 0 }
+        }
+        val open = (if (e.isLift) live?.liftsOpen else live?.runsOpen ?: live?.kmOpen) ?: return -1
+        val total = (if (e.isLift) live?.liftsTotal else live?.runsTotal ?: live?.kmTotal) ?: return -1
+        return when { open == 0 -> 0; total > 0 && open >= total -> 1; else -> -1 }
+    }
+
+    private fun showStatusList(lifts: Boolean) {
+        val m = resort ?: run { toast("No resort loaded"); return }
+        val live = cond?.status
+        // one row per named lift/run (OSM often splits one into several pieces)
+        val els = m.elements.filter { it.isLift == lifts && it.osmStatus !in setOf("proposed", "planned") }
+            .groupBy { if (it.name == "LIFT" || it.name == "RUN") "#${it.id}" else it.name + "|" + it.kind }.values
+            .map { g -> g.maxBy { it.length } to g.sumOf { it.length } }
+        val st = els.map { (e, _) -> liftOpen(e, live) }
+        val order = els.indices.sortedWith(compareBy<Int>({ -st[it] }, { if (lifts) els[it].first.kind else diffOrder(els[it].first.kind) }, { els[it].first.name }))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
+        val open = st.count { it == 1 }; val closed = st.count { it == 0 }
+        val head = when {
+            live?.perLift != null && lifts -> "Live status per lift from ${live.source}."
+            lifts && live?.liftsOpen != null -> "${live.liftsOpen} of ${live.liftsTotal} lifts open today (${live.source})." +
+                if (st.contains(-1)) " The resort doesn't publish which ones, so those show grey." else ""
+            !lifts && live?.kmOpen != null -> "${live.kmOpen} of ${live.kmTotal} km of slopes open today (${live.source})." +
+                if (st.contains(-1)) " Which slopes isn't published, so those show grey." else ""
+            else -> "No open/closed report for this resort today. Grey = not known."
+        }
+        list.addView(Ui.text(this, 13f, MUTED).apply { text = head; setPadding(px(24), 0, px(24), px(10)); setLineSpacing(0f, 1.2f) })
+        lateinit var dlg: android.app.Dialog
+        for (i in order) {
+            val (e, len) = els[i]; val s = st[i]
+            val col = when (s) { 1 -> Color.rgb(46, 204, 113); 0 -> Color.rgb(239, 68, 68); else -> Color.rgb(120, 126, 138) }
+            val icon = FrameLayout(this).apply {
+                background = Ui.shape(this@MainActivity, Color.argb(40, Color.red(col), Color.green(col), Color.blue(col)), 20)
+                addView(Ui.icon(this@MainActivity, if (lifts) liftIcon(e.kind) else R.drawable.ic_run, col), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            }
+            val name = if (e.name == "LIFT" || e.name == "RUN") (if (lifts) "Unnamed " + liftType(e).lowercase() else "Unnamed run") else e.name
+            val sub = if (lifts) liftType(e) + " · " + "%.1f km".format(len / 1000)
+                      else diffName(e.kind) + " · " + "%.1f km".format(len / 1000)
+            val row = Ui.row(this, name, sub, icon, when (s) { 1 -> "Open"; 0 -> if (e.osmStatus.isNotBlank()) "Out of service" else "Closed"; else -> "—" })
+            // difficulty colour bar for slopes
+            if (!lifts) row.addView(View(this).apply { background = Ui.shape(this@MainActivity, colour(e), 3) }, 1, LinearLayout.LayoutParams(px(6), px(36)).apply { marginEnd = px(12) })
+            (row.getChildAt(row.childCount - 1) as? TextView)?.setTextColor(col)
+            row.isClickable = true; row.setOnClickListener { dlg.dismiss(); setTarget(e) }
+            list.addView(row)
+        }
+        val title = if (lifts) "Lifts · $open open" + (if (closed > 0) " · $closed closed" else "") else "Slopes · $open open" + (if (closed > 0) " · $closed closed" else "")
+        dlg = Ui.sheet(this, title, android.widget.ScrollView(this).apply { addView(list) }, tall = true); dlg.show()
+    }
+    private fun diffOrder(k: String) = listOf("novice", "easy", "intermediate", "advanced", "expert", "freeride", "extreme").indexOf(k).let { if (it < 0) 9 else it }
 
     private fun pickLift() {
         val m = resort ?: run { toast("No resort loaded"); return }
