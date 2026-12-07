@@ -74,7 +74,7 @@ var navUpdate = function(lat, lon, output) {
     output.mapId = id < 0 ? 255 : id;
     if (R) {
       output.liftsTotal = R.lifts.length; output.runsTotal = R.e.length - R.lifts.length;
-      output.name = idx[id][1]; output.away = '';
+      output.away = ''; output.name = idx[id][1];
     } else {
       output.liftsTotal = undefined; output.runsTotal = undefined;
     }
