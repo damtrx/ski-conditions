@@ -27,6 +27,7 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
     companion object {
         val SERVICE: UUID = UUID.fromString("6b1f0001-5ce5-4c0a-8d2e-a1b2c3d4e5f6")
         val DATA: UUID = UUID.fromString("6b1f0002-5ce5-4c0a-8d2e-a1b2c3d4e5f6")
+        val RX: UUID = UUID.fromString("6b1f0003-5ce5-4c0a-8d2e-a1b2c3d4e5f6")    // watch -> phone (write)
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val TAG = "SkiBridgeBle"
     }
@@ -85,6 +86,13 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
             if (watchCount() > 0) main.post { onSubscribed?.invoke() }
         }
 
+        // Watch -> phone writes (Live.tau has the same kind of characteristic); accept and log them.
+        override fun onCharacteristicWriteRequest(device: BluetoothDevice, requestId: Int, c: BluetoothGattCharacteristic,
+                                                  prepared: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray?) {
+            if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
+            log("watch wrote ${value?.size ?: 0} B " + short(device))
+        }
+
         override fun onNotificationSent(device: BluetoothDevice, status: Int) {
             main.post { sending = false; pump() }
         }
@@ -126,12 +134,17 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
         val service = BluetoothGattService(SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
         dataChar = BluetoothGattCharacteristic(
             DATA,
-            BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_READ,
-            BluetoothGattCharacteristic.PERMISSION_READ
+            // Same shape as Live.tau's main characteristic: read, write, write-no-response, notify (0x1E)
+            BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_READ or
+                BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE,
+            BluetoothGattCharacteristic.PERMISSION_READ or BluetoothGattCharacteristic.PERMISSION_WRITE
         )
         dataChar.addDescriptor(BluetoothGattDescriptor(CCCD,
             BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE))
         service.addCharacteristic(dataChar)
+        service.addCharacteristic(BluetoothGattCharacteristic(RX,
+            BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE,
+            BluetoothGattCharacteristic.PERMISSION_WRITE))
         server?.addService(service)
 
         startAdvertising()
@@ -149,9 +162,8 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
             .setIncludeDeviceName(false)
             .addServiceUuid(ParcelUuid(SERVICE))   // goes out as AD type 0x07, which the watch scans for
             .build()
-        // Like Live.tau (scanned 2026-12-07): only the 128-bit service UUID, empty scan response, no name
-        val scan = AdvertiseData.Builder().setIncludeDeviceName(false).build()
-        adapter.bluetoothLeAdvertiser?.startAdvertisingSet(params, data, scan, null, null, 0, 0, advCallback)
+        // Like Live.tau (its code, 2026-12-07): only the 128-bit service UUID, no scan response at all
+        adapter.bluetoothLeAdvertiser?.startAdvertisingSet(params, data, null, null, null, 0, 0, advCallback)
             ?: onState("This phone can't advertise BLE")
     }
 
