@@ -38,6 +38,16 @@ var parsePacket = function(a) {
     d.tTop = tC(a[11]); d.tBase = tC(a[12]);
     d.windTop = opt8(a[13]);
     d.hasData = 1;
+  } else if (a[0] === 5 && a.length >= 7) {
+    // route from the phone: state, distance m, bearing/2, steps left, kind, next step name
+    d.navState = a[1]; d.navDist = u16(a, 2); d.navBrg = a[4] * 2; d.navSteps = a[5]; d.navLift = a[6];
+    s = '';
+    for (i = 7; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
+    d.navNext = s;
+  } else if (a[0] === 6) {
+    s = '';
+    for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
+    d.navTgt = s;
   } else if (a[0] === 2) {
     s = '';
     for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
@@ -73,6 +83,13 @@ var writePhone = function(output) {
   output.nsnow = (ph && d.newSnow !== undefined) ? '' + d.newSnow : '';
   // "top|base|wind", empty when the phone has no weather: the page then shows the watch forecast
   output.temps = (ph && d.tTop !== undefined) ? d.tTop + '|' + (d.tBase !== undefined ? d.tBase : '--') + '|' + (d.windTop !== undefined ? d.windTop : '') : '';
+  // "TARGET|NEXT STEP|DISTANCE|DIRECTION|STEPS" from the phone, '' when it has no route
+  if (conOn && d.navState) {
+    var dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], m = d.navDist;
+    output.pnav = (d.navTgt || '') + '|' + (d.navState === 2 ? 'YOU ARE THERE' : (d.navLift ? 'LIFT ' : 'RUN ') + d.navNext) + '|' +
+      (d.navState === 2 ? '' : (m >= 1000 ? (Math.round(m / 100) / 10) + ' KM' : m + ' M')) + '|' +
+      (d.navState === 2 ? '' : dirs[Math.round(d.navBrg / 45) % 8]) + '|' + d.navSteps;
+  } else { output.pnav = ''; }
   output.ph = conOn ? (ph ? 'LIVE FROM PHONE' : 'PHONE LINKED') : 'NO PHONE';
   if (!R && nm) output.name = nm;
 };

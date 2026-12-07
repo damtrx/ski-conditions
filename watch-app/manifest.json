@@ -1,6 +1,6 @@
 {
   "name": "Ski Conditions",
-  "version": "1.6",
+  "version": "1.7",
   "author": "Master",
   "description": "Ski map, your run, way to any lift, weather; lifts and snow from the SkiBridge phone app.",
   "type": "device",
@@ -79,6 +79,9 @@
     },
     {
       "name": "temps"
+    },
+    {
+      "name": "pnav"
     }
   ],
   "in": [

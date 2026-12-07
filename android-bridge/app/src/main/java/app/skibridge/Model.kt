@@ -68,6 +68,23 @@ object Packets {
         return ByteArray(b.size) { b[it].toByte() }
     }
 
+    /** Type 5 NAV: [5, state 0 none/1 going/2 arrived, dist m lo, hi, bearing/2, steps left, kind 0 run/1 lift, ascii next step name (13)] */
+    fun nav(state: Int, distM: Int, bearingDeg: Int, steps: Int, lift: Boolean, next: String): ByteArray {
+        val ascii = Translit.toAscii(next).uppercase().take(13)
+        val d = distM.coerceIn(0, 65534)
+        val b = ByteArray(7 + ascii.length)
+        b[0] = 5; b[1] = state.toByte(); b[2] = (d and 255).toByte(); b[3] = (d shr 8).toByte()
+        b[4] = (((bearingDeg % 360 + 360) % 360) / 2).toByte(); b[5] = steps.coerceIn(0, 254).toByte(); b[6] = (if (lift) 1 else 0).toByte()
+        for (i in ascii.indices) b[7 + i] = ascii[i].code.toByte()
+        return b
+    }
+
+    /** Type 6 TARGET: [6, ascii target name (19)] */
+    fun target(name: String): ByteArray {
+        val ascii = Translit.toAscii(name).uppercase().take(19)
+        return ByteArray(1 + ascii.length) { if (it == 0) 6 else ascii[it - 1].code.toByte() }
+    }
+
     fun name(name: String): ByteArray {
         val ascii = Translit.toAscii(name).uppercase().take(19)
         return byteArrayOf(2) + ascii.toByteArray(Charsets.US_ASCII)

@@ -35,6 +35,12 @@ class BridgeService : Service() {
         @Volatile var chosen: Resort? = null
         @Volatile var chosenChanged = false
         @Volatile var running = false
+        /** Route packets from the app (types 5 and 6); null = no route. */
+        @Volatile var nav: List<ByteArray>? = null
+        @Volatile var navChanged = false
+        @Volatile var instance: BridgeService? = null
+        /** Push the route to the watch right away (called by the app when it changes). */
+        fun pushNav() { instance?.let { s -> s.main.post { s.sendNav() } } }
         fun start(ctx: Context) {
             val i = Intent(ctx, BridgeService::class.java)
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
@@ -42,7 +48,7 @@ class BridgeService : Service() {
         fun stop(ctx: Context) = ctx.stopService(Intent(ctx, BridgeService::class.java))
     }
 
-    private val main = Handler(Looper.getMainLooper())
+    internal val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var ble: BleServer
     private var bleState = "Starting"
@@ -68,7 +74,7 @@ class BridgeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        running = true
+        running = true; instance = this
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "SkiBridge", NotificationManager.IMPORTANCE_LOW))
         val n = notification("Starting")
@@ -83,6 +89,7 @@ class BridgeService : Service() {
     }
 
     override fun onDestroy() {
+        instance = null
         main.removeCallbacksAndMessages(null)
         (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         ble.stop(); io.shutdownNow()
@@ -159,6 +166,12 @@ class BridgeService : Service() {
         if (ble.watchCount() == 0) return
         ble.send(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis()),
             avalanchePacket(aval)))
+        sendNav()
+    }
+
+    internal fun sendNav() {
+        if (!::ble.isInitialized || ble.watchCount() == 0) return
+        ble.send(nav ?: listOf(Packets.nav(0, 0, 0, 0, false, "")))
     }
 
     private fun publish() {

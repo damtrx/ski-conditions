@@ -71,6 +71,7 @@ class MainActivity : Activity() {
     private var centred = false
     private var loading = false
     private var camUrl: String? = null
+    private var lastRouteFrom: Element? = null
     private lateinit var camBtn: TextView
     private lateinit var linkSwitch: android.widget.Switch
     private var camMarker: Marker? = null
@@ -164,7 +165,7 @@ class MainActivity : Activity() {
         hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Loading conditions…"; setPadding(px(3), 0, 0, px(4)) }
         val actions = LinearLayout(this).apply {
             setPadding(0, px(8), 0, 0)
-            addView(pill("Go to a lift", ACCENT) { pickLift() }, LinearLayout.LayoutParams(0, px(52), 1f))
+            addView(pill("Route to a lift or run", ACCENT) { pickLift() }, LinearLayout.LayoutParams(0, px(52), 1f))
         }
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -207,13 +208,14 @@ class MainActivity : Activity() {
     private fun openMenu(anchor: View) {
         val pm = android.widget.PopupMenu(this, anchor)
         pm.menu.add(0, 1, 0, "Ski resorts")
-        pm.menu.add(0, 2, 1, "Go to a lift")
+        pm.menu.add(0, 2, 1, "Route to a lift or run")
+        pm.menu.add(0, 6, 5, "Clear route").isEnabled = target != null
         pm.menu.add(0, 3, 2, "Webcams").isEnabled = camUrl != null
         pm.menu.add(0, 4, 3, "Watch link log")
         pm.menu.add(0, 5, 4, "About SkiBridge")
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams()
+                1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget()
                 4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SkiBridge")
                     .setMessage("Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap. Base map © CARTO. Weather: Open-Meteo. Lift status and webcams: skiresort.info.")
@@ -490,6 +492,7 @@ class MainActivity : Activity() {
 
     private fun show(m: ResortMap) {
         resort = m; graph = SkiGraph(m); current = null; target = null; route = null
+        lastRouteFrom = null; BridgeService.nav = null
         map.overlays.removeAll { it is Polyline }
         for (e in m.elements) {
             // white casing under every line so it stands out on the base map
@@ -506,7 +509,7 @@ class MainActivity : Activity() {
             pl.outlinePaint.strokeCap = Paint.Cap.ROUND
             if (e.isLift) pl.outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 10f), 0f)
             pl.title = (if (e.isLift) "Lift: " else "Run: ") + e.name + (if (!e.isLift && e.kind.isNotBlank()) " (${e.kind})" else "")
-            if (e.isLift) pl.setOnClickListener { _, _, _ -> liftTapped(e); true }
+            pl.setOnClickListener { _, _, _ -> liftTapped(e); true }
             map.overlays.add(map.overlays.size.coerceAtMost(map.overlays.indexOfFirst { it !is Polyline }.let { if (it < 0) map.overlays.size else it }), pl)
         }
         updatePosition(); map.invalidate()
@@ -549,6 +552,13 @@ class MainActivity : Activity() {
         }
         val t = target
         if (t == null) { routeText.visibility = View.GONE; return }
+        val g = graph
+        if (g != null && cur != null && cur !== lastRouteFrom) {   // moved to another run/lift: route again from here
+            lastRouteFrom = cur
+            route = if (cur === t) emptyList() else g.route(cur, t) ?: route
+            drawRoute(l)
+        }
+        pushNav(l)
         val d = distanceM(l.latitude, l.longitude, t.lat[0], t.lon[0])
         val sb = StringBuilder("➜ ").append(t.name).append("  %.1f km".format(d / 1000))
         if (current === t) sb.append(" · you're on it")
@@ -559,20 +569,23 @@ class MainActivity : Activity() {
     private fun pickLift() {
         val m = resort ?: run { toast("No resort loaded"); return }
         val l = here
-        val lifts = m.lifts.sortedBy { if (l == null) 0.0 else distanceM(l.latitude, l.longitude, it.lat[0], it.lon[0]) }
-        if (lifts.isEmpty()) { toast("No lifts mapped here"); return }
-        val rows = lifts.map { it.name to (if (l != null) "%.1f km to the bottom".format(distanceM(l.latitude, l.longitude, it.lat[0], it.lon[0]) / 1000) else "") }
-        choose("Go to lift", rows) { i -> setTarget(lifts[i]) }
+        val all = m.elements.filter { it.name.isNotBlank() }
+            .sortedWith(compareBy<Element>({ !it.isLift }, { if (l == null) 0.0 else distanceM(l.latitude, l.longitude, it.lat[0], it.lon[0]) }))
+        if (all.isEmpty()) { toast("Nothing mapped here"); return }
+        val rows = all.map { (if (it.isLift) "🚡  " else "⛷  ") + it.name to listOfNotNull(
+            if (!it.isLift && it.kind.isNotBlank()) it.kind else null,
+            l?.let { h -> "%.1f km".format(distanceM(h.latitude, h.longitude, it.lat[0], it.lon[0]) / 1000) }).joinToString(" · ") }
+        choose("Route to a lift or run", rows) { i -> setTarget(all[i]) }
     }
 
     /** Tap on a lift: name, route there, and the resort's webcams. */
     private fun liftTapped(e: Element) {
         val m = resort ?: return
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle(e.name.ifBlank { "Lift" })
+            .setTitle(e.name.ifBlank { if (e.isLift) "Lift" else "Run" })
             .setMessage(listOf(e.kind.replace('_', ' '), m.resort.name).filter { it.isNotBlank() }.joinToString(" · "))
             .setPositiveButton("Webcams") { _, _ -> openWebcams(m.resort) }
-            .setNeutralButton("Go here") { _, _ -> setTarget(e) }
+            .setNeutralButton("Route here") { _, _ -> setTarget(e) }
             .setNegativeButton("Close", null).show()
     }
 
@@ -594,10 +607,38 @@ class MainActivity : Activity() {
         target = t
         val from = current ?: g.nearest(l.latitude, l.longitude)
         route = from?.let { if (it === t) emptyList() else g.route(it, t) }
-        routeLine?.let { map.overlays.remove(it) }
+        lastRouteFrom = from
+        if (route == null) toast("No way found to ${t.name} on the mapped runs")
+        drawRoute(l)
+        updatePosition(); map.invalidate()
+    }
+
+    private fun clearTarget() {
+        target = null; route = null; lastRouteFrom = null
+        routeLine?.let { map.overlays.remove(it) }; routeLine = null
+        BridgeService.nav = null; BridgeService.pushNav()
+        updatePosition(); map.invalidate()
+    }
+
+    /** Route state for the watch: next step, distance and compass bearing to where it starts. */
+    private fun pushNav(l: Location) {
+        val t = target ?: return
         val r = route
-        if (r == null) { toast("No way down/up found to ${t.name} on the mapped runs"); routeLine = null }
+        val pk = if (current === t) Packets.nav(2, 0, 0, 0, t.isLift, t.name)
         else {
+            val next = r?.firstOrNull { it !== current } ?: t
+            val d = distanceM(l.latitude, l.longitude, next.lat[0], next.lon[0]).toInt()
+            val res = FloatArray(2); Location.distanceBetween(l.latitude, l.longitude, next.lat[0], next.lon[0], res)
+            Packets.nav(1, d, res[1].toInt(), (r?.count { it !== current } ?: 1), next.isLift, next.name)
+        }
+        BridgeService.nav = listOf(Packets.target(t.name), pk)
+        BridgeService.pushNav()
+    }
+
+    private fun drawRoute(l: Location) {
+        routeLine?.let { map.overlays.remove(it) }; routeLine = null
+        val r = route ?: return
+        run {
             val pts = ArrayList<GeoPoint>().apply { add(GeoPoint(l.latitude, l.longitude)) }
             for (e in r) for (i in e.lat.indices) pts.add(GeoPoint(e.lat[i], e.lon[i]))
             routeLine = Polyline(map).apply {
@@ -606,7 +647,7 @@ class MainActivity : Activity() {
             }
             map.overlays.add(routeLine)
         }
-        updatePosition(); map.invalidate()
+        map.invalidate()
     }
 
     private fun toggleBridge() {

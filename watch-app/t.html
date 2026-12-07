@@ -51,6 +51,18 @@
       });
     }
     function showNav() {
+      g('pnav', function(pn) {
+        if (pn) {   // the phone is routing: show its route
+          var p = pn.split('|');
+          setText('#tnum', 'ROUTE FROM PHONE' + (p[4] ? '  ' + p[4] + ' STEPS' : ''));
+          setText('#tgt', p[0]); setText('#hop', p[1]);
+          setText('#tdist', p[2] ? p[2] + '  ' + p[3] : '');
+          return;
+        }
+        showLocalNav();
+      });
+    }
+    function showLocalNav() {
       g('liftNames', function(names) {
         var L = names ? names.split('|') : [];
         if (!L.length) { setText('#tgt', 'NO LIFTS HERE'); setText('#hop', ''); setText('#tdist', ''); setText('#tnum', ''); return; }
@@ -77,6 +89,7 @@
     subs.push($.subscribe('Zapp/{zapp_index}/Output/snow', function() { showName(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/navVer', function() { showMap(); showNav(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/liftNames', function() { showNav(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/pnav', function() { showNav(); }));
   "
   onDeactivate="
     var i; for (i = 0; i < subs.length; i++) { $.unsubscribe(subs[i]); } subs = [];
