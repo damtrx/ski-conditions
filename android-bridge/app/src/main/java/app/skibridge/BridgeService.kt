@@ -29,6 +29,7 @@ class BridgeService : Service() {
         const val SEND_EVERY_MS = 5_000L
         @Volatile var lastText: String = "Stopped"
         @Volatile var listener: ((String) -> Unit)? = null
+        @Volatile var running = false
         fun start(ctx: Context) {
             val i = Intent(ctx, BridgeService::class.java)
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
@@ -62,6 +63,7 @@ class BridgeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "SkiBridge", NotificationManager.IMPORTANCE_LOW))
         val n = notification("Starting")
@@ -79,6 +81,7 @@ class BridgeService : Service() {
         main.removeCallbacksAndMessages(null)
         (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         ble.stop(); io.shutdownNow()
+        running = false
         lastText = "Stopped"; listener?.invoke(lastText)
         super.onDestroy()
     }

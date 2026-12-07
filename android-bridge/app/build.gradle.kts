@@ -10,8 +10,8 @@ android {
         applicationId = "app.skibridge"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
     }
     buildTypes {
         release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
@@ -21,4 +21,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
+    implementation("androidx.core:core-ktx:1.13.1")
 }

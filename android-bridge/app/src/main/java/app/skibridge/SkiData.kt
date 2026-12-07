@@ -1,0 +1,180 @@
+package app.skibridge
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.URLEncoder
+import kotlin.math.*
+
+/** One run or lift. Runs are drawn downhill, lifts bottom -> top (OpenStreetMap convention). */
+data class Element(
+    val id: Int, val isLift: Boolean, val name: String, val kind: String,   // kind: difficulty or lift type
+    val lat: DoubleArray, val lon: DoubleArray,
+) {
+    val length: Double by lazy { (1 until lat.size).sumOf { distanceM(lat[it - 1], lon[it - 1], lat[it], lon[it]) } }
+}
+
+data class ResortMap(val resort: Resort, val elements: List<Element>) {
+    val lifts get() = elements.filter { it.isLift }
+}
+
+/** Distance in metres from a point to a polyline (flat-earth, fine at resort scale). */
+fun distToLine(lat: Double, lon: Double, e: Element): Double {
+    val k = cos(Math.toRadians(lat)) * 111320.0
+    var best = Double.MAX_VALUE
+    for (i in 1 until e.lat.size) {
+        val ax = (e.lon[i - 1] - lon) * k; val ay = (e.lat[i - 1] - lat) * 111320.0
+        val bx = (e.lon[i] - lon) * k;     val by = (e.lat[i] - lat) * 111320.0
+        val dx = bx - ax; val dy = by - ay
+        val l2 = (dx * dx + dy * dy).takeIf { it > 0 } ?: 1.0
+        val u = (-(ax * dx + ay * dy) / l2).coerceIn(0.0, 1.0)
+        best = min(best, hypot(ax + u * dx, ay + u * dy))
+    }
+    return best
+}
+
+object SkiData {
+    private const val OVERPASS = "https://overpass-api.de/api/interpreter"
+    private val LIFTS = setOf("cable_car", "gondola", "mixed_lift", "chair_lift", "drag_lift", "t-bar", "j-bar",
+        "platter", "rope_tow", "magic_carpet")
+
+    private fun name(t: JSONObject?, fallback: String): String {
+        if (t == null) return fallback
+        for (k in listOf("piste:name", "name:en", "name", "piste:ref", "ref"))
+            t.optString(k).takeIf { it.isNotBlank() }?.let { return Translit.toAscii(it) }
+        return fallback
+    }
+
+    /** Ski areas (landuse=winter_sports) within radius, nearest first. */
+    fun nearbyResorts(lat: Double, lon: Double, radiusM: Int = 100_000): List<Pair<Resort, Double>> {
+        val q = """
+            [out:json][timeout:60];
+            (way["landuse"="winter_sports"]["name"](around:$radiusM,$lat,$lon);
+             relation["landuse"="winter_sports"]["name"](around:$radiusM,$lat,$lon););
+            out tags center;
+        """.trimIndent()
+        val els = JSONObject(Http.post(OVERPASS, "data=" + URLEncoder.encode(q, "UTF-8"))).getJSONArray("elements")
+        val out = ArrayList<Pair<Resort, Double>>()
+        for (i in 0 until els.length()) {
+            val e = els.getJSONObject(i); val c = e.optJSONObject("center") ?: continue
+            val r = Resort(e.getString("type"), e.getLong("id"), name(e.optJSONObject("tags"), "SKI AREA"),
+                c.getDouble("lat"), c.getDouble("lon"))
+            out.add(r to distanceM(lat, lon, r.lat, r.lon))
+        }
+        return out.distinctBy { it.first.name }.sortedBy { it.second }
+    }
+
+    /** Runs and lifts within 6 km of the resort centre. Cached on the phone so it works without signal. */
+    fun load(ctx: Context, r: Resort, allowNetwork: Boolean = true): ResortMap? {
+        val f = File(ctx.filesDir, "resort-${r.osmType}-${r.osmId}.json")
+        val txt = if (allowNetwork) try {
+            val q = """
+                [out:json][timeout:90];
+                (way["piste:type"="downhill"](around:6000,${r.lat},${r.lon});
+                 way["aerialway"](around:6000,${r.lat},${r.lon}););
+                out tags geom;
+            """.trimIndent()
+            Http.post(OVERPASS, "data=" + URLEncoder.encode(q, "UTF-8")).also { f.writeText(it) }
+        } catch (e: Exception) { if (f.exists()) f.readText() else throw e }
+        else if (f.exists()) f.readText() else return null
+        val els = JSONObject(txt).getJSONArray("elements")
+        val list = ArrayList<Element>()
+        for (i in 0 until els.length()) {
+            val e = els.getJSONObject(i); val t = e.optJSONObject("tags") ?: continue
+            val g = e.optJSONArray("geometry") ?: continue
+            if (g.length() < 2) continue
+            val lat = DoubleArray(g.length()) { g.getJSONObject(it).getDouble("lat") }
+            val lon = DoubleArray(g.length()) { g.getJSONObject(it).getDouble("lon") }
+            val lift = t.optString("aerialway")
+            if (lift in LIFTS) list.add(Element(list.size, true, name(t, "LIFT"), lift, lat, lon))
+            else if (t.optString("piste:type") == "downhill" && t.optString("area") != "yes")
+                list.add(Element(list.size, false, name(t, "RUN"), t.optString("piste:difficulty"), lat, lon))
+        }
+        // remember the last resort for offline start
+        ctx.getSharedPreferences("ski", 0).edit()
+            .putString("resort", JSONObject().put("t", r.osmType).put("id", r.osmId).put("n", r.name)
+                .put("lat", r.lat).put("lon", r.lon).toString()).apply()
+        return ResortMap(r, list)
+    }
+
+    fun lastResort(ctx: Context): Resort? = ctx.getSharedPreferences("ski", 0).getString("resort", null)?.let {
+        val o = JSONObject(it); Resort(o.getString("t"), o.getLong("id"), o.getString("n"), o.getDouble("lat"), o.getDouble("lon"))
+    }
+
+    /** Which run or lift is closest (within maxM)? Prefers the previous one to avoid flicker. */
+    fun locate(m: ResortMap, lat: Double, lon: Double, prev: Element?, maxM: Double = 45.0): Element? {
+        var best: Element? = null; var bd = Double.MAX_VALUE
+        for (e in m.elements) {
+            var d = distToLine(lat, lon, e)
+            if (e === prev) d -= 15
+            if (d < bd) { bd = d; best = e }
+        }
+        return if (bd <= maxM) best else null
+    }
+}
+
+/** Route over runs and lifts: from the end of one element you can join a lift's bottom station or any point of a run. */
+class SkiGraph(private val m: ResortMap) {
+    private val adj: List<List<Pair<Int, Double>>>
+    private val JOIN = 80.0
+
+    init {
+        val n = m.elements.size
+        adj = List(n) { ArrayList<Pair<Int, Double>>() }
+        for (a in m.elements) {
+            val eLat = a.lat.last(); val eLon = a.lon.last()
+            for (b in m.elements) {
+                if (a === b) continue
+                val d = if (b.isLift) distanceM(eLat, eLon, b.lat[0], b.lon[0]) else distToLine(eLat, eLon, b)
+                if (d <= JOIN) (adj[a.id] as ArrayList).add(b.id to (b.length * (if (b.isLift) 0.3 else 1.0) + d))
+            }
+        }
+    }
+
+    /** Elements to follow from `from` (exclusive) to `to` (inclusive), or null. */
+    fun route(from: Element, to: Element): List<Element>? {
+        val dist = HashMap<Int, Double>(); val prev = HashMap<Int, Int>()
+        val pq = java.util.PriorityQueue<Pair<Double, Int>>(compareBy { it.first })
+        dist[from.id] = 0.0; pq.add(0.0 to from.id)
+        while (pq.isNotEmpty()) {
+            val (d, v) = pq.poll()
+            if (v == to.id) break
+            if (d > (dist[v] ?: Double.MAX_VALUE)) continue
+            for ((u, w) in adj[v]) {
+                val nd = d + w
+                if (nd < (dist[u] ?: Double.MAX_VALUE)) { dist[u] = nd; prev[u] = v; pq.add(nd to u) }
+            }
+        }
+        if (to.id != from.id && prev[to.id] == null) return null
+        val path = ArrayList<Element>(); var c = to.id
+        while (c != from.id) { path.add(m.elements[c]); c = prev[c] ?: return null }
+        return path.reversed()
+    }
+
+    /** Off piste: start from the element nearest to us. */
+    fun nearest(lat: Double, lon: Double): Element? = m.elements.minByOrNull { distToLine(lat, lon, it) }
+}
+
+/** GPX route the Suunto app can import (then it syncs to the watch and shows on its map). */
+object Gpx {
+    fun route(name: String, startLat: Double, startLon: Double, path: List<Element>): String {
+        val sb = StringBuilder()
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+        sb.append("<gpx version=\"1.1\" creator=\"SkiBridge\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+        sb.append("<trk><name>").append(esc(name)).append("</name><trkseg>\n")
+        fun pt(la: Double, lo: Double) = sb.append("<trkpt lat=\"%.6f\" lon=\"%.6f\"/>\n".format(java.util.Locale.US, la, lo))
+        pt(startLat, startLon)
+        var lastLat = startLat; var lastLon = startLon
+        for (e in path) {
+            // join a run where it is closest to where we are, then follow it down
+            var i0 = 0
+            if (!e.isLift) i0 = e.lat.indices.minByOrNull { distanceM(lastLat, lastLon, e.lat[it], e.lon[it]) } ?: 0
+            for (i in i0 until e.lat.size) pt(e.lat[i], e.lon[i])
+            lastLat = e.lat.last(); lastLon = e.lon.last()
+        }
+        sb.append("</trkseg></trk>\n</gpx>\n")
+        return sb.toString()
+    }
+    private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
