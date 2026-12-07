@@ -331,10 +331,12 @@ class MainActivity : Activity() {
         pm.menu.add(0, 3, 2, "Webcams").isEnabled = camUrl != null
         pm.menu.add(0, 4, 3, "Watch link log")
         pm.menu.add(0, 9, 4, if (showNorth()) "Hide north arrow" else "Show north arrow")
+        pm.menu.add(0, 10, 4, "Check for updates")
         pm.menu.add(0, 5, 4, "About SnowSlope-DEV")
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget(); 7 -> startActivity(Intent(this, ChatActivity::class.java)); 8 -> openForecast()
+                10 -> Updater.check(this, manual = true)
                 9 -> { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }
                 4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SnowSlope-DEV " + packageManager.getPackageInfo(packageName, 0).versionName)
@@ -396,6 +398,7 @@ class MainActivity : Activity() {
         super.onResume(); map.onResume()
         BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
         visible = true; showFriends(); listenChat()
+        Updater.check(this)
         updateCompass()
         // GPS only while the map is on screen (the watch link service keeps its own, slower when far from resorts)
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) startLocation()

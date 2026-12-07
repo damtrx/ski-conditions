@@ -1,7 +1,25 @@
 {
   "hosting": {
     "public": "public",
-    "rewrites": [{ "source": "/j/**", "destination": "/j/index.html" }]
+    "rewrites": [
+      {
+        "source": "/j/**",
+        "destination": "/j/index.html"
+      }
+    ],
+    "headers": [
+      {
+        "source": "/app/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      }
+    ]
   },
-  "firestore": { "rules": "firestore.rules" }
+  "firestore": {
+    "rules": "firestore.rules"
+  }
 }
