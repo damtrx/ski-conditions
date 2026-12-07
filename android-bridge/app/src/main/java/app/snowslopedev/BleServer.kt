@@ -77,6 +77,11 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
             if (d.uuid == CCCD) {
                 val enable = value != null && value.isNotEmpty() && (value[0].toInt() and 1) == 1
                 synchronized(subscribers) { if (enable) subscribers.add(device) else subscribers.remove(device) }
+                if (enable) {
+                    lastSent.clear()   // a fresh subscriber gets everything once
+                    // linked: stop advertising (it runs at the fast, high-power setting); it comes back when the watch drops
+                    main.postDelayed({ if (watchCount() > 0) try { advSet?.enableAdvertising(false, 0, 0) } catch (_: Exception) {} }, 1500)
+                }
                 Log.i(TAG, "notifications ${if (enable) "on" else "off"} for ${device.address}")
                 log((if (enable) "subscribe " else "unsubscribe ") + short(device))
                 lastEvent = if (enable) "watch subscribed" else "watch unsubscribed"
@@ -191,6 +196,22 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
     fun watchCount(): Int = synchronized(subscribers) { subscribers.size }
 
     /** Queue packets; they are sent one at a time, each after the previous onNotificationSent. */
+    private val lastSent = HashMap<String, Pair<ByteArray, Long>>()
+    /**
+     * Battery: send only packets whose content changed, plus each one again every 30 s as a keep-alive
+     * (the watch drops friend data after 60 s without news). Key = type, and the index for friends.
+     */
+    fun sendChanged(packets: List<ByteArray>) {
+        val now = System.currentTimeMillis()
+        val out = packets.filter { p ->
+            val key = if (p.isNotEmpty() && p[0].toInt() == 8 && p.size > 1) "8:${p[1]}" else "${p.firstOrNull()}"
+            val last = lastSent[key]
+            if (last != null && last.first.contentEquals(p) && now - last.second < 30_000) false
+            else { lastSent[key] = p to now; true }
+        }
+        if (out.isNotEmpty()) send(out)
+    }
+
     fun send(packets: List<ByteArray>) {
         main.post { queue.addAll(packets); pump() }
     }

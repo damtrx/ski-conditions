@@ -113,6 +113,7 @@ class MainActivity : Activity() {
         override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
     }
     private var lastPosPost = 0L
+    private var lastPosAt: Location? = null
     private lateinit var camBtn: View
     private lateinit var linkSwitch: android.widget.Switch
     private var camMarker: Marker? = null
@@ -390,15 +391,16 @@ class MainActivity : Activity() {
         super.onResume(); map.onResume()
         BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
         visible = true; showFriends(); listenChat()
-        (getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager).let { sm ->
-            sm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(compass, it, android.hardware.SensorManager.SENSOR_DELAY_UI) }
-        }
+        updateCompass()
+        // GPS only while the map is on screen (the watch link service keeps its own, slower when far from resorts)
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) startLocation()
         resort?.let { m -> if (cond?.info?.resort != m.resort || System.currentTimeMillis() - (cond?.fetchedAtMs ?: 0) > 30 * 60_000L) loadConditions(m) }
         renderLink()
     }
     override fun onPause() {
         visible = false; BridgeService.listener = null; friendsRegs.forEach { it.remove() }; friendsRegs = emptyList(); msgRegs.forEach { it.remove() }; msgRegs = emptyList()
-        (getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager).unregisterListener(compass)
+        updateCompass()
+        (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         map.onPause(); super.onPause()
     }
 
@@ -435,7 +437,7 @@ class MainActivity : Activity() {
         Chat.signIn(this) { uid ->
             if (uid == null) return@signIn
             friendsRegs = Chat.listenFriends(this) { list ->
-                friendList = list; renderFriendStrip()
+                friendList = list; renderFriendStrip(); updateCompass()
                 friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear()
                 val now = System.currentTimeMillis()
                 for (f in list) {
@@ -463,6 +465,17 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
 
+    /** Battery: the compass only runs while something uses it (map turning with you, or friend arrows). */
+    private fun updateCompass() {
+        val sm = getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager
+        val need = visible && (headingUp || friendList.isNotEmpty())
+        if (need == compassOn) return
+        compassOn = need
+        if (need) sm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(compass, it, android.hardware.SensorManager.SENSOR_DELAY_UI) }
+        else { sm.unregisterListener(compass); heading = Float.NaN }
+    }
+    private var compassOn = false
+
     @SuppressLint("MissingPermission")
     private fun startLocation() {
         val lm = getSystemService(LOCATION_SERVICE) as LocationManager
@@ -486,8 +499,11 @@ class MainActivity : Activity() {
         }
         m.position = p
         if (!centred) { map.controller.setCenter(p); centred = true }
-        if (System.currentTimeMillis() - lastPosPost > 30_000 && Chat.visibleCodes(this).isNotEmpty()) {
-            lastPosPost = System.currentTimeMillis()
+        // Battery/data: post when moved 25 m+ (at most every 30 s), or every 2 min to show you're still there
+        val since = System.currentTimeMillis() - lastPosPost
+        val movedPos = lastPosAt?.distanceTo(l) ?: Float.MAX_VALUE
+        if (Chat.visibleCodes(this).isNotEmpty() && ((since > 30_000 && movedPos > 25f) || since > 120_000)) {
+            lastPosPost = System.currentTimeMillis(); lastPosAt = l
             Chat.postPosition(this, l.latitude, l.longitude, current?.name ?: (resort?.resort?.name ?: ""))
         }
         val r = resort
@@ -710,10 +726,11 @@ class MainActivity : Activity() {
         when {
             headingUp -> { headingUp = false; map.mapOrientation = 0f; toast("North up") }
             Math.abs(map.mapOrientation % 360) > 0.5f -> map.mapOrientation = 0f
-            heading.isNaN() -> toast("No compass on this phone")
+            (getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager).getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR) == null -> toast("No compass on this phone")
             else -> { headingUp = true; toast("Map turns with you · tap again for north up") }
         }
         updateNorth()
+        updateCompass()
     }
 
     private fun expanded() = getSharedPreferences("ui", 0).getBoolean("expanded", true)

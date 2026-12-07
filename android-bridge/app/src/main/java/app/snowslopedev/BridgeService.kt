@@ -70,7 +70,17 @@ class BridgeService : Service() {
     private var lastMsgTs = 0L
     private var startedAt = 0L
 
-    private val locListener = LocationListener { loc -> here = loc; refresh() }
+    private var slowGps = false
+    private val locListener = LocationListener { loc -> here = loc; refresh(); adaptGps() }
+    /** Switch GPS rate when you get near (or leave) a ski resort. */
+    private fun adaptGps() {
+        val c = current()
+        val slow = c == null || c.distanceM > RESORT_RADIUS_M
+        if (slow == slowGps) return
+        slowGps = slow
+        (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
+        startLocation()
+    }
 
     private val tick = object : Runnable {
         override fun run() { refresh(); sendNow(); main.postDelayed(this, SEND_EVERY_MS) }
@@ -127,7 +137,9 @@ class BridgeService : Service() {
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             try {
                 if (lm.isProviderEnabled(p)) {
-                    lm.requestLocationUpdates(p, 5_000L, 10f, locListener, Looper.getMainLooper())
+                    // Battery: full rate only near a resort; far away (home, on the road) once a minute / 250 m
+                    if (slowGps) lm.requestLocationUpdates(p, 60_000L, 250f, locListener, Looper.getMainLooper())
+                    else lm.requestLocationUpdates(p, 5_000L, 10f, locListener, Looper.getMainLooper())
                     lm.getLastKnownLocation(p)?.let { if (here == null) here = it }
                 }
             } catch (e: Exception) { Log.w("SnowSlope-DEV", "location $p: $e") }
@@ -187,7 +199,7 @@ class BridgeService : Service() {
     private fun sendNow() {
         val c = current() ?: return
         if (ble.watchCount() == 0) return
-        ble.send(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis()),
+        ble.sendChanged(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis()),
             avalanchePacket(aval)))
         sendNav()
         sendFriends()
@@ -198,13 +210,13 @@ class BridgeService : Service() {
         val loc = here ?: return
         if (ble.watchCount() == 0) return
         val near = Chat.nearest(friends, loc.latitude, loc.longitude).take(3)
-        if (near.isEmpty()) { ble.send(listOf(Packets.friend(0, 0, 0, 0.0, 0, ""))); return }
-        ble.send(near.mapIndexed { i, n -> Packets.friend(i, near.size, n.distM.toInt(), n.bearing.toDouble(), n.ageMin, n.f.name) })
+        if (near.isEmpty()) { ble.sendChanged(listOf(Packets.friend(0, 0, 0, 0.0, 0, ""))); return }
+        ble.sendChanged(near.mapIndexed { i, n -> Packets.friend(i, near.size, n.distM.toInt(), n.bearing.toDouble(), n.ageMin, n.f.name) })
     }
 
     internal fun sendNav() {
         if (!::ble.isInitialized || ble.watchCount() == 0) return
-        ble.send(nav ?: listOf(Packets.nav(0, 0, 0, 0, false, "")))
+        ble.sendChanged(nav ?: listOf(Packets.nav(0, 0, 0, 0, false, "")))
     }
 
     private fun publish() {
