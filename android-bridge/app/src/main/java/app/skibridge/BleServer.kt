@@ -53,6 +53,8 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
             main.post { report() }
         }
 
+        override fun onServiceAdded(status: Int, service: BluetoothGattService?) { if (status != 0) log("service add failed $status") }
+
         override fun onMtuChanged(device: BluetoothDevice, mtu: Int) { log("mtu $mtu " + short(device)) }
 
         override fun onCharacteristicReadRequest(device: BluetoothDevice, requestId: Int, offset: Int, c: BluetoothGattCharacteristic) {
@@ -127,8 +129,13 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
             BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_READ,
             BluetoothGattCharacteristic.PERMISSION_READ
         )
+        // Secure mode: subscribing needs an encrypted link, so the watch must pair (bond) with the
+        // phone first, like it does with the ESP32 bridge (SC + bond, Just Works).
+        val secure = ctx.getSharedPreferences("ski", 0).getBoolean("securePairing", false)
+        log(if (secure) "secure pairing ON" else "secure pairing off")
         dataChar.addDescriptor(BluetoothGattDescriptor(CCCD,
-            BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE))
+            if (secure) BluetoothGattDescriptor.PERMISSION_READ_ENCRYPTED or BluetoothGattDescriptor.PERMISSION_WRITE_ENCRYPTED
+            else BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE))
         service.addCharacteristic(dataChar)
         server?.addService(service)
 
