@@ -62,12 +62,18 @@ object Ui {
         background = shape(c, SURFACE_HI, 16, OUTLINE); setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14)); setSingleLine()
     }
     /** Round avatar with an initial, colour picked from the name. */
-    fun avatar(c: Context, name: String, size: Int = 40) = text(c, size * 0.42f, Color.WHITE, 600).apply {
+    /** Round avatar: the user's photo when [uid] has one (loaded in the background), else the initial on a colour. */
+    fun avatar(c: Context, name: String, size: Int = 40, uid: String? = null) = text(c, size * 0.42f, Color.WHITE, 600).apply {
         text = name.trim().take(1).uppercase().ifEmpty { "?" }; gravity = Gravity.CENTER
         val hues = intArrayOf(Color.rgb(59, 130, 246), Color.rgb(236, 72, 153), Color.rgb(16, 185, 129), Color.rgb(245, 158, 11),
             Color.rgb(139, 92, 246), Color.rgb(239, 68, 68), Color.rgb(20, 184, 166))
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(hues[Math.abs(name.hashCode()) % hues.size]) }
         layoutParams = android.view.ViewGroup.LayoutParams(dp(c, size), dp(c, size))
+        if (uid != null) { tag = uid; Avatars.get(c, uid) { b -> if (b != null && tag == uid) showPhoto(this, b) } }
+    }
+    fun showPhoto(v: TextView, b: android.graphics.Bitmap) {
+        v.text = ""
+        v.background = androidx.core.graphics.drawable.RoundedBitmapDrawableFactory.create(v.resources, b).apply { isCircular = true; setAntiAlias(true) }
     }
     /** Vector icon (res/drawable/ic_*.xml), tinted. */
     fun icon(c: Context, res: Int, tint: Int = ON) = android.widget.ImageView(c).apply {

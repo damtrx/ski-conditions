@@ -12,6 +12,13 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
+    // Profile photos: small base64 JPEG, readable by any signed-in user (shown in chats and on the map)
+    match /avatars/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == uid
+                   && request.resource.data.img is string && request.resource.data.img.size() <= 60000;
+    }
+
     match /groups/{code} {
       // Knowing the code is the invitation.
       allow get: if signedIn();

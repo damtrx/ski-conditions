@@ -426,10 +426,15 @@ class MainActivity : Activity() {
                 addView(TextView(this@MainActivity).apply {
                     text = "➤"; textSize = 20f; setTextColor(Color.rgb(255, 60, 240)); gravity = Gravity.CENTER
                 }, LinearLayout.LayoutParams(px(30), px(30)))
+                addView(View(this@MainActivity), LinearLayout.LayoutParams(px(26), px(26)).apply { marginEnd = px(8) })
                 addView(text(13f, Color.WHITE, bold = true))
                 friendStrip.addView(this, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(6) })
             }
-            val arrow = chip.getChildAt(0) as TextView; val label = chip.getChildAt(1) as TextView
+            val arrow = chip.getChildAt(0) as TextView; val label = chip.getChildAt(2) as TextView
+            if (chip.getChildAt(1).tag != n.f.uid) {
+                chip.removeViewAt(1)
+                chip.addView(Ui.avatar(this, n.f.name, 26, n.f.uid), 1, LinearLayout.LayoutParams(px(26), px(26)).apply { marginEnd = px(8) })
+            }
             // ➤ points east at 0°: rotate to the bearing, minus the compass (or map north-up when no compass)
             arrow.rotation = n.bearing - (if (heading.isNaN()) 0f else heading) - 90f
             val d = if (n.distM >= 1000) "%.1f km".format(n.distM / 1000) else "${(n.distM / 10).toInt() * 10} m"
@@ -453,8 +458,13 @@ class MainActivity : Activity() {
                     friendMarkers += Marker(map).apply {
                         position = GeoPoint(f.lat, f.lon); title = f.name
                         snippet = listOf(f.on, "${(now - f.ts) / 60000} min ago").filter { it.isNotBlank() }.joinToString(" · ")
-                        icon = android.graphics.drawable.BitmapDrawable(resources, friendBitmap(f.name))
+                        val pin = px(34); val ring = Color.rgb(255, 60, 240)
+                        val ph = Avatars.cached(f.uid)
+                        icon = android.graphics.drawable.BitmapDrawable(resources, if (ph != null) Avatars.round(ph, pin, ring, px(3).toFloat()) else friendBitmap(f.name))
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        if (ph == null) Avatars.get(this@MainActivity, f.uid) { b ->
+                            if (b != null) { icon = android.graphics.drawable.BitmapDrawable(resources, Avatars.round(b, pin, ring, px(3).toFloat())); map.invalidate() }
+                        }
                     }
                 }
                 map.overlays.addAll(friendMarkers); map.invalidate()

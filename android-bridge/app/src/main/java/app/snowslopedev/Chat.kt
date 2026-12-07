@@ -246,17 +246,18 @@ object Chat {
                     val cred = GoogleAuthProvider.getCredential(g.idToken, null)
                     val auth = FirebaseAuth.getInstance()
                     if (myName(a) == "Skier") g.givenName?.let { setName(a, it) } ?: g.displayName?.let { setName(a, it) }
+                    val pic = g.profilePictureUri?.toString()
                     // switched to an existing Google account: re-join this phone's groups, then bring back that account's groups
                     val after: (String?) -> Unit = { err ->
                         if (err != null) done(err) else {
                             val mine = codes(a)
-                            fun next(i: Int) { if (i >= mine.size) restoreGroups(a) { syncMyGroups(a); done(null) } else join(a, mine[i]) { next(i + 1) } }
+                            fun next(i: Int) { if (i >= mine.size) restoreGroups(a) { syncMyGroups(a); Avatars.syncMine(a); Avatars.fromUrlIfNone(a, pic); done(null) } else join(a, mine[i]) { next(i + 1) } }
                             next(0)
                         }
                     }
                     val u = auth.currentUser
                     if (u == null) auth.signInWithCredential(cred).addOnSuccessListener { after(null) }.addOnFailureListener { after(it.message) }
-                    else u.linkWithCredential(cred).addOnSuccessListener { syncMyGroups(a); done(null) }.addOnFailureListener { e ->
+                    else u.linkWithCredential(cred).addOnSuccessListener { syncMyGroups(a); Avatars.fromUrlIfNone(a, pic); done(null) }.addOnFailureListener { e ->
                         if (e is FirebaseAuthUserCollisionException)
                             auth.signInWithCredential(cred).addOnSuccessListener { after(null) }.addOnFailureListener { after(it.message) }
                         else done(e.message)

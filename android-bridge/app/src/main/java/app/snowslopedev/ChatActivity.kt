@@ -39,6 +39,7 @@ class ChatActivity : Activity() {
 
     companion object {
         const val LINK = "https://snowslope-dev.web.app/j/"
+        private const val PICK_PHOTO = 41
         @Volatile var visible = false
         fun codeFrom(i: Intent?): String? {
             val u = i?.data ?: return null
@@ -158,6 +159,39 @@ class ChatActivity : Activity() {
         }, lp())
     }
 
+    /** Me: photo (tap to change) and name. */
+    private fun profileRow(): View = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL; background = Ui.pressable(this@ChatActivity, Ui.SURFACE_HI, 20); setPadding(px(12), px(12), px(16), px(12))
+        isClickable = true; setOnClickListener { pickPhoto() }
+        val av = Ui.avatar(this@ChatActivity, Chat.myName(this@ChatActivity), 52, Chat.uid())
+        if (Chat.uid() == null) Avatars.mine(this@ChatActivity)?.let { Ui.showPhoto(av, it) }
+        addView(FrameLayout(this@ChatActivity).apply {
+            addView(av, FrameLayout.LayoutParams(px(52), px(52)))
+            addView(Ui.icon(this@ChatActivity, R.drawable.ic_cam, Ui.ON).apply {
+                background = Ui.shape(this@ChatActivity, Ui.PRIMARY_C, 12); scaleX = 0.7f; scaleY = 0.7f
+            }, FrameLayout.LayoutParams(px(24), px(24), Gravity.END or Gravity.BOTTOM))
+        }, LinearLayout.LayoutParams(px(56), px(56)).apply { marginEnd = px(12) })
+        addView(LinearLayout(this@ChatActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Ui.text(this@ChatActivity, 16f, Ui.ON, 600).apply { text = Chat.myName(this@ChatActivity) })
+            addView(Ui.text(this@ChatActivity, 12f, Ui.MUTED).apply {
+                text = if (Avatars.hasMine(this@ChatActivity)) "Tap to change your photo" else "Tap to add your photo"; setPadding(0, px(2), 0, 0)
+            })
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    }
+
+    private fun pickPhoto() {
+        val i = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*"; addCategory(Intent.CATEGORY_OPENABLE) }
+        try { startActivityForResult(Intent.createChooser(i, "Your photo"), PICK_PHOTO) } catch (e: Exception) { toast("No photo picker on this phone") }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (requestCode != PICK_PHOTO || resultCode != RESULT_OK || uri == null) return
+        Chat.signIn(this) { _ -> Avatars.setMine(this, uri) { err -> if (err != null) toast(err) else toast("Photo updated"); render() } }
+    }
+
     /** Google account line: sign in to keep your groups on a new phone. */
     private fun accountRow(): View? {
         val email = Chat.googleEmail()
@@ -192,6 +226,7 @@ class ChatActivity : Activity() {
             addView(topBar("Chats", Chat.myName(this@ChatActivity) + (Chat.googleEmail()?.let { " · $it" } ?: ""), false, add))
             addView(ScrollView(this@ChatActivity).apply { addView(list); clipToPadding = false; Ui.insets(this, false, true) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         })
+        list.addView(profileRow(), lp(12))
         // location sharing (all groups shown on the map)
         list.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; background = Ui.shape(this@ChatActivity, Ui.SURFACE_HI, 20); setPadding(px(16), px(10), px(12), px(10))
@@ -371,8 +406,16 @@ class ChatActivity : Activity() {
                     addView(Ui.text(this@ChatActivity, 11f, metaCol, 500).apply { text = meta; gravity = Gravity.END; setPadding(0, px(3), 0, 0) },
                         LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }
-                list.addView(bubble, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    setMargins(if (mine) px(56) else 0, px(if (grouped) 2 else 6), if (mine) 0 else px(56), 0); gravity = if (mine) Gravity.END else Gravity.START
+                if (mine) list.addView(bubble, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                    setMargins(px(56), px(if (grouped) 2 else 6), 0, 0); gravity = Gravity.END
+                }) else list.addView(LinearLayout(this).apply {
+                    gravity = Gravity.TOP
+                    // photo on the first message of a run, a gap the same width on the rest
+                    addView(if (grouped) View(this@ChatActivity) else Ui.avatar(this@ChatActivity, m.name, 32, m.uid),
+                        LinearLayout.LayoutParams(px(32), px(32)).apply { marginEnd = px(8) })
+                    addView(bubble, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                    setMargins(0, px(if (grouped) 2 else 6), px(48), 0); gravity = Gravity.START
                 })
                 prev = m
             }
