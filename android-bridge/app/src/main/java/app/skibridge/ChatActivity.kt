@@ -134,7 +134,7 @@ class ChatActivity : Activity() {
     private fun share(code: String) {
         val i = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "Join my ski group in SkiBridge: open Friends (☰ menu) › Join with a code › $code")
+            putExtra(Intent.EXTRA_TEXT, "Join my ski group in SnowSlope-DEV: open Friends (☰ menu) › Join with a code › $code")
         }
         startActivity(Intent.createChooser(i, "Invite friends"))
     }

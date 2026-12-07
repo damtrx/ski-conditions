@@ -224,12 +224,12 @@ class MainActivity : Activity() {
         pm.menu.add(0, 6, 5, "Clear route").isEnabled = target != null
         pm.menu.add(0, 3, 2, "Webcams").isEnabled = camUrl != null
         pm.menu.add(0, 4, 3, "Watch link log")
-        pm.menu.add(0, 5, 4, "About SkiBridge")
+        pm.menu.add(0, 5, 4, "About SnowSlope-DEV")
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget(); 7 -> startActivity(Intent(this, ChatActivity::class.java)); 8 -> openForecast()
                 4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SkiBridge")
+                5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SnowSlope-DEV")
                     .setMessage("Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap. Weather: Open-Meteo. Lift status and webcams: skiresort.info.")
                     .setPositiveButton("OK", null).show()
             }
@@ -277,7 +277,7 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         autoLink()
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) startLocation()
-        else where.text = "SkiBridge needs location permission."
+        else where.text = "SnowSlope-DEV needs location permission."
     }
 
     override fun onNewIntent(intent: Intent) {
