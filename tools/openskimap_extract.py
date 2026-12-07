@@ -44,6 +44,11 @@ def ascii_name(s):
     out = "".join(cyr.get(c.lower(), c).upper() if c.lower() in cyr else c for c in s or "")
     for a, b in (("ø", "o"), ("Ø", "O"), ("æ", "ae"), ("Æ", "AE"), ("ß", "ss"), ("ł", "l"), ("Ł", "L"), ("đ", "d"), ("Đ", "D")):
         out = out.replace(a, b)
+    try:   # Georgian, Turkish dotless i, Japanese, Chinese... -> Latin
+        from unidecode import unidecode
+        out = unidecode(out)
+    except ImportError:
+        pass
     out = unicodedata.normalize("NFKD", out).encode("ascii", "ignore").decode()
     return " ".join(out.upper().split())
 
