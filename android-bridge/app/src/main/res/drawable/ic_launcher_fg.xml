@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- back peak -->
+    <path android:fillColor="#FF8EC2F5" android:pathData="M28,80 L50,52 L58,60 L70,44 L90,80 Z"/>
+    <!-- main snowy slope -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M16,84 L52,36 L86,84 Z"/>
+    <!-- shaded side -->
+    <path android:fillColor="#FFD3E4F7" android:pathData="M52,36 L86,84 L62,84 C66,74 58,66 64,58 Z"/>
+    <!-- snow ground -->
+    <path android:fillColor="#FFEAF3FC" android:pathData="M0,86 Q54,76 108,86 L108,108 L0,108 Z"/>
+    <!-- ski track carving down the slope -->
+    <path android:strokeColor="#FF2E8BFF" android:strokeWidth="3.4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M52,42 C46,50 60,54 53,62 C46,70 62,74 56,86"/>
+</vector>
