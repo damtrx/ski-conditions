@@ -976,6 +976,7 @@ class MainActivity : Activity() {
                 val seen = Chat.seenTs(this, code)
                 unreadBy[code] = msgs.count { it.uid != uid && it.ts > seen }
                 val unread = unreadBy.values.sum()
+                SnowWidget.save(this, unread = unread)
                 chatBadge.text = if (unread > 9) "9+" else "$unread"; chatBadge.visibility = if (unread > 0) View.VISIBLE else View.GONE
                 val fresh = msgs.filter { it.uid != uid && it.ts > lastToastTs }
                 if (fresh.isNotEmpty()) {
@@ -1057,6 +1058,10 @@ class MainActivity : Activity() {
             val d = here?.let { distanceM(it.latitude, it.longitude, m.resort.lat, m.resort.lon) } ?: 0.0
             val c = Conditions(info, top, base, live, d, System.currentTimeMillis())
             main.post { condLoading = false; if (resort?.resort == m.resort) cond = c; renderLink() }
+            SnowWidget.save(this, resort = m.resort.name,
+                lifts = if (live?.liftsOpen != null) "${live.liftsOpen}/${live.liftsTotal ?: info.liftsTotal}" else "${info.liftsTotal}",
+                snowCm = live?.snowTopCm ?: top?.snowDepthCm, topC = top?.tempC, newCm = top?.newSnow24hCm, days = fc,
+                top = Triple(info.topLat, info.topLon, info.topEle))
         }
     }
 
