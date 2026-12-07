@@ -158,9 +158,16 @@ function evaluate(input, output) {
 // watch keeps Down for itself during an exercise. (Also marks a lap - one per run is handy.)
 // One template per page; switching = unload the screen so getUserInterface runs again
 // (Suunto's MultiView / TemplateLayout2Views examples).
+var readPage = function() {
+  var p = parseInt(localStorage.getItem('skiPage'), 10);
+  return (p >= 0 && p < 3) ? p : page;
+};
+
 var nextPage = function() {
-  page = (page + 1) % 3;
+  page = (readPage() + 1) % 3;
   currentTemplate = ['t0', 't1', 't2'][page];
+  // Keep the page in storage too: on the watch the reload may restart the script.
+  localStorage.setItem('skiPage', '' + page);
   unload('_cm');
 };
 
@@ -176,6 +183,8 @@ function onEvent(input, output, eventId) {
 }
 
 function getUserInterface() {
+  page = readPage();
+  currentTemplate = ['t0', 't1', 't2'][page];
   return {
     template: currentTemplate
   };
