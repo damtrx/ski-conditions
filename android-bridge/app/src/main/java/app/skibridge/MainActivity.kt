@@ -72,6 +72,9 @@ class MainActivity : Activity() {
     private var loading = false
     private var camUrl: String? = null
     private var lastRouteFrom: Element? = null
+    private var friendsReg: com.google.firebase.firestore.ListenerRegistration? = null
+    private val friendMarkers = ArrayList<Marker>()
+    private var lastPosPost = 0L
     private lateinit var camBtn: TextView
     private lateinit var linkSwitch: android.widget.Switch
     private var camMarker: Marker? = null
@@ -210,6 +213,7 @@ class MainActivity : Activity() {
     // --- hamburger menu (room for more later) ---
     private fun openMenu(anchor: View) {
         val pm = android.widget.PopupMenu(this, anchor)
+        pm.menu.add(0, 7, 0, "Friends & chat")
         pm.menu.add(0, 1, 0, "Ski resorts")
         pm.menu.add(0, 2, 1, "Route to a lift or run")
         pm.menu.add(0, 6, 5, "Clear route").isEnabled = target != null
@@ -218,7 +222,7 @@ class MainActivity : Activity() {
         pm.menu.add(0, 5, 4, "About SkiBridge")
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget()
+                1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget(); 7 -> startActivity(Intent(this, ChatActivity::class.java))
                 4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SkiBridge")
                     .setMessage("Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap. Weather: Open-Meteo. Lift status and webcams: skiresort.info.")
@@ -278,10 +282,44 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume(); map.onResume()
         BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
+        showFriends()
         resort?.let { m -> if (cond?.info?.resort != m.resort || System.currentTimeMillis() - (cond?.fetchedAtMs ?: 0) > 30 * 60_000L) loadConditions(m) }
         renderLink()
     }
-    override fun onPause() { BridgeService.listener = null; map.onPause(); super.onPause() }
+    override fun onPause() { BridgeService.listener = null; friendsReg?.remove(); friendsReg = null; map.onPause(); super.onPause() }
+
+    /** Friends of your group on the map (name, what they're on, how long ago). */
+    private fun showFriends() {
+        friendsReg?.remove(); friendsReg = null
+        if (Chat.code(this) == null) { friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear(); return }
+        Chat.signIn(this) { uid ->
+            if (uid == null) return@signIn
+            friendsReg = Chat.listenFriends(this) { list ->
+                friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear()
+                val now = System.currentTimeMillis()
+                for (f in list) {
+                    if (now - f.ts > 6 * 3600_000L) continue   // older than 6 h: not on the hill any more
+                    friendMarkers += Marker(map).apply {
+                        position = GeoPoint(f.lat, f.lon); title = f.name
+                        snippet = listOf(f.on, "${(now - f.ts) / 60000} min ago").filter { it.isNotBlank() }.joinToString(" · ")
+                        icon = android.graphics.drawable.BitmapDrawable(resources, friendBitmap(f.name))
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    }
+                }
+                map.overlays.addAll(friendMarkers); map.invalidate()
+            }
+        }
+    }
+
+    private fun friendBitmap(name: String): android.graphics.Bitmap {
+        val n = px(34); val b = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        c.drawCircle(n / 2f, n / 2f, n / 2f - 1, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 60, 240) })
+        c.drawCircle(n / 2f, n / 2f, n / 2f - 1, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = px(2).toFloat() })
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = n * 0.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+        c.drawText(name.take(1).uppercase(), n / 2f, n / 2f - (tp.descent() + tp.ascent()) / 2, tp)
+        return b
+    }
     override fun onDestroy() { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
 
     @SuppressLint("MissingPermission")
@@ -306,6 +344,10 @@ class MainActivity : Activity() {
         }
         m.position = p
         if (!centred) { map.controller.setCenter(p); centred = true }
+        if (System.currentTimeMillis() - lastPosPost > 30_000 && Chat.code(this) != null) {
+            lastPosPost = System.currentTimeMillis()
+            Chat.postPosition(this, l.latitude, l.longitude, current?.name ?: (resort?.resort?.name ?: ""))
+        }
         val r = resort
         if (autoPick && (r == null || distanceM(l.latitude, l.longitude, r.resort.lat, r.resort.lon) > 15000)) autoResort(l) else updatePosition()
         map.invalidate()

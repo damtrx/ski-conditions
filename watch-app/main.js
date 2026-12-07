@@ -18,6 +18,7 @@
 var SIMULATE = false;   // true: Bansko sample phone data + walk down a run without GPS
 
 var state, connection, registered, ext, d, nm, conOn;
+var msgText = '', msgUntil = 0;   // newest chat message from a friend, shown ~60 s
 var WAIT = 99, READY = 10, RETRY = 8, retryAt = 0;
 var mapLifts, mapRuns;
 
@@ -48,6 +49,10 @@ var parsePacket = function(a) {
     s = '';
     for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
     d.navTgt = s;
+  } else if (a[0] === 7) {   // chat message "NAME: TEXT"
+    s = '';
+    for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
+    msgText = s; msgUntil = (tick || 0) + 60;
   } else if (a[0] === 2) {
     s = '';
     for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
@@ -91,6 +96,7 @@ var writePhone = function(output) {
       (d.navState === 2 ? '' : dirs[Math.round(d.navBrg / 45) % 8]) + '|' + d.navSteps;
   } else { output.pnav = ''; }
   output.ph = conOn ? (ph ? 'LIVE FROM PHONE' : 'PHONE LINKED') : 'NO PHONE';
+  if (msgText && (tick || 0) < msgUntil) { output.ph = msgText; output.link = 3; }
   if (!R && nm) output.name = nm;
 };
 

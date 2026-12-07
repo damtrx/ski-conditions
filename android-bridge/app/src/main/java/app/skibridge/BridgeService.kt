@@ -63,6 +63,9 @@ class BridgeService : Service() {
     private var statusAt = 0L
     private var lastError: String? = null
     private var busy = false
+    private var msgReg: com.google.firebase.firestore.ListenerRegistration? = null
+    private var lastMsgTs = 0L
+    private var startedAt = 0L
 
     private val locListener = LocationListener { loc -> here = loc; refresh() }
 
@@ -75,6 +78,13 @@ class BridgeService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true; instance = this
+        startedAt = System.currentTimeMillis()
+        if (Chat.code(this) != null) Chat.signIn(this) { uid -> if (uid != null) msgReg = Chat.listenMessages(this) { msgs ->
+            // newest message from someone else, newer than anything sent before -> to the watch
+            val m = msgs.lastOrNull { it.uid != uid && it.ts > lastMsgTs && it.ts > startedAt - 120_000 } ?: return@listenMessages
+            lastMsgTs = m.ts
+            if (::ble.isInitialized && ble.watchCount() > 0) ble.send(listOf(Packets.message(m.name, m.text)))
+        } }
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "SkiBridge", NotificationManager.IMPORTANCE_LOW))
         val n = notification("Starting")
@@ -89,7 +99,7 @@ class BridgeService : Service() {
     }
 
     override fun onDestroy() {
-        instance = null
+        instance = null; msgReg?.remove()
         main.removeCallbacksAndMessages(null)
         (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         ble.stop(); io.shutdownNow()

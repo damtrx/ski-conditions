@@ -79,6 +79,12 @@ object Packets {
         return b
     }
 
+    /** Type 7 MESSAGE: [7, ascii "NAME: text" (19)] */
+    fun message(name: String, text: String): ByteArray {
+        val ascii = Translit.toAscii(name.take(8) + ": " + text).uppercase().take(19)
+        return ByteArray(1 + ascii.length) { if (it == 0) 7 else ascii[it - 1].code.toByte() }
+    }
+
     /** Type 6 TARGET: [6, ascii target name (19)] */
     fun target(name: String): ByteArray {
         val ascii = Translit.toAscii(name).uppercase().take(19)
