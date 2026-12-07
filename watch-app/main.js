@@ -18,7 +18,7 @@
 var SIMULATE = false;   // true: Bansko sample phone data + walk down a run without GPS
 
 var state, connection, registered, ext, d, nm, conOn;
-var WAIT = 99, READY = 10;
+var WAIT = 99, READY = 10, RETRY = 8, retryAt = 0;
 var mapLifts, mapRuns;
 
 var u16 = function(a, i) { return a[i] | (a[i + 1] << 8); };
@@ -50,6 +50,7 @@ var ble = function(charId, eventId, data) {
     case 100: state = registered ? 4 : 1; break;
     case 107: registered = 1; state = 4; break;
     case 101: state = 5; break;
+    case 112: state = 5; break;   // connect failed: try again shortly
     case 109: state = 6; break;
     case 106: parsePacket(data); break;
   }
@@ -228,7 +229,8 @@ function evaluate(input, output) {
     case 0: loadExt(1); connection = ext(ble); state = WAIT; break;
     case 1: loadExt(2); ext(connection); state = WAIT; break;
     case 4: appConn.enaCharNotf(connection, 0); state = WAIT; break;
-    case 5: conOn = 0; writePhone(output); state = WAIT; break;
+    case 5: conOn = 0; registered = 0; writePhone(output); retryAt = tick + 5; state = RETRY; break;
+    case RETRY: if (tick >= retryAt) state = 0; break;   // reconnect on our own, like Live.tau does
     case 6: conOn = 1; state = READY; break;
     case READY: if (tick % 5 === 0) writePhone(output); break;
   }
