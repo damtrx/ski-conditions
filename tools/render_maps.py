@@ -26,16 +26,33 @@ LIFTS = {"cable_car", "gondola", "mixed_lift", "chair_lift", "drag_lift", "t-bar
          "platter", "rope_tow", "magic_carpet"}
 
 
-def overpass(q):
+CACHE = os.path.join(ROOT, "tools", "osm-cache")
+
+
+def overpass(q, cache_name):
+    """Query Overpass with backoff across mirrors; keep the answer in tools/osm-cache so a
+    busy Overpass later just reuses the last good data."""
+    os.makedirs(CACHE, exist_ok=True)
+    cpath = os.path.join(CACHE, cache_name + ".json")
     data = urllib.parse.urlencode({"data": q}).encode()
-    for attempt in range(9):
+    for attempt in range(8):
+        url = OVERPASS[attempt % len(OVERPASS)]
         try:
-            req = urllib.request.Request(OVERPASS[attempt % len(OVERPASS)], data, {"User-Agent": "ski-conditions-map-render/0.1"})
-            return json.load(urllib.request.urlopen(req, timeout=180))
+            req = urllib.request.Request(url, data, {"User-Agent": "ski-conditions-map-render/0.1"})
+            body = urllib.request.urlopen(req, timeout=180).read()
+            j = json.loads(body)
+            if not j.get("elements"):
+                raise ValueError("empty answer")
+            with open(cpath, "w") as f:
+                json.dump(j, f, separators=(",", ":"))
+            return j
         except Exception as e:
-            print("overpass retry", attempt, e, file=sys.stderr)
-            time.sleep(15)
-    raise SystemExit("overpass failed")
+            print("overpass retry", attempt, url, e, file=sys.stderr)
+            time.sleep(min(20 * (attempt + 1), 90))
+    if os.path.exists(cpath):
+        print("using cached OSM data for", cache_name, file=sys.stderr)
+        return json.load(open(cpath))
+    raise RuntimeError("overpass failed and no cache for " + cache_name)
 
 
 def ascii_name(s):
@@ -143,7 +160,7 @@ def render(r):
     (way["piste:type"="downhill"](around:{r['radius_m']},{r['lat']},{r['lon']});
      way["aerialway"](around:{r['radius_m']},{r['lat']},{r['lon']}););
     out tags geom;"""
-    els = overpass(q)["elements"]
+    els = overpass(q, "resort%d" % r["id"])["elements"]
     runs, lifts, elems = [], [], []
     for e in els:
         t = e.get("tags", {}); g = [(p["lat"], p["lon"]) for p in e.get("geometry", [])]
@@ -194,9 +211,20 @@ def render(r):
 def main():
     resorts = json.load(open(os.path.join(ROOT, "tools", "resorts.json")))
     maps = []
+    old = {}
+    adir0 = os.path.join(ROOT, "android-bridge", "app", "src", "main", "assets", "maps.json")
+    if os.path.exists(adir0):
+        old = {m["id"]: m for m in json.load(open(adir0))}
     for r in resorts:
-        maps.append(render(r))
-        time.sleep(5)
+        try:
+            maps.append(render(r))
+        except Exception as e:      # keep the previous map for this resort
+            print("SKIPPED", r["name"], e, file=sys.stderr)
+            if r["id"] in old and os.path.exists(os.path.join(ROOT, "watch-app", "res%d.js" % r["id"])):
+                maps.append(old[r["id"]])
+        time.sleep(10)
+    if not maps:
+        raise SystemExit("no maps at all")
     adir = os.path.join(ROOT, "android-bridge", "app", "src", "main", "assets")
     os.makedirs(adir, exist_ok=True)
     json.dump(maps, open(os.path.join(adir, "maps.json"), "w"), indent=1)
