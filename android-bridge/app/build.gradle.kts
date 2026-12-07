@@ -24,6 +24,6 @@ android {
 }
 
 dependencies {
-    implementation("org.osmdroid:osmdroid-android:6.1.20")
+    implementation("org.osmdroid:osmdroid-android:6.1.18")
     implementation("androidx.core:core-ktx:1.13.1")
 }
