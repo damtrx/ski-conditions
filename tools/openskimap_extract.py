@@ -142,10 +142,10 @@ def main():
         for wname, wid in WATCH.items():
             if wname.upper() in a["name"]:
                 els = []
-                for n, d, flat, ele in a["r"]:
+                for n, d, flat, ele, _m in a["r"]:
                     els.append({"type": "way", "tags": {"piste:type": "downhill", "piste:difficulty": d, "name": n},
                                 "ele": ele, "geometry": [{"lat": flat[i], "lon": flat[i + 1]} for i in range(0, len(flat), 2)]})
-                for n, t, flat, ele in a["l"]:
+                for n, t, flat, ele, _m in a["l"]:
                     els.append({"type": "way", "tags": {"aerialway": t, "name": n},
                                 "ele": ele, "geometry": [{"lat": flat[i], "lon": flat[i + 1]} for i in range(0, len(flat), 2)]})
                 cdir = os.path.join(ROOT, "tools", "osm-cache"); os.makedirs(cdir, exist_ok=True)
