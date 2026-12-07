@@ -1,0 +1,26 @@
+name: Build ski data (OpenSkiMap)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/openskimap_extract.py']
+permissions:
+  contents: write
+concurrency: { group: maps, cancel-in-progress: false }
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install pillow
+      - run: python tools/openskimap_extract.py
+      - name: Render watch maps from the extracted data (cache only)
+        run: OVERPASS_OFFLINE=1 python tools/render_maps.py
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add android-bridge/app/src/main/assets tools/osm-cache watch-app
+          git diff --cached --quiet || git commit -m "Ski data from OpenSkiMap"
+          git pull --rebase origin main && git push

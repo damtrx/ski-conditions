@@ -35,7 +35,9 @@ def overpass(q, cache_name):
     os.makedirs(CACHE, exist_ok=True)
     cpath = os.path.join(CACHE, cache_name + ".json")
     data = urllib.parse.urlencode({"data": q}).encode()
-    for attempt in range(8):
+    if os.environ.get("OVERPASS_OFFLINE") and os.path.exists(cpath):
+        return json.load(open(cpath))
+    for attempt in range(0 if os.environ.get("OVERPASS_OFFLINE") else 8):
         url = OVERPASS[attempt % len(OVERPASS)]
         try:
             req = urllib.request.Request(url, data, {"User-Agent": "ski-conditions-map-render/0.1"})

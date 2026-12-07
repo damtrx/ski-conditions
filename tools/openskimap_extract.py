@@ -1,0 +1,122 @@
+"""Build per-resort ski data from OpenSkiMap's bulk GeoJSON (no Overpass needed).
+
+Downloads ski_areas / runs / lifts GeoJSON from OpenSkiMap (data (c) OpenStreetMap
+contributors, ODbL; processed by OpenSkiMap), keeps the ski areas in COUNTRIES and writes:
+  android-bridge/app/src/main/assets/resorts/index.json   [{id,name,lat,lon,country,runs,lifts}]
+  android-bridge/app/src/main/assets/resorts/<id>.json    {"r":[[name,difficulty,[lat,lon,...]],...],"l":[[name,type,[...]]]}
+  tools/osm-cache/osm-resort<N>.json for the watch renderer (same shape as an Overpass answer)
+"""
+import gzip, json, os, re, sys, urllib.request, unicodedata
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE = "https://tiles.openskimap.org/geojson/"
+COUNTRIES = {"BG"}                 # ISO codes to bundle; add more here
+WATCH = {"bansko": 0, "borovets": 1, "pamporovo": 2}   # name -> watch map id
+TMP = os.environ.get("RUNNER_TEMP", "/tmp")
+
+
+def fetch(name):
+    path = os.path.join(TMP, name)
+    if not os.path.exists(path):
+        url = BASE + name
+        print("downloading", url, flush=True)
+        req = urllib.request.Request(url, headers={"User-Agent": "ski-conditions-extract/0.1"})
+        with urllib.request.urlopen(req, timeout=600) as r, open(path, "wb") as f:
+            while True:
+                b = r.read(1 << 20)
+                if not b:
+                    break
+                f.write(b)
+    print(name, os.path.getsize(path), "bytes", flush=True)
+    opener = gzip.open if open(path, "rb").read(2) == b"\x1f\x8b" else open
+    with opener(path, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def ascii_name(s):
+    cyr = dict(zip("абвгдежзийклмнопрстуфхцчшщъьюя",
+                   "a b v g d e zh z i y k l m n o p r s t u f h ts ch sh sht a y yu ya".split()))
+    out = "".join(cyr.get(c.lower(), c).upper() if c.lower() in cyr else c for c in s or "")
+    out = unicodedata.normalize("NFKD", out).encode("ascii", "ignore").decode()
+    return " ".join(out.upper().split())
+
+
+def lines(geom):
+    if geom["type"] == "LineString":
+        return [geom["coordinates"]]
+    if geom["type"] == "MultiLineString":
+        return geom["coordinates"]
+    if geom["type"] == "Polygon":
+        return [geom["coordinates"][0]]
+    return []
+
+
+def area_ids(props):
+    return [a.get("properties", {}).get("id") or a.get("id") for a in props.get("skiAreas", [])]
+
+
+def main():
+    areas = fetch("ski_areas.geojson")["features"]
+    keep = {}
+    for a in areas:
+        p = a["properties"]
+        locs = p.get("location") or {}
+        cc = (locs.get("iso3166_1Alpha2") or "").upper()
+        if cc not in COUNTRIES or a["geometry"]["type"] not in ("Point", "Polygon", "MultiPolygon"):
+            continue
+        g = a["geometry"]
+        if g["type"] == "Point":
+            lon, lat = g["coordinates"]
+        else:
+            ring = g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"][0][0]
+            lon = sum(c[0] for c in ring) / len(ring); lat = sum(c[1] for c in ring) / len(ring)
+        keep[p["id"]] = {"id": p["id"], "name": ascii_name(p.get("name") or "SKI AREA"), "lat": round(lat, 5),
+                         "lon": round(lon, 5), "country": cc, "r": [], "l": []}
+    print("ski areas kept", len(keep), flush=True)
+    for kind, key in (("runs.geojson", "r"), ("lifts.geojson", "l")):
+        for f in fetch(kind)["features"]:
+            p = f["properties"]
+            ids = [i for i in area_ids(p) if i in keep]
+            if not ids:
+                continue
+            if key == "r" and "downhill" not in (p.get("uses") or []):
+                continue
+            name = ascii_name(p.get("name") or p.get("ref") or "")
+            sub = p.get("difficulty") or "" if key == "r" else p.get("liftType") or ""
+            for ln in lines(f["geometry"]):
+                flat = [round(v, 6) for c in ln for v in (c[1], c[0])]
+                for i in ids:
+                    keep[i][key].append([name, sub, flat])
+    out = os.path.join(ROOT, "android-bridge", "app", "src", "main", "assets", "resorts")
+    os.makedirs(out, exist_ok=True)
+    index = []
+    for a in keep.values():
+        if not a["r"] and not a["l"]:
+            continue
+        safe = re.sub(r"[^A-Za-z0-9]", "", a["id"])[:40]
+        with open(os.path.join(out, safe + ".json"), "w") as f:
+            json.dump({"r": a["r"], "l": a["l"]}, f, separators=(",", ":"))
+        index.append({"id": safe, "name": a["name"], "lat": a["lat"], "lon": a["lon"], "country": a["country"],
+                      "runs": len(a["r"]), "lifts": len(a["l"])})
+        # Overpass-shaped cache for the watch renderer
+        for wname, wid in WATCH.items():
+            if wname.upper() in a["name"]:
+                els = []
+                for n, d, flat in a["r"]:
+                    els.append({"type": "way", "tags": {"piste:type": "downhill", "piste:difficulty": d, "name": n},
+                                "geometry": [{"lat": flat[i], "lon": flat[i + 1]} for i in range(0, len(flat), 2)]})
+                for n, t, flat in a["l"]:
+                    els.append({"type": "way", "tags": {"aerialway": t, "name": n},
+                                "geometry": [{"lat": flat[i], "lon": flat[i + 1]} for i in range(0, len(flat), 2)]})
+                cdir = os.path.join(ROOT, "tools", "osm-cache"); os.makedirs(cdir, exist_ok=True)
+                with open(os.path.join(cdir, "resort%d.json" % wid), "w") as f:
+                    json.dump({"elements": els}, f, separators=(",", ":"))
+                print("watch cache", wname, len(els), flush=True)
+    index.sort(key=lambda x: x["name"])
+    with open(os.path.join(out, "index.json"), "w") as f:
+        json.dump(index, f, indent=0)
+    print("resorts written", len(index), [i["name"] for i in index], flush=True)
+
+
+if __name__ == "__main__":
+    main()
