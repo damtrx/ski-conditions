@@ -87,6 +87,9 @@ class MainActivity : Activity() {
     private lateinit var friendStrip: LinearLayout
     private var heading = Float.NaN          // phone compass, degrees from north
     private var lastStripAt = 0L
+    private var lastRot = 0L
+    private var headingUp = false             // map turns with the phone
+    private lateinit var northBtn: TextView
     private val compass = object : android.hardware.SensorEventListener {
         private val rot = FloatArray(9); private val ori = FloatArray(3)
         override fun onSensorChanged(e: android.hardware.SensorEvent) {
@@ -94,6 +97,13 @@ class MainActivity : Activity() {
             android.hardware.SensorManager.getOrientation(rot, ori)
             heading = ((Math.toDegrees(ori[0].toDouble()) + 360) % 360).toFloat()
             if (System.currentTimeMillis() - lastStripAt > 250) renderFriendStrip()
+            if (headingUp && System.currentTimeMillis() - lastRot > 100) {
+                lastRot = System.currentTimeMillis()
+                val target = -heading
+                var diff = ((target - map.mapOrientation) % 360 + 540) % 360 - 180
+                if (Math.abs(diff) > 1.5f) map.mapOrientation = map.mapOrientation + diff * 0.5f   // smooth
+            }
+            updateNorth()
         }
         override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
     }
@@ -131,6 +141,8 @@ class MainActivity : Activity() {
             }))
             isTilesScaledToDpi = true
             setMultiTouchControls(true)
+            // two-finger rotate
+            overlays.add(org.osmdroid.views.overlay.gestures.RotationGestureOverlay(this).apply { isEnabled = true })
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(14.0)
             controller.setCenter(GeoPoint(41.80, 23.45))
@@ -154,8 +166,11 @@ class MainActivity : Activity() {
         }
 
         // Round map buttons on the right
+        // North arrow: points to north on the rotated map. Tap = north up / turn with the phone.
+        northBtn = fab("▲", 18f) { toggleNorth() }.apply { setTextColor(Color.rgb(230, 40, 40)) }
         val fabs = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            addView(northBtn)
             addView(fab("◎") { here?.let { map.controller.animateTo(GeoPoint(it.latitude, it.longitude)) } ?: toast("Waiting for GPS") })
             addView(fab("ALL", 12f) { fitResort() })
             addView(fab("+") { map.controller.zoomIn() })
@@ -205,8 +220,36 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             addView(linkRow); addView(logPanel); addView(grid); addView(fcRow); addView(hint)
         }
-        val sheet = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val sheet = object : LinearLayout(this) {
+            // Drag the drawer: down folds the conditions away, up opens them (taps still reach the tiles)
+            private var y0 = 0f; private var dragging = false
+            private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+            override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
+                when (e.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> { y0 = e.rawY; dragging = false }
+                    android.view.MotionEvent.ACTION_MOVE -> if (Math.abs(e.rawY - y0) > slop * 2) dragging = true
+                }
+                return dragging
+            }
+            override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+                val dy = e.rawY - y0
+                when (e.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> { y0 = e.rawY; return true }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        // follow the finger: pull the open drawer down (or nudge up when folded)
+                        translationY = if (expanded()) dy.coerceIn(0f, condBody.height.toFloat()) else (dy / 3).coerceIn(-px(40).toFloat(), 0f)
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        if (dy > px(40) && expanded()) setExpanded(false)
+                        else if (dy < -px(30) && !expanded()) setExpanded(true)
+                        else if (Math.abs(dy) < slop) setExpanded(!expanded())
+                        animate().translationY(0f).setDuration(150).start(); dragging = false
+                    }
+                }
+                return true
+            }
+        }.apply {
+            orientation = LinearLayout.VERTICAL; layoutTransition = android.animation.LayoutTransition()
             background = GradientDrawable().apply { setColor(BG); cornerRadii = floatArrayOf(px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), 0f, 0f, 0f, 0f) }
             setPadding(px(16), px(10), px(16), px(4)); elevation = px(8).toFloat()
             addView(View(this@MainActivity).apply { background = round(Color.rgb(70, 76, 88), 3f) },
@@ -270,12 +313,14 @@ class MainActivity : Activity() {
         pm.menu.add(0, 6, 5, "Clear route").isEnabled = target != null
         pm.menu.add(0, 3, 2, "Webcams").isEnabled = camUrl != null
         pm.menu.add(0, 4, 3, "Watch link log")
+        pm.menu.add(0, 9, 4, if (showNorth()) "Hide north arrow" else "Show north arrow")
         pm.menu.add(0, 5, 4, "About SnowSlope-DEV")
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget(); 7 -> startActivity(Intent(this, ChatActivity::class.java)); 8 -> openForecast()
+                9 -> { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }
                 4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SnowSlope-DEV")
+                5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SnowSlope-DEV " + packageManager.getPackageInfo(packageName, 0).versionName)
                     .setMessage("Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap. Weather: Open-Meteo. Lift status and webcams: skiresort.info.")
                     .setPositiveButton("OK", null).show()
             }
@@ -638,6 +683,27 @@ class MainActivity : Activity() {
             putExtra("topLat", i.topLat); putExtra("topLon", i.topLon); putExtra("baseLat", i.baseLat); putExtra("baseLon", i.baseLon)
             i.topEle?.let { putExtra("topEle", it) }; i.baseEle?.let { putExtra("baseEle", it) }
         })
+    }
+
+    private fun showNorth() = getSharedPreferences("ui", 0).getBoolean("north", true)
+
+    private fun updateNorth() {
+        if (!::northBtn.isInitialized) return
+        northBtn.visibility = if (showNorth() || headingUp || Math.abs(map.mapOrientation % 360) > 0.5f) View.VISIBLE else View.GONE
+        northBtn.rotation = map.mapOrientation
+        northBtn.text = if (headingUp) "▲\u200A" else "▲"
+        (northBtn.background as? GradientDrawable)?.setColor(if (headingUp) Color.rgb(255, 230, 230) else Color.WHITE)
+    }
+
+    /** Rotated or heading-up -> north up. North up -> heading up (map turns with the phone's compass). */
+    private fun toggleNorth() {
+        when {
+            headingUp -> { headingUp = false; map.mapOrientation = 0f; toast("North up") }
+            Math.abs(map.mapOrientation % 360) > 0.5f -> map.mapOrientation = 0f
+            heading.isNaN() -> toast("No compass on this phone")
+            else -> { headingUp = true; toast("Map turns with you · tap again for north up") }
+        }
+        updateNorth()
     }
 
     private fun expanded() = getSharedPreferences("ui", 0).getBoolean("expanded", true)
