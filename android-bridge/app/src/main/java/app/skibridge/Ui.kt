@@ -69,6 +69,16 @@ object Ui {
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(hues[Math.abs(name.hashCode()) % hues.size]) }
         layoutParams = android.view.ViewGroup.LayoutParams(dp(c, size), dp(c, size))
     }
+    /** Vector icon (res/drawable/ic_*.xml), tinted. */
+    fun icon(c: Context, res: Int, tint: Int = ON) = android.widget.ImageView(c).apply {
+        setImageResource(res); imageTintList = ColorStateList.valueOf(tint); scaleType = android.widget.ImageView.ScaleType.CENTER
+    }
+    /** 48 dp round touch target with a 24 dp icon. */
+    fun iconButton(c: Context, res: Int, tint: Int = ON, f: (View) -> Unit) = icon(c, res, tint).apply {
+        background = pressable(c, Color.TRANSPARENT, 24); isClickable = true; setOnClickListener { f(it) }
+        layoutParams = android.widget.LinearLayout.LayoutParams(dp(c, 48), dp(c, 48))
+    }
+
     fun badge(c: Context) = text(c, 11f, Color.WHITE, 700).apply {
         gravity = Gravity.CENTER; minWidth = dp(c, 20); setPadding(dp(c, 6), dp(c, 2), dp(c, 6), dp(c, 2))
         background = shape(c, FRIEND, 10); visibility = View.GONE

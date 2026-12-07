@@ -89,7 +89,7 @@ class MainActivity : Activity() {
     private var lastStripAt = 0L
     private var lastRot = 0L
     private var headingUp = false             // map turns with the phone
-    private lateinit var northBtn: TextView
+    private lateinit var northBtn: android.widget.ImageView
     private val compass = object : android.hardware.SensorEventListener {
         private val rot = FloatArray(9); private val ori = FloatArray(3)
         override fun onSensorChanged(e: android.hardware.SensorEvent) {
@@ -108,7 +108,7 @@ class MainActivity : Activity() {
         override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
     }
     private var lastPosPost = 0L
-    private lateinit var camBtn: TextView
+    private lateinit var camBtn: View
     private lateinit var linkSwitch: android.widget.Switch
     private var camMarker: Marker? = null
     private var cond: Conditions? = null
@@ -151,8 +151,8 @@ class MainActivity : Activity() {
         title = text(19f, Color.WHITE, bold = true).apply { text = "Finding you…  ▾"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         where = text(14f, MUTED).apply { maxLines = 2 }
         routeText = text(14f, ACCENT).apply { visibility = View.GONE }
-        val menuBtn = iconBtn("☰") { v -> openMenu(v) }
-        camBtn = iconBtn("📷") { openWebcams() }.apply { visibility = View.GONE }
+        val menuBtn = Ui.iconButton(this, R.drawable.ic_menu) { v -> openMenu(v) }
+        camBtn = Ui.iconButton(this, R.drawable.ic_cam) { openWebcams() }.apply { visibility = View.GONE }
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, px(6), 0)
             addView(title); addView(where); addView(routeText)
@@ -166,14 +166,14 @@ class MainActivity : Activity() {
 
         // Round map buttons on the right
         // North arrow: points to north on the rotated map. Tap = north up / turn with the phone.
-        northBtn = fab("▲", 18f) { toggleNorth() }.apply { setTextColor(Color.rgb(230, 40, 40)) }
+        northBtn = fab(R.drawable.ic_route, Color.rgb(255, 92, 92)) { toggleNorth() }
         val fabs = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(northBtn)
-            addView(fab("◎") { here?.let { map.controller.animateTo(GeoPoint(it.latitude, it.longitude)) } ?: toast("Waiting for GPS") })
-            addView(fab("ALL", 12f) { fitResort() })
-            addView(fab("+") { map.controller.zoomIn() })
-            addView(fab("−") { map.controller.zoomOut() })
+            addView(fab(R.drawable.ic_my_location) { here?.let { map.controller.animateTo(GeoPoint(it.latitude, it.longitude)) } ?: toast("Waiting for GPS") })
+            addView(fab(R.drawable.ic_fit) { fitResort() })
+            addView(fab(R.drawable.ic_add) { map.controller.zoomIn() })
+            addView(fab(R.drawable.ic_remove) { map.controller.zoomOut() })
         }
 
         // Bottom sheet: watch link, conditions, actions
@@ -260,16 +260,20 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             setBackgroundColor(Ui.SURFACE); setPadding(px(4), 0, px(4), 0)
             Ui.insets(this, top = false, bottom = true)
-            addView(navBtn("💬", "Chat", chatBadge) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn("➜", "Route") { pickLift() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn("❄", "14 days") { openForecast() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn("📷", "Webcams") { openWebcams() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn("⛷", "Resorts") { pickResort() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_route, "Route") { pickLift() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_snow, "14 days") { openForecast() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_chat, "Chat", chatBadge, main = true) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_cam, "Webcams") { openWebcams() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_terrain, "Resorts") { pickResort() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
         setExpanded(expanded())
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
         val mapArea = FrameLayout(this).apply {
             addView(this@MainActivity.map as View, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            // dark fade behind the status bar, so its icons stay readable over a light map
+            addView(View(this@MainActivity).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(170, 0, 0, 0), Color.TRANSPARENT))
+            }, FrameLayout.LayoutParams(MATCH_PARENT, px(72), Gravity.TOP))
             // below the status bar (the map itself runs edge to edge)
             addView(FrameLayout(this@MainActivity).apply {
                 Ui.insets(this, top = true, bottom = false)
@@ -693,8 +697,7 @@ class MainActivity : Activity() {
         if (!::northBtn.isInitialized) return
         northBtn.visibility = if (showNorth() || headingUp || Math.abs(map.mapOrientation % 360) > 0.5f) View.VISIBLE else View.GONE
         northBtn.rotation = map.mapOrientation
-        northBtn.text = if (headingUp) "▲\u200A" else "▲"
-        (northBtn.background as? GradientDrawable)?.setColor(if (headingUp) Color.rgb(255, 230, 230) else Color.WHITE)
+        (northBtn.background as? GradientDrawable)?.setColor(if (headingUp) Ui.PRIMARY_C else Ui.SURFACE_HI)
     }
 
     /** Rotated or heading-up -> north up. North up -> heading up (map turns with the phone's compass). */
@@ -727,18 +730,18 @@ class MainActivity : Activity() {
         condSummary.text = parts.joinToString("  ·  ")
     }
 
-    // Material 3 navigation bar item: icon in a 64x32 pill, label below
-    private fun navBtn(icon: String, label: String, badge: TextView? = null, f: () -> Unit) = FrameLayout(this).apply {
+    // Material 3 navigation bar item: icon in a 64x32 pill, label below. The main item (Chat) sits in a filled pill.
+    private fun navBtn(res: Int, label: String, badge: TextView? = null, main: Boolean = false, f: () -> Unit) = FrameLayout(this).apply {
         addView(LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, px(10), 0, px(10))
-            addView(Ui.text(this@MainActivity, 18f, Ui.ON).apply {
-                text = icon; gravity = Gravity.CENTER
+            addView(Ui.icon(this@MainActivity, res, if (main) Ui.ON_PRIMARY_C else Ui.ON).apply {
                 background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(60, 96, 165, 250)),
-                    null, Ui.shape(this@MainActivity, Color.WHITE, 16))
+                    if (main) Ui.shape(this@MainActivity, Ui.PRIMARY_C, 16) else null, Ui.shape(this@MainActivity, Color.WHITE, 16))
             }, LinearLayout.LayoutParams(px(64), px(32)))
-            addView(Ui.text(this@MainActivity, 12f, Ui.MUTED, 500).apply { text = label; gravity = Gravity.CENTER; setPadding(0, px(4), 0, 0) })
+            addView(Ui.text(this@MainActivity, 12f, if (main) Ui.ON else Ui.MUTED, if (main) 600 else 500).apply { text = label; gravity = Gravity.CENTER; setPadding(0, px(4), 0, 0) })
         }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        if (badge != null) addView(badge, FrameLayout.LayoutParams(WRAP_CONTENT, px(18), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { leftMargin = px(20); topMargin = px(6) })
+        // unread count, top-right of the icon pill
+        if (badge != null) addView(badge, FrameLayout.LayoutParams(WRAP_CONTENT, px(20), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { leftMargin = px(30); topMargin = px(2) })
         isClickable = true; setOnClickListener { f() }
     }
 
@@ -778,9 +781,8 @@ class MainActivity : Activity() {
         background = Ui.pressable(this@MainActivity, Color.TRANSPARENT, 24); isClickable = true; setOnClickListener { f(it) }
         layoutParams = LinearLayout.LayoutParams(px(48), px(48))
     }
-    // Material 3 small FAB: 48 dp rounded square, tonal surface
-    private fun fab(t: String, size: Float = 20f, f: () -> Unit) = Ui.text(this, size, Ui.ON, 600).apply {
-        text = t; gravity = Gravity.CENTER
+    // Material 3 small FAB: 48 dp rounded square, tonal surface, 24 dp icon
+    private fun fab(res: Int, tint: Int = Ui.ON, f: () -> Unit) = Ui.icon(this, res, tint).apply {
         background = Ui.shape(this@MainActivity, Ui.SURFACE_HI, 16)
         foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), null, Ui.shape(this@MainActivity, Color.WHITE, 16))
         elevation = px(6).toFloat(); isClickable = true; setOnClickListener { f() }

@@ -107,7 +107,7 @@ class ChatActivity : Activity() {
         gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Ui.SURFACE)
         setPadding(px(if (back) 4 else 20), px(10), px(8), px(10))
         Ui.insets(this, top = true, bottom = false)
-        if (back) addView(iconBtn("←") { if (linkCode != null) finish() else { openCode = null; render() } })
+        if (back) addView(Ui.iconButton(this@ChatActivity, R.drawable.ic_back) { if (linkCode != null) finish() else { openCode = null; render() } })
         addView(LinearLayout(this@ChatActivity).apply {
             orientation = LinearLayout.VERTICAL; setPadding(px(if (back) 4 else 0), 0, 0, 0)
             addView(Ui.text(this@ChatActivity, if (back) 18f else 24f, Ui.ON, 600).apply { text = title; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
@@ -180,7 +180,7 @@ class ChatActivity : Activity() {
     // ---------------------------------------------------------------- group list
     private fun renderGroups() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(12), px(12), px(12)) }
-        val add = iconBtn("＋") { v ->
+        val add = Ui.iconButton(this, R.drawable.ic_add) { v ->
             val pm = android.widget.PopupMenu(this, v)
             pm.menu.add(0, 1, 0, "New group"); pm.menu.add(0, 2, 1, "Join with a code")
             pm.setOnMenuItemClickListener { if (it.itemId == 1) newGroupDialog() else joinDialog(); true }
@@ -198,7 +198,7 @@ class ChatActivity : Activity() {
             addView(LinearLayout(this@ChatActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(Ui.text(this@ChatActivity, 14f, Ui.ON, 600).apply { text = "Share my location" })
-                addView(Ui.text(this@ChatActivity, 12f, Ui.MUTED).apply { text = "With groups that are on the map (👁)"; setPadding(0, px(2), 0, 0) })
+                addView(Ui.text(this@ChatActivity, 12f, Ui.MUTED).apply { text = "With the groups you show on the map"; setPadding(0, px(2), 0, 0) })
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(android.widget.Switch(this@ChatActivity).apply { isChecked = share; setOnCheckedChangeListener { _, on -> Chat.setSharing(this@ChatActivity, on) } })
         }, lp(12))
@@ -210,11 +210,11 @@ class ChatActivity : Activity() {
             val time = Ui.text(this, 12f, Ui.MUTED)
             val badge = Ui.badge(this)
             val vis = Chat.visible(this, c)
-            val eye = iconBtn(if (vis) "👁" else "◌") {
+            val eye = Ui.iconButton(this, if (vis) R.drawable.ic_eye else R.drawable.ic_eye_off, if (vis) Ui.PRIMARY else Ui.MUTED) {
                 Chat.setVisible(this, c, !Chat.visible(this, c))
                 toast(if (Chat.visible(this, c)) "${Chat.cachedName(this, c)} is on the map and watch" else "${Chat.cachedName(this, c)} hidden from the map and watch")
                 render()
-            }.apply { alpha = if (vis) 1f else 0.5f }
+            }
             val av = Ui.avatar(this, Chat.cachedName(this, c), 48)
             list.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL; background = Ui.pressable(this@ChatActivity, Ui.SURFACE, 20); setPadding(px(12), px(12), px(4), px(12))
@@ -246,7 +246,7 @@ class ChatActivity : Activity() {
             }
         }
         list.addView(Ui.text(this, 12f, Ui.MUTED).apply {
-            text = "👁 = show this group's friends on the map and watch, and share your location with them. Messages arrive from every group."
+            text = "The eye shows a group's friends on the map and watch, and shares your location with them. Messages arrive from every group."
             setLineSpacing(0f, 1.2f); setPadding(px(8), px(8), px(8), 0)
         }, lp())
     }
@@ -277,7 +277,7 @@ class ChatActivity : Activity() {
     private fun renderChat(code: String) {
         Chat.open(this, code); Chat.markSeen(this, code)
         val vis = Chat.visible(this, code)
-        val more = iconBtn("⋮") { v ->
+        val more = Ui.iconButton(this, R.drawable.ic_more) { v ->
             val pm = android.widget.PopupMenu(this, v)
             pm.menu.add(0, 1, 0, if (Chat.visible(this, code)) "Hide from map and watch" else "Show on map and watch")
             pm.menu.add(0, 2, 1, "Copy code $code")
@@ -294,7 +294,7 @@ class ChatActivity : Activity() {
             }
             pm.show()
         }
-        val invite = iconBtn("⤴") { share(code) }
+        val invite = Ui.iconButton(this, R.drawable.ic_share) { share(code) }
         val bar = topBar(Chat.cachedName(this, code), (if (vis) "On the map · " else "Hidden from map · ") + "code $code", true, invite, more)
         Chat.groupName(this, code) { n -> ((bar.getChildAt(1) as LinearLayout).getChildAt(0) as TextView).text = n }
 
@@ -308,8 +308,8 @@ class ChatActivity : Activity() {
             val t = input.text.toString().trim()
             if (t.isNotEmpty()) { input.setText(""); Chat.send(this, code, t) { err -> if (err != null) toast("Not sent: $err") } }
         }
-        val send = Ui.text(this, 20f, Color.rgb(8, 22, 44), 700).apply {
-            text = "➤"; gravity = Gravity.CENTER; background = Ui.pressable(this@ChatActivity, Ui.PRIMARY, 24)
+        val send = Ui.icon(this, R.drawable.ic_send, Color.rgb(8, 22, 44)).apply {
+            background = Ui.pressable(this@ChatActivity, Ui.PRIMARY, 24)
             isClickable = true; setOnClickListener { sendNow() }
         }
         val bottom = LinearLayout(this).apply {
@@ -332,7 +332,7 @@ class ChatActivity : Activity() {
             val others = members.filter { it != me }
             list.removeAllViews()
             if (msgs.isEmpty()) list.addView(Ui.text(this, 14f, Ui.MUTED).apply {
-                text = "No messages yet. Say hi!\nInvite friends with ⤴ at the top."; gravity = Gravity.CENTER; setPadding(0, px(40), 0, 0)
+                text = "No messages yet. Say hi!\nInvite friends with the share button at the top."; gravity = Gravity.CENTER; setPadding(0, px(40), 0, 0)
             }, lp())
             var lastDay = ""; var prev: Chat.Msg? = null
             for (m in msgs) {
