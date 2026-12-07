@@ -63,7 +63,7 @@ class ChatActivity : Activity() {
         Chat.signIn(this) { uid ->
             if (uid == null) toast("Couldn't sign in. Check your internet.")
             Chat.restoreGroups(this) { render(); handleLink() }
-            if (uid != null) dmReg = Chat.listenDms(this) { if (openCode == null) render() }
+            if (uid != null) { Chat.publishMe(this); dmReg = Chat.listenDms(this) { if (openCode == null) render() } }
         }
     }
 
@@ -182,7 +182,10 @@ class ChatActivity : Activity() {
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     }
 
-    private fun pickPhoto() {
+    /** Photo picker target: null = my photo, else a group code. */
+    private var photoFor: String? = null
+    private fun pickPhoto(group: String? = null) {
+        photoFor = group
         val i = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*"; addCategory(Intent.CATEGORY_OPENABLE) }
         try { startActivityForResult(Intent.createChooser(i, "Your photo"), PICK_PHOTO) } catch (e: Exception) { toast("No photo picker on this phone") }
     }
@@ -191,7 +194,9 @@ class ChatActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
         if (requestCode != PICK_PHOTO || resultCode != RESULT_OK || uri == null) return
-        Chat.signIn(this) { _ -> Avatars.setMine(this, uri) { err -> if (err != null) toast(err) else toast("Photo updated"); render() } }
+        val g = photoFor
+        if (g != null) Avatars.setGroup(this, g, uri) { err -> if (err != null) toast(err) else toast("Group photo updated"); render() }
+        else Chat.signIn(this) { _ -> Avatars.setMine(this, uri) { err -> if (err != null) toast(err) else toast("Photo updated"); render() } }
     }
 
     /** Google account line: sign in to keep your groups on a new phone. */
@@ -218,8 +223,8 @@ class ChatActivity : Activity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(12), px(12), px(12)) }
         val add = Ui.iconButton(this, R.drawable.ic_add) { v ->
             val pm = android.widget.PopupMenu(this, v)
-            pm.menu.add(0, 1, 0, "New group"); pm.menu.add(0, 2, 1, "Join with a code")
-            pm.setOnMenuItemClickListener { if (it.itemId == 1) newGroupDialog() else joinDialog(); true }
+            pm.menu.add(0, 3, 0, "New message"); pm.menu.add(0, 1, 1, "New group"); pm.menu.add(0, 2, 2, "Join with a code")
+            pm.setOnMenuItemClickListener { when (it.itemId) { 3 -> newMessage(); 1 -> newGroupDialog(); else -> joinDialog() }; true }
             pm.show()
         }
         val share = Chat.sharing(this)
@@ -243,7 +248,11 @@ class ChatActivity : Activity() {
         val me = Chat.uid()
         for (c in Chat.codes(this)) {
             val name = Ui.text(this, 16f, Ui.ON, 600).apply { text = Chat.cachedName(this@ChatActivity, c); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-            val last = Ui.text(this, 13f, Ui.MUTED).apply { text = "Code $c"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+            val last = Ui.text(this, 13f, Ui.MUTED).apply {
+                text = when { Chat.dmNeedsMyOk(this@ChatActivity, c) -> "📩 Message request"; Chat.dmWaiting(this@ChatActivity, c) -> "Request sent · waiting"
+                    Chat.dmPeer(this@ChatActivity, c) != null -> "Private chat"; else -> "Code $c" }
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }
             val time = Ui.text(this, 12f, Ui.MUTED)
             val badge = Ui.badge(this)
             val vis = Chat.visible(this, c)
@@ -253,7 +262,7 @@ class ChatActivity : Activity() {
                 render()
             }
             val peer = Chat.dmPeer(this, c)
-            val av = Ui.avatar(this, Chat.cachedName(this, c), 48, peer)
+            val av = if (peer != null) Ui.avatar(this, Chat.cachedName(this, c), 48, peer) else Ui.groupAvatar(this, c, 48)
             list.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL; background = Ui.pressable(this@ChatActivity, Ui.SURFACE, 20); setPadding(px(12), px(12), px(4), px(12))
                 isClickable = true; setOnClickListener { openCode = c; render() }
@@ -275,7 +284,7 @@ class ChatActivity : Activity() {
             regs = regs + Chat.listenMessages(this, c, 30) { msgs ->
                 val m = msgs.lastOrNull()
                 if (m != null) {
-                    last.text = (if (m.uid == me) "You: " else "${m.name}: ") + m.text
+                    last.text = (if (Chat.dmNeedsMyOk(this, c)) "📩 Message request · " else "") + (if (m.uid == me) "You: " else "${m.name}: ") + m.text
                     time.text = when0(m.ts)
                 }
                 val unread = msgs.count { it.uid != me && it.ts > Chat.seenTs(this, c) }
@@ -293,6 +302,50 @@ class ChatActivity : Activity() {
         val now = Calendar.getInstance(); val t = Calendar.getInstance().apply { timeInMillis = ts }
         return if (now.get(Calendar.YEAR) == t.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) == t.get(Calendar.DAY_OF_YEAR)) clock.format(Date(ts))
                else SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(ts))
+    }
+
+    /** Find someone by name and send a message request (they accept before you chat, like WhatsApp). */
+    private fun newMessage() {
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val field = Ui.field(this, "Search people by name")
+        lateinit var dlg: android.app.Dialog
+        val h = android.os.Handler(mainLooper); var seq = 0
+        fun show(q: String) {
+            val my = ++seq
+            if (q.trim().length < 2) { results.removeAllViews(); results.addView(Ui.text(this, 13f, Ui.MUTED).apply { text = "Type at least 2 letters."; setPadding(px(24), px(12), px(24), 0) }); return }
+            Chat.searchPeople(q) { people ->
+                if (my != seq) return@searchPeople
+                results.removeAllViews()
+                if (people.isEmpty()) results.addView(Ui.text(this, 13f, Ui.MUTED).apply { text = "Nobody found. They need SnowSlope-DEV 3.0+ and a name set in Chats."; setPadding(px(24), px(12), px(24), 0) })
+                for (p in people) results.addView(Ui.row(this, p.name, "Send a message request", Ui.avatar(this, p.name, 40, p.uid)).apply {
+                    isClickable = true
+                    setOnClickListener {
+                        Chat.openDm(this@ChatActivity, p.uid, p.name, request = true) { c, err ->
+                            if (c == null) toast("Couldn't start the chat: $err") else { dlg.dismiss(); openCode = c; render() }
+                        }
+                    }
+                })
+            }
+        }
+        field.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) { h.removeCallbacksAndMessages(null); h.postDelayed({ show(e.toString()) }, 350) }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        val findMe = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(8), px(16), px(8))
+            addView(Ui.text(this@ChatActivity, 13f, Ui.MUTED).apply { text = "Others can find me as “${Chat.myName(this@ChatActivity)}”" }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(android.widget.Switch(this@ChatActivity).apply { isChecked = Chat.findable(this@ChatActivity); setOnCheckedChangeListener { _, on -> Chat.setFindable(this@ChatActivity, on) } })
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(field, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(20), 0, px(20), px(4)) })
+            addView(findMe)
+            addView(ScrollView(this@ChatActivity).apply { addView(results) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        dlg = Ui.sheet(this, "New message", col, tall = true); dlg.show()
+        show("")
+        field.requestFocus()
     }
 
     private fun newGroupDialog() {
@@ -320,8 +373,10 @@ class ChatActivity : Activity() {
             pm.menu.add(0, 1, 0, if (Chat.visible(this, code)) "Hide from map and watch" else "Show on map and watch")
             pm.menu.add(0, 2, 1, "Copy code $code")
             pm.menu.add(0, 3, 2, "Leave group")
+            if (Chat.dmPeer(this, code) == null) pm.menu.add(0, 4, 3, "Change group photo")
             pm.setOnMenuItemClickListener {
                 when (it.itemId) {
+                    4 -> pickPhoto(code)
                     1 -> { Chat.setVisible(this, code, !Chat.visible(this, code)); render() }
                     2 -> { (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("code", code)); toast("Code copied") }
                     3 -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Leave ${Chat.cachedName(this, code)}?")
@@ -336,7 +391,12 @@ class ChatActivity : Activity() {
         val dm = Chat.dmPeer(this, code) != null
         val bar = if (dm) topBar(Chat.cachedName(this, code), "Private chat", true, more)
                   else topBar(Chat.cachedName(this, code), (if (vis) "On the map · " else "Hidden from map · ") + "code $code", true, invite, more)
-        Chat.groupName(this, code) { n -> ((bar.getChildAt(1) as LinearLayout).getChildAt(0) as TextView).text = n }
+        Chat.groupName(this, code) { n -> (0 until bar.childCount).map { bar.getChildAt(it) }.filterIsInstance<LinearLayout>().firstOrNull()?.let { (it.getChildAt(0) as? TextView)?.text = n } }
+        // group icon / friend's photo next to the title (tap a group icon to set a photo)
+        val peerUid = Chat.dmPeer(this, code)
+        bar.addView((if (peerUid != null) Ui.avatar(this, Chat.cachedName(this, code), 38, peerUid) else Ui.groupAvatar(this, code, 38).apply {
+            isClickable = true; setOnClickListener { pickPhoto(code) }
+        }), 1, LinearLayout.LayoutParams(px(38), px(38)).apply { marginStart = px(2); marginEnd = px(8) })
 
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(8), px(12), px(8)) }
         val scroll = ScrollView(this).apply { addView(list); isFillViewport = true }
@@ -352,11 +412,40 @@ class ChatActivity : Activity() {
             background = Ui.pressable(this@ChatActivity, Ui.PRIMARY, 24)
             isClickable = true; setOnClickListener { sendNow() }
         }
-        val bottom = LinearLayout(this).apply {
-            gravity = Gravity.BOTTOM; setBackgroundColor(Ui.SURFACE); setPadding(px(10), px(8), px(10), px(8))
-            Ui.insets(this, top = false, bottom = true)
-            addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
-            addView(send, LinearLayout.LayoutParams(px(48), px(48)))
+        val peerName = Chat.cachedName(this, code)
+        val bottom: View = when {
+            // WhatsApp-style: a request from someone new; accept before chatting
+            dm && Chat.dmNeedsMyOk(this, code) -> LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.SURFACE); setPadding(px(16), px(14), px(16), px(12))
+                Ui.insets(this, top = false, bottom = true)
+                addView(Ui.text(this@ChatActivity, 14f, Ui.ON).apply { text = "$peerName isn't in any of your groups and wants to message you."; gravity = Gravity.CENTER }, lp(12))
+                addView(LinearLayout(this@ChatActivity).apply {
+                    addView(Ui.button(this@ChatActivity, "Decline", 2) {
+                        AlertDialog.Builder(this@ChatActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Decline $peerName?")
+                            .setMessage("The chat is removed and $peerName can't send you more messages here.")
+                            .setPositiveButton("Decline") { _, _ -> Chat.declineDm(this@ChatActivity, code) { openCode = null; render() } }
+                            .setNegativeButton("Cancel", null).show()
+                    }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
+                    addView(Ui.button(this@ChatActivity, "Accept") { Chat.acceptDm(this@ChatActivity, code) { err -> if (err != null) toast(err) else render() } },
+                        LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                })
+            }
+            dm && Chat.dmDeclined(this, code) -> Ui.text(this, 14f, Ui.MUTED).apply {
+                text = "$peerName declined your message request."; gravity = Gravity.CENTER; setBackgroundColor(Ui.SURFACE); setPadding(px(16), px(18), px(16), px(18))
+                Ui.insets(this, top = false, bottom = true)
+            }
+            else -> LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.SURFACE)
+                Ui.insets(this, top = false, bottom = true)
+                if (dm && Chat.dmWaiting(this@ChatActivity, code)) addView(Ui.text(this@ChatActivity, 12f, Ui.MUTED).apply {
+                    text = "Message request sent. $peerName can read it and accept or decline."; gravity = Gravity.CENTER; setPadding(px(16), px(8), px(16), 0)
+                })
+                addView(LinearLayout(this@ChatActivity).apply {
+                    gravity = Gravity.BOTTOM; setPadding(px(10), px(8), px(10), px(8))
+                    addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
+                    addView(send, LinearLayout.LayoutParams(px(48), px(48)))
+                })
+            }
         }
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -364,7 +453,8 @@ class ChatActivity : Activity() {
         })
 
         val me = Chat.uid()
-        regs = Chat.listenReceipts(code) { m, r -> members = m; receipts = r; drawMsgs?.invoke() } +
+        regs = (if (dm) listOf(Chat.listenDm(this, code) { if (openCode == code) render() }) else emptyList()) +
+            Chat.listenReceipts(code) { m, r -> members = m; receipts = r; drawMsgs?.invoke() } +
             Chat.listenMessages(this, code) { msgs -> lastMsgs = msgs; drawMsgs?.invoke() }
         drawMsgs = {
             val msgs = lastMsgs

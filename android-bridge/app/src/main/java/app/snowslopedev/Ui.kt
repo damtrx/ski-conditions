@@ -71,6 +71,18 @@ object Ui {
         layoutParams = android.view.ViewGroup.LayoutParams(dp(c, size), dp(c, size))
         if (uid != null) { tag = uid; Avatars.get(c, uid) { b -> if (b != null && tag == uid) showPhoto(this, b) } }
     }
+    /** Group icon: a fun auto emoji on a colour picked from the code, replaced by the group photo when someone set one. */
+    private val GROUP_EMOJI = listOf("🏂", "⛷️", "🎿", "🏔️", "❄️", "☃️", "🚡", "🍻", "🔥", "🐧", "🦅", "🐻", "🦊", "🐺", "🌨️", "⚡", "🚀", "🧊", "🍕", "☕", "🌲", "🦌", "🐐", "🥶")
+    fun groupEmoji(code: String) = GROUP_EMOJI[Math.abs(code.hashCode()) % GROUP_EMOJI.size]
+    fun groupAvatar(c: Context, code: String, size: Int = 48) = text(c, size * 0.5f, Color.WHITE).apply {
+        text = groupEmoji(code); gravity = Gravity.CENTER
+        val hues = intArrayOf(Color.rgb(37, 99, 235), Color.rgb(219, 39, 119), Color.rgb(5, 150, 105), Color.rgb(217, 119, 6),
+            Color.rgb(124, 58, 237), Color.rgb(220, 38, 38), Color.rgb(13, 148, 136), Color.rgb(71, 85, 105))
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(hues[Math.abs((code + "h").hashCode()) % hues.size]) }
+        layoutParams = android.view.ViewGroup.LayoutParams(dp(c, size), dp(c, size))
+        val id = "g:$code"; tag = id
+        Avatars.get(c, id) { b -> if (b != null && tag == id) showPhoto(this, b) }
+    }
     fun showPhoto(v: TextView, b: android.graphics.Bitmap) {
         v.text = ""
         v.background = androidx.core.graphics.drawable.RoundedBitmapDrawableFactory.create(v.resources, b).apply { isCircular = true; setAntiAlias(true) }

@@ -33,7 +33,10 @@ object Avatars {
     private val main = Handler(Looper.getMainLooper())
 
     private fun dir(ctx: Context) = File(ctx.cacheDir, "av").apply { mkdirs() }
-    private fun file(ctx: Context, uid: String) = File(dir(ctx), "$uid.jpg")
+    private fun file(ctx: Context, uid: String) = File(dir(ctx), uid.replace(':', '_') + ".jpg")
+    /** "g:CODE" = a group's photo (gphotos/CODE), anything else = a user's (avatars/UID). */
+    private fun doc(id: String) = if (id.startsWith("g:")) FirebaseFirestore.getInstance().collection("gphotos").document(id.removePrefix("g:"))
+                                  else FirebaseFirestore.getInstance().collection("avatars").document(id)
     private fun mineFile(ctx: Context) = File(ctx.filesDir, "avatar.jpg")
 
     fun hasMine(ctx: Context) = mineFile(ctx).exists()
@@ -58,7 +61,7 @@ object Avatars {
             val disk = if (f.exists()) BitmapFactory.decodeFile(f.path) else null
             if (disk != null && System.currentTimeMillis() - f.lastModified() < TTL) { done(uid, disk); return@execute }
             try {
-                FirebaseFirestore.getInstance().collection("avatars").document(uid).get()
+                doc(uid).get()
                     .addOnSuccessListener { d ->
                         val s = d.getString("img")
                         if (s == null) { f.delete(); done(uid, null); return@addOnSuccessListener }
@@ -95,6 +98,34 @@ object Avatars {
             if (src == null) { main.post { done("Couldn't open that picture") }; return@execute }
             upload(app, src, done)
         }
+    }
+
+    /** Group photo from a picked image. */
+    fun setGroup(ctx: Context, code: String, uri: Uri, done: (String?) -> Unit) {
+        val app = ctx.applicationContext
+        io.execute {
+            val src = decode(app, uri) ?: run { main.post { done("Couldn't open that picture") }; return@execute }
+            val (out, bytes) = square(src)
+            val id = "g:$code"
+            mem.put(id, out); file(app, id).writeBytes(bytes); synchronized(none) { none.remove(id) }
+            main.post {
+                doc(id).set(mapOf("img" to Base64.encodeToString(bytes, Base64.NO_WRAP), "ts" to System.currentTimeMillis()))
+                    .addOnSuccessListener { done(null) }.addOnFailureListener { done("Upload failed: ${it.message}") }
+            }
+        }
+    }
+    private fun decode(app: Context, uri: Uri): Bitmap? = try {
+        if (android.os.Build.VERSION.SDK_INT >= 28)
+            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(app.contentResolver, uri)) { dec, info, _ ->
+                val s = minOf(info.size.width, info.size.height); val k = maxOf(1, s / (SIZE * 2))
+                dec.setTargetSize(info.size.width / k, info.size.height / k); dec.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        else app.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 4 }) }
+    } catch (e: Exception) { null }
+    private fun square(src: Bitmap): Pair<Bitmap, ByteArray> {
+        val s = minOf(src.width, src.height)
+        val out = Bitmap.createScaledBitmap(Bitmap.createBitmap(src, (src.width - s) / 2, (src.height - s) / 2, s, s), SIZE, SIZE, true)
+        return out to java.io.ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
     }
 
     /** First Google sign-in: use the Google profile picture unless I already chose one. */

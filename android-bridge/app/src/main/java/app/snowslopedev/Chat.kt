@@ -55,7 +55,26 @@ object Chat {
     }
 
     fun myName(ctx: Context): String = prefs(ctx).getString("name", null) ?: "Skier"
-    fun setName(ctx: Context, n: String) = prefs(ctx).edit().putString("name", n.trim().take(30)).apply()
+    fun setName(ctx: Context, n: String) { prefs(ctx).edit().putString("name", n.trim().take(30)).apply(); publishMe(ctx) }
+
+    // ---- people directory: find someone by name and send a message request ----
+    data class Person(val uid: String, val name: String)
+    fun findable(ctx: Context) = prefs(ctx).getBoolean("findable", true)
+    fun setFindable(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("findable", on).apply(); publishMe(ctx) }
+    fun publishMe(ctx: Context) {
+        val u = uid() ?: return
+        val ref = try { db().collection("people").document(u) } catch (e: Exception) { return }
+        val n = myName(ctx)
+        if (!findable(ctx) || n == "Skier") { ref.delete(); return }
+        ref.set(mapOf("name" to n, "q" to Translit.toAscii(n).lowercase(), "ts" to System.currentTimeMillis()))
+    }
+    fun searchPeople(q: String, done: (List<Person>) -> Unit) {
+        val s = Translit.toAscii(q.trim()).lowercase()
+        if (s.length < 2) { done(emptyList()); return }
+        db().collection("people").orderBy("q").startAt(s).endAt(s + "\uf8ff").limit(25).get()
+            .addOnSuccessListener { r -> done(r.documents.filter { it.id != uid() }.map { Person(it.id, it.getString("name") ?: "?") }) }
+            .addOnFailureListener { done(emptyList()) }
+    }
     fun sharing(ctx: Context) = prefs(ctx).getBoolean("share", true)
     fun setSharing(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("share", on).apply()
     // ---- status bubble ("what's on your mind"); empty = auto-generated ski/snowboard line ----
@@ -167,27 +186,58 @@ object Chat {
         val peer = members.firstOrNull { it != me } ?: return false
         @Suppress("UNCHECKED_CAST") val names = (d.get("names") as? Map<String, String>) ?: emptyMap()
         val p = prefs(ctx)
+        if (p.getBoolean("dmgone_$c", false)) return false        // you declined it
         val isNew = c !in codes(ctx)
+        @Suppress("UNCHECKED_CAST") val acc = (d.get("accepted") as? List<String>)?.joinToString(",")
+        val decl = d.getString("declined")
+        val changed = isNew || p.getString("dmacc_$c", null) != acc || p.getString("dmdecl_$c", null) != decl
         p.edit().putString("dm_$c", peer).putString("gname_$c", names[peer] ?: p.getString("gname_$c", null) ?: "Friend")
+            .putString("dmacc_$c", acc).putString("dmdecl_$c", decl)
             .apply { if (isNew) putBoolean("hide_$c", true) }.apply()
         if (isNew) saveCodes(ctx, codes(ctx) + c)
-        return isNew
+        return changed
     }
+    private fun dmAccepted(ctx: Context, c: String): List<String>? = prefs(ctx).getString("dmacc_$c", null)?.split(",")
+    /** Someone asked to message you and you haven't accepted yet. */
+    fun dmNeedsMyOk(ctx: Context, c: String): Boolean { val a = dmAccepted(ctx, c) ?: return false; return dmPeer(ctx, c) != null && uid() !in a && !dmDeclined(ctx, c) }
+    /** You asked; they haven't accepted yet. */
+    fun dmWaiting(ctx: Context, c: String): Boolean { val a = dmAccepted(ctx, c) ?: return false; return dmPeer(ctx, c)?.let { it !in a } == true && !dmDeclined(ctx, c) }
+    fun dmDeclined(ctx: Context, c: String) = prefs(ctx).getString("dmdecl_$c", null) != null
+    fun acceptDm(ctx: Context, c: String, done: (String?) -> Unit) {
+        val me = uid() ?: return done("Not signed in")
+        db().collection("groups").document(c).update("accepted", FieldValue.arrayUnion(me))
+            .addOnSuccessListener { prefs(ctx).edit().putString("dmacc_$c", ((dmAccepted(ctx, c) ?: emptyList()) + me).joinToString(",")).apply(); done(null) }
+            .addOnFailureListener { done(it.message) }
+    }
+    fun declineDm(ctx: Context, c: String, done: (String?) -> Unit) {
+        val me = uid() ?: return done("Not signed in")
+        db().collection("groups").document(c).update("declined", me).addOnCompleteListener {
+            prefs(ctx).edit().putBoolean("dmgone_$c", true).apply()
+            leave(ctx, c); done(null)
+        }
+    }
+    /** Changes to one private chat (accepted / declined). */
+    fun listenDm(ctx: Context, c: String, onChange: () -> Unit): ListenerRegistration =
+        db().collection("groups").document(c).addSnapshotListener { d, _ -> if (d != null && d.exists() && rememberDm(ctx, c, d)) onChange() }
     /** Open (or start) a private chat with [peer]. */
-    fun openDm(ctx: Context, peer: String, peerName: String, done: (String?, String?) -> Unit) = signIn(ctx) { me ->
+    fun openDm(ctx: Context, peer: String, peerName: String, request: Boolean = false, done: (String?, String?) -> Unit) = signIn(ctx) { me ->
         if (me == null) { done(null, "Couldn't sign in. Check your internet."); return@signIn }
         if (peer == me) { done(null, "That's you"); return@signIn }
         val c = dmCode(me, peer)
         val ref = db().collection("groups").document(c)
         val ok = {
             val p = prefs(ctx); val isNew = c !in codes(ctx)
-            p.edit().putString("dm_$c", peer).putString("gname_$c", peerName).apply { if (isNew) putBoolean("hide_$c", true) }.apply()
+            p.edit().putString("dm_$c", peer).putString("gname_$c", peerName).remove("dmgone_$c").apply { if (isNew) putBoolean("hide_$c", true) }.apply()
             addGroup(ctx, c, peerName); done(c, null)
         }
         ref.get().addOnSuccessListener { d ->
             if (d.exists()) ok()
             else ref.set(mapOf("name" to "", "dm" to true, "members" to listOf(me, peer), "names" to mapOf(me to myName(ctx), peer to peerName),
-                "created" to System.currentTimeMillis())).addOnSuccessListener { ok() }.addOnFailureListener { done(null, it.message) }
+                // a request from search: the other side has to accept first (friends from a shared group are accepted already)
+                "accepted" to (if (request) listOf(me) else listOf(me, peer)),
+                "created" to System.currentTimeMillis())).addOnSuccessListener {
+                    prefs(ctx).edit().putString("dmacc_$c", (if (request) listOf(me) else listOf(me, peer)).joinToString(",")).apply(); ok()
+                }.addOnFailureListener { done(null, it.message) }
         }.addOnFailureListener { done(null, it.message) }
     }
     /** Private chats someone else started with you show up here (realtime). [onNew] runs when one is added. */
