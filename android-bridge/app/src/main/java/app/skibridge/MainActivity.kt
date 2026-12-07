@@ -143,7 +143,7 @@ class MainActivity : Activity() {
         val actions = LinearLayout(this).apply {
             setPadding(0, px(8), 0, 0)
             addView(pill("Go to lift", Color.rgb(0, 122, 255)) { pickLift() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(4) })
-            addView(pill("Send route to watch", Color.rgb(52, 58, 70)) { exportRoute() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(4) })
+            addView(pill("Today to watch", Color.rgb(52, 58, 70)) { exportRoute() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(4) })
         }
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -417,18 +417,46 @@ class MainActivity : Activity() {
         updatePosition(); map.invalidate()
     }
 
-    /** Hands the route to the Suunto app as GPX; it syncs to the watch and shows on the watch map. */
+    /**
+     * The day's file for the watch: route to the chosen lift (or base to top) plus waypoints named
+     * with today's conditions. Opened in the Suunto app, it syncs to the watch map like any route.
+     */
     private fun exportRoute() {
-        val l = here; val t = target; val r = route
-        if (l == null || t == null || r == null) { toast("Pick a lift first (Go to lift)"); return }
-        val dir = File(cacheDir, "routes").apply { mkdirs() }
-        val f = File(dir, "to-" + t.name.lowercase().replace(Regex("[^a-z0-9]+"), "-") + ".gpx")
-        f.writeText(Gpx.route("To " + t.name, l.latitude, l.longitude, r))
-        val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "application/gpx+xml"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val m = resort ?: run { toast("No resort loaded"); return }
+        val l = here
+        toast("Preparing today's route…")
+        io.execute {
+            val snapCond = BridgeService.snap?.cond?.takeIf { it.info.resort == m.resort }
+            val info = snapCond?.info ?: infoFromMap(m)
+            val top = snapCond?.top ?: try { OpenMeteo.weather(info.topLat, info.topLon, info.topEle) } catch (e: Exception) { null }
+            val base = snapCond?.base ?: try { OpenMeteo.weather(info.baseLat, info.baseLon, info.baseEle) } catch (e: Exception) { null }
+            fun t(w: Weather?) = w?.tempC?.let { "%.0fC".format(it) } ?: "?C"
+            val w = ArrayList<Gpx.Wpt>()
+            w += Gpx.Wpt(info.topLat, info.topLon, "TOP ${t(top)} SNOW${top?.snowDepthCm ?: "?"} NEW${top?.newSnow24hCm ?: "?"}")
+            w += Gpx.Wpt(info.baseLat, info.baseLon, "BASE ${t(base)} WIND${top?.windKmh?.toInt() ?: "?"}")
+            w += Gpx.Wpt(m.resort.lat, m.resort.lon, "LIFTS ${info.liftsTotal} RUNS ${info.runsTotal}")
+            val day = java.text.SimpleDateFormat("dd.MM", java.util.Locale.US).format(java.util.Date())
+            val tg = target; val r = route
+            val gpx: String; val nm: String
+            if (tg != null && r != null && l != null) {
+                nm = "${m.resort.name} $day TO ${tg.name}".take(60)
+                gpx = Gpx.route(nm, l.latitude, l.longitude, r, w)
+            } else {
+                nm = "${m.resort.name} $day".take(60)
+                gpx = Gpx.route(nm, info.baseLat, info.baseLon, emptyList(), w).replace("</trkseg>",
+                    "<trkpt lat=\"%.6f\" lon=\"%.6f\"/>\n</trkseg>".format(java.util.Locale.US, info.topLat, info.topLon))
+            }
+            val dir = File(cacheDir, "routes").apply { mkdirs() }
+            val f = File(dir, nm.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-') + ".gpx")
+            f.writeText(gpx)
+            main.post {
+                val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/gpx+xml"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(send, "Open in the Suunto app"))
+            }
         }
-        startActivity(Intent.createChooser(send, "Open the route in the Suunto app"))
     }
 
     private fun toggleBridge() {

@@ -218,10 +218,14 @@ class SkiGraph(private val m: ResortMap) {
 
 /** GPX route the Suunto app can import (then it syncs to the watch and shows on its map). */
 object Gpx {
-    fun route(name: String, startLat: Double, startLon: Double, path: List<Element>): String {
+    data class Wpt(val lat: Double, val lon: Double, val name: String)
+
+    fun route(name: String, startLat: Double, startLon: Double, path: List<Element>, wpts: List<Wpt> = emptyList()): String {
         val sb = StringBuilder()
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         sb.append("<gpx version=\"1.1\" creator=\"SkiBridge\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+        // Waypoints carry the day's conditions; the Suunto app shows them as POIs on the watch map.
+        for (w in wpts) sb.append("<wpt lat=\"%.6f\" lon=\"%.6f\"><name>".format(java.util.Locale.US, w.lat, w.lon)).append(esc(w.name)).append("</name></wpt>\n")
         sb.append("<trk><name>").append(esc(name)).append("</name><trkseg>\n")
         fun pt(la: Double, lo: Double) = sb.append("<trkpt lat=\"%.6f\" lon=\"%.6f\"/>\n".format(java.util.Locale.US, la, lo))
         pt(startLat, startLon)
