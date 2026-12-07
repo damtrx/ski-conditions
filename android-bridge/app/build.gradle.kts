@@ -9,11 +9,11 @@ android {
     namespace = "app.skibridge"
     compileSdk = 34
     defaultConfig {
-        applicationId = "app.skibridge"
+        applicationId = "app.snowslopedev"   // matches the Firebase app (google-services.json)
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "1.4"
+        versionCode = 17
+        versionName = "1.5"
     }
     buildTypes {
         release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }

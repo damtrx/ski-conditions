@@ -175,6 +175,7 @@ class MainActivity : Activity() {
         val actions = LinearLayout(this).apply {
             setPadding(0, px(8), 0, 0)
             addView(pill("Route to a lift or run", ACCENT) { pickLift() }, LinearLayout.LayoutParams(0, px(52), 1f))
+            addView(pill("❄ 14 days", TILE) { openForecast() }, LinearLayout.LayoutParams(WRAP_CONTENT, px(52)).apply { leftMargin = px(8) })
         }
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -217,6 +218,7 @@ class MainActivity : Activity() {
     private fun openMenu(anchor: View) {
         val pm = android.widget.PopupMenu(this, anchor)
         pm.menu.add(0, 7, 0, "Friends & chat")
+        pm.menu.add(0, 8, 0, "14-day snow forecast")
         pm.menu.add(0, 1, 0, "Ski resorts")
         pm.menu.add(0, 2, 1, "Route to a lift or run")
         pm.menu.add(0, 6, 5, "Clear route").isEnabled = target != null
@@ -225,7 +227,7 @@ class MainActivity : Activity() {
         pm.menu.add(0, 5, 4, "About SkiBridge")
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget(); 7 -> startActivity(Intent(this, ChatActivity::class.java))
+                1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget(); 7 -> startActivity(Intent(this, ChatActivity::class.java)); 8 -> openForecast()
                 4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SkiBridge")
                     .setMessage("Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap. Weather: Open-Meteo. Lift status and webcams: skiresort.info.")
@@ -531,12 +533,29 @@ class MainActivity : Activity() {
                 addView(text(11f, if (snow != null) Color.rgb(125, 211, 252) else MUTED).apply {
                     text = snow?.let { "❄ %.0f".format(it) } ?: "–" })
                 isClickable = true
-                setOnClickListener {
+                setOnClickListener { openForecast() }
+                setOnLongClickListener {
                     toast("$day at the top: ${d.tMin?.let { "%.0f".format(it) } ?: "?"}…${d.tMax?.let { "%.0f".format(it) } ?: "?"} °C" +
                         (d.windKmh?.let { ", wind up to ${it.toInt()} km/h" } ?: "") + (snow?.let { ", %.0f cm new snow".format(it) } ?: ""))
+                    true
                 }
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
         }
+    }
+
+    private fun openForecast() {
+        val m = resort ?: run { toast("Pick a resort first"); return }
+        val known = cond?.info?.takeIf { it.resort == m.resort && it.topEle != null }
+        if (known == null) { io.execute { val i = infoFromMap(m); main.post { startForecast(m, i) } }; return }
+        startForecast(m, known)
+    }
+
+    private fun startForecast(m: ResortMap, i: ResortInfo) {
+        startActivity(Intent(this, ForecastActivity::class.java).apply {
+            putExtra("name", m.resort.name)
+            putExtra("topLat", i.topLat); putExtra("topLon", i.topLon); putExtra("baseLat", i.baseLat); putExtra("baseLon", i.baseLon)
+            i.topEle?.let { putExtra("topEle", it) }; i.baseEle?.let { putExtra("baseEle", it) }
+        })
     }
 
     // --- small view helpers
