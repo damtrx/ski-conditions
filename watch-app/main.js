@@ -3,7 +3,7 @@
  *
  * Works on the watch alone for: piste map, your position, which run/lift you
  * are on, and the way to a chosen lift (uses the watch GPS and the bundled
- * idx.js / res<N>.js / map<N>.png made by tools/render_maps.py from OpenStreetMap).
+ * ext3.js / ext<4+N>.js / map<N>.png made by tools/render_maps.py from OpenStreetMap).
  *
  * The SkiBridge Android app adds, over BLE (packets max 20 bytes):
  *  Type 1  STATUS  [1, flags, liftsOpen, liftsTotal, runsOpen, runsTotal,
@@ -73,9 +73,16 @@ var loadExt = function(ix) {
 
 // ---- position ---------------------------------------------------------------
 
+// Data files are ext3.js (resort index) and ext<4+id>.js (runs/lifts/routing), each
+// "function(){return {...};}" because only ext<N>.js files get packed.
+var loadData = function(n) {
+  var f = evalFile('{file_path}/ext' + n + '.js');
+  return typeof f === 'function' ? f() : f;
+};
+
 var pickResort = function(lat, lon) {
   var i, m;
-  if (!idx) { idx = evalFile('{file_path}/idx.js'); }
+  if (!idx) { idx = loadData(3); }
   for (i = 0; i < idx.length; i++) {
     m = idx[i];   // [id, name, north, south, west, east]
     if (lat <= m[2] && lat >= m[3] && lon >= m[4] && lon <= m[5]) return m[0];
@@ -102,7 +109,7 @@ var navUpdate = function(lat, lon, output) {
   if (id !== resId) {
     R = undefined; resId = id; curEl = -1;
     if (id >= 0) {
-      R = evalFile('{file_path}/res' + id + '.js');
+      R = loadData(4 + id);
       lifts = '';
       for (i = 0; i < R.lifts.length; i++) { lifts += (i ? '|' : '') + R.e[R.lifts[i]][1]; }
       output.liftNames = lifts;
@@ -197,7 +204,7 @@ function evaluate(input, output) {
   if (SIMULATE) {
     simulate(output);
     // walk slowly down a Bansko run
-    lat = 41.7955 - (tick % 120) * 0.00003; lon = 23.4335;
+    lat = 41.77366 + (tick % 120) / 120 * 0.00739; lon = 23.43837 - (tick % 120) / 120 * 0.00057;  // down ALBERTO TOMBA
     if (tick % 2 === 0) navUpdate(lat, lon, output);
     return;
   }

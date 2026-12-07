@@ -151,9 +151,10 @@ def write_graph(r, elems, lat_c, lon_c, scale):
         "lifts": lifts,
         "nh": nh,
     }
-    path = os.path.join(ROOT, "watch-app", f"res{r['id']}.js")
+    # SuuntoPlus only packs ext<N>.js files, and evalFile expects a function expression
+    path = os.path.join(ROOT, "watch-app", f"ext{4 + r['id']}.js")
     with open(path, "w") as f:
-        f.write("(" + json.dumps(data, separators=(",", ":")) + ")")
+        f.write("function(){return " + json.dumps(data, separators=(",", ":")) + ";}")
     print(r["name"], "graph", n, "elements", sum(len(a) for a in adj), "edges", os.path.getsize(path), "bytes")
 
 
@@ -231,8 +232,8 @@ def main():
     os.makedirs(adir, exist_ok=True)
     json.dump(maps, open(os.path.join(adir, "maps.json"), "w"), indent=1)
     idx = [[m["id"], m["name"], round(m["north"], 5), round(m["south"], 5), round(m["west"], 5), round(m["east"], 5)] for m in maps]
-    with open(os.path.join(ROOT, "watch-app", "idx.js"), "w") as f:
-        f.write("(" + json.dumps(idx, separators=(",", ":")) + ")")
+    with open(os.path.join(ROOT, "watch-app", "ext3.js"), "w") as f:
+        f.write("function(){return " + json.dumps(idx, separators=(",", ":")) + ";}")
 
 
 if __name__ == "__main__":

@@ -19,6 +19,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
-          git add watch-app/map*.png watch-app/res*.js watch-app/idx.js tools/osm-cache android-bridge/app/src/main/assets/maps.json
+          git add watch-app/map*.png watch-app/ext*.js tools/osm-cache android-bridge/app/src/main/assets/maps.json
           git diff --cached --quiet || git commit -m "Render piste maps from OpenStreetMap"
           git pull --rebase origin main && git push
