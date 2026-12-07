@@ -130,6 +130,7 @@ def write_graph(r, elems, lat_c, lon_c, scale):
         e["len"] = sum(math.dist(a, b) for a, b in zip(e["m"], e["m"][1:]))
     n = len(elems)
     JOIN = 120.0
+    WALK = 450.0
 
     def near_poly(p, poly):
         best = 1e18
@@ -152,6 +153,8 @@ def write_graph(r, elems, lat_c, lon_c, scale):
             if d <= JOIN:
                 w = b["len"] * (0.3 if b["k"] == "L" else 1.0) + d
                 adj[i].append((j, w))
+            elif b["k"] == "L" and d <= WALK:      # short walk/skate to a lift station
+                adj[i].append((j, b["len"] * 0.3 + d * 6))
     lifts = [i for i, e in enumerate(elems) if e["k"] == "L"]
     rev = [[] for _ in range(n)]
     for i in range(n):
