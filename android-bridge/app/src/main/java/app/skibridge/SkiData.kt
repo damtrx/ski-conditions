@@ -156,7 +156,8 @@ object SkiData {
 /** Route over runs and lifts: from the end of one element you can join a lift's bottom station or any point of a run. */
 class SkiGraph(private val m: ResortMap) {
     private val adj: List<List<Pair<Int, Double>>>
-    private val JOIN = 80.0
+    private val JOIN = 120.0
+    private val WALK = 450.0
 
     init {
         val n = m.elements.size
@@ -167,6 +168,7 @@ class SkiGraph(private val m: ResortMap) {
                 if (a === b) continue
                 val d = if (b.isLift) distanceM(eLat, eLon, b.lat[0], b.lon[0]) else distToLine(eLat, eLon, b)
                 if (d <= JOIN) (adj[a.id] as ArrayList).add(b.id to (b.length * (if (b.isLift) 0.3 else 1.0) + d))
+                else if (b.isLift && d <= WALK) (adj[a.id] as ArrayList).add(b.id to (b.length * 0.3 + d * 6))
             }
         }
     }
