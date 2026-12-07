@@ -48,15 +48,28 @@ object SkiData {
 
     /** Resorts bundled in the APK (OpenSkiMap extract, tools/openskimap_extract.py). */
     private var bundled: List<Resort>? = null
+    private val bundledSize = HashMap<String, Int>()   // runs + lifts per bundled resort
     fun bundledResorts(ctx: Context): List<Resort> = bundled ?: try {
         val a = JSONArray(ctx.assets.open("resorts/index.json").bufferedReader().use { it.readText() })
         List(a.length()) { i -> val o = a.getJSONObject(i)
-            Resort("bundled:" + o.getString("id"), 0, o.getString("name"), o.getDouble("lat"), o.getDouble("lon")) }
+            val r = Resort("bundled:" + o.getString("id"), 0, o.getString("name"), o.getDouble("lat"), o.getDouble("lon"))
+            bundledSize[r.osmType] = o.optInt("runs") + o.optInt("lifts")
+            r }
     } catch (e: Exception) { emptyList() }.also { bundled = it }
+
+    /** Ranking distance: a big resort a bit further away beats a lone nameless drag lift.
+     *  Inside an area (under 1.5 km) plain distance wins. */
+    private fun rank(r: Resort, d: Double): Double {
+        if (d < 1500) return d
+        val size = bundledSize[r.osmType] ?: 1
+        val unnamed = if (r.name == "SKI AREA") 2.0 else 1.0
+        return d * unnamed / Math.sqrt(1.0 + size)
+    }
 
     /** Bundled resorts first; live OpenStreetMap query only if none are within the radius. */
     fun nearby(ctx: Context, lat: Double, lon: Double, radiusM: Int = 100_000): List<Pair<Resort, Double>> {
-        val b = bundledResorts(ctx).map { it to distanceM(lat, lon, it.lat, it.lon) }.filter { it.second <= radiusM }.sortedBy { it.second }
+        val b = bundledResorts(ctx).map { it to distanceM(lat, lon, it.lat, it.lon) }.filter { it.second <= radiusM }
+            .sortedBy { rank(it.first, it.second) }
         if (b.isNotEmpty()) return b
         return nearbyResorts(lat, lon, radiusM)
     }
