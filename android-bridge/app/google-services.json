@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "214042380396",
+    "project_id": "snowslope-dev",
+    "storage_bucket": "snowslope-dev.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:214042380396:android:fbb81db56c0c4200c93049",
+        "android_client_info": {
+          "package_name": "app.snowslopedev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBcj2kcZzR2CYVJ_mLbqXcwHe4IY9IufLw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
