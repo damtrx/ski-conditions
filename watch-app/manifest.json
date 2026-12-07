@@ -1,0 +1,30 @@
+{
+  "name": "Ski Conditions",
+  "version": "0.1",
+  "author": "Master",
+  "description": "Nearest ski resort: lifts and runs open, snow, new snow, temperature and wind. Data comes from the SkiBridge Android app over Bluetooth.",
+  "type": "device",
+  "usage": "workout",
+  "modificationTime": 1796637600,
+  "template": [{ "name": "t.html" }],
+  "out": [
+    { "name": "con" },
+    { "name": "hasData" },
+    { "name": "statusKnown" },
+    { "name": "liftsOpen",  "shownName": "Lifts open",  "format": "Count_Twodigits", "log": false },
+    { "name": "liftsTotal" },
+    { "name": "runsOpen",   "shownName": "Runs open",   "format": "Count_Threedigits" },
+    { "name": "runsTotal" },
+    { "name": "snowTop",    "shownName": "Snow top cm", "format": "Count_Threedigits" },
+    { "name": "snowBase" },
+    { "name": "newSnow",    "shownName": "New snow 24h cm", "format": "Count_Threedigits" },
+    { "name": "tempTopK" },
+    { "name": "tempBaseK" },
+    { "name": "windTop" },
+    { "name": "wx" },
+    { "name": "distKm10" },
+    { "name": "ageMin" },
+    { "name": "name" },
+    { "name": "nameVer" }
+  ]
+}

@@ -1,0 +1,183 @@
+package app.skibridge
+
+import android.annotation.SuppressLint
+import android.app.*
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.Log
+import java.util.concurrent.Executors
+
+/**
+ * Foreground service: follows GPS, finds the nearest resort, refreshes its
+ * conditions and keeps sending them to the watch.
+ */
+class BridgeService : Service() {
+    companion object {
+        const val CHANNEL = "skibridge"
+        const val RESORT_RADIUS_M = 25000
+        const val REFIND_AFTER_M = 3000.0           // look for a new resort after moving this far
+        const val WEATHER_EVERY_MS = 15 * 60_000L
+        const val STATUS_EVERY_MS = 5 * 60_000L
+        const val SEND_EVERY_MS = 15_000L
+        @Volatile var lastText: String = "Stopped"
+        @Volatile var listener: ((String) -> Unit)? = null
+        fun start(ctx: Context) {
+            val i = Intent(ctx, BridgeService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+        }
+        fun stop(ctx: Context) = ctx.stopService(Intent(ctx, BridgeService::class.java))
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private lateinit var ble: BleServer
+    private var bleState = "Starting"
+    private var here: Location? = null
+    private var lookupAt: Location? = null
+    private var info: ResortInfo? = null
+    private var top: Weather? = null
+    private var base: Weather? = null
+    private var status: LiveStatus? = null
+    private var weatherAt = 0L
+    private var statusAt = 0L
+    private var lastError: String? = null
+    private var busy = false
+
+    private val locListener = LocationListener { loc -> here = loc; refresh() }
+
+    private val tick = object : Runnable {
+        override fun run() { refresh(); sendNow(); main.postDelayed(this, SEND_EVERY_MS) }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "SkiBridge", NotificationManager.IMPORTANCE_LOW))
+        val n = notification("Starting")
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } else startForeground(1, n)
+        ble = BleServer(this) { s -> bleState = s; publish() }
+        ble.onSubscribed = { sendNow() }
+        ble.start()
+        startLocation()
+        main.post(tick)
+    }
+
+    override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
+        (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
+        ble.stop(); io.shutdownNow()
+        lastText = "Stopped"; listener?.invoke(lastText)
+        super.onDestroy()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startLocation() {
+        val lm = getSystemService(LOCATION_SERVICE) as LocationManager
+        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            try {
+                if (lm.isProviderEnabled(p)) {
+                    lm.requestLocationUpdates(p, 60_000L, 200f, locListener, Looper.getMainLooper())
+                    lm.getLastKnownLocation(p)?.let { if (here == null) here = it }
+                }
+            } catch (e: Exception) { Log.w("SkiBridge", "location $p: $e") }
+        }
+    }
+
+    /** Runs the network steps that are due, one at a time, off the main thread. */
+    private fun refresh() {
+        val loc = here ?: return
+        if (busy) return
+        val now = System.currentTimeMillis()
+        val needResort = info == null || lookupAt == null || loc.distanceTo(lookupAt!!) > REFIND_AFTER_M
+        val needWeather = info != null && now - weatherAt > WEATHER_EVERY_MS
+        val needStatus = info != null && now - statusAt > STATUS_EVERY_MS
+        if (!needResort && !needWeather && !needStatus) return
+        busy = true
+        io.execute {
+            try {
+                if (needResort) {
+                    val r = Osm.nearestResort(loc.latitude, loc.longitude, RESORT_RADIUS_M)
+                    lookupAt = loc
+                    if (r == null) { info = null; lastError = "No ski area within ${RESORT_RADIUS_M / 1000} km" }
+                    else if (info?.resort?.osmId != r.osmId) {
+                        info = Osm.resortInfo(r); weatherAt = 0; statusAt = 0
+                    }
+                }
+                val i = info
+                if (i != null && System.currentTimeMillis() - weatherAt > WEATHER_EVERY_MS) {
+                    top = OpenMeteo.weather(i.topLat, i.topLon, i.topEle)
+                    base = OpenMeteo.weather(i.baseLat, i.baseLon, i.baseEle)
+                    weatherAt = System.currentTimeMillis()
+                }
+                if (i != null && System.currentTimeMillis() - statusAt > STATUS_EVERY_MS) {
+                    status = statusProviders.firstNotNullOfOrNull { p -> try { p.status(i.resort) } catch (e: Exception) { null } }
+                    statusAt = System.currentTimeMillis()
+                }
+                lastError = if (info == null) lastError else null
+            } catch (e: Exception) {
+                lastError = e.message ?: e.toString()
+                Log.w("SkiBridge", "refresh", e)
+            } finally {
+                main.post { busy = false; sendNow(); publish() }
+            }
+        }
+    }
+
+    private fun current(): Conditions? {
+        val i = info ?: return null
+        val loc = here ?: return null
+        return Conditions(i, top, base, status,
+            distanceM(loc.latitude, loc.longitude, i.resort.lat, i.resort.lon), weatherAt)
+    }
+
+    private fun sendNow() {
+        val c = current() ?: return
+        if (ble.watchCount() == 0) return
+        ble.send(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis())))
+    }
+
+    private fun publish() {
+        val c = current()
+        val sb = StringBuilder()
+        sb.append("Bluetooth: ").append(bleState).append('\n')
+        if (here == null) sb.append("Waiting for GPS\n")
+        if (c != null) {
+            val i = c.info
+            sb.append("Resort: ").append(i.resort.name).append(" (%.1f km)".format(c.distanceM / 1000)).append('\n')
+            sb.append("Lifts: ").append(c.status?.liftsOpen ?: "?").append('/').append(i.liftsTotal)
+              .append("   Runs: ").append(c.status?.runsOpen ?: "?").append('/').append(i.runsTotal).append('\n')
+            sb.append("Top ${i.topEle?.toInt() ?: "?"} m: ${fmt(c.top)}\n")
+            sb.append("Base ${i.baseEle?.toInt() ?: "?"} m: ${fmt(c.base)}\n")
+            sb.append("Live lift status: ").append(if (c.status != null) "yes" else "not available").append('\n')
+        }
+        lastError?.let { sb.append("Note: ").append(it).append('\n') }
+        lastText = sb.toString().trim()
+        listener?.invoke(lastText)
+        getSystemService(NotificationManager::class.java).notify(1, notification(
+            c?.let { "${it.info.resort.name}: $bleState" } ?: bleState))
+    }
+
+    private fun fmt(w: Weather?) = if (w == null) "?" else
+        "${w.tempC?.let { "%.0f°C".format(it) } ?: "?"}, wind ${w.windKmh?.toInt() ?: "?"} km/h, " +
+        "snow ${w.snowDepthCm ?: "?"} cm, new ${w.newSnow24hCm ?: "?"} cm"
+
+    private fun notification(text: String): Notification {
+        val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setContentTitle("SkiBridge").setContentText(text)
+            .setContentIntent(pi).setOngoing(true).build()
+    }
+}

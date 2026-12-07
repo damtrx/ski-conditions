@@ -1,0 +1,95 @@
+package app.skibridge
+
+/** Everything the watch shows. null = unknown. */
+data class Resort(
+    val osmType: String,          // "way" or "relation"
+    val osmId: Long,
+    val name: String,
+    val lat: Double,
+    val lon: Double,
+)
+
+data class ResortInfo(
+    val resort: Resort,
+    val liftsTotal: Int,
+    val runsTotal: Int,
+    val topLat: Double, val topLon: Double, val topEle: Double?,
+    val baseLat: Double, val baseLon: Double, val baseEle: Double?,
+)
+
+data class Weather(
+    val tempC: Double?,
+    val windKmh: Double?,
+    val weatherCode: Int?,
+    val snowDepthCm: Int?,
+    val newSnow24hCm: Int?,
+)
+
+data class LiveStatus(val liftsOpen: Int?, val liftsTotal: Int?, val runsOpen: Int?, val runsTotal: Int?)
+
+data class Conditions(
+    val info: ResortInfo,
+    val top: Weather?,
+    val base: Weather?,
+    val status: LiveStatus?,
+    val distanceM: Double,
+    val fetchedAtMs: Long,
+)
+
+/** Builds the BLE packets described in watch-app/main.js. Each is at most 20 bytes. */
+object Packets {
+    private fun u8(v: Int?): Int = if (v == null) 255 else v.coerceIn(0, 254)
+    private fun u16(v: Int?): Int = if (v == null) 65535 else v.coerceIn(0, 65534)
+    private fun temp(v: Double?): Int = if (v == null) 255 else (Math.round(v) + 100).toInt().coerceIn(0, 254)
+
+    fun status(c: Conditions, nowMs: Long): ByteArray {
+        val s = c.status
+        val liftsTotal = s?.liftsTotal ?: c.info.liftsTotal
+        val runsTotal = s?.runsTotal ?: c.info.runsTotal
+        val snowTop = c.top?.snowDepthCm
+        val snowBase = c.base?.snowDepthCm
+        val dist = (c.distanceM / 100.0).toInt()
+        val age = ((nowMs - c.fetchedAtMs) / 60000L).toInt()
+        val flags = if (s != null && (s.liftsOpen != null || s.runsOpen != null)) 1 else 0
+        val b = IntArray(18)
+        b[0] = 1; b[1] = flags
+        b[2] = u8(s?.liftsOpen); b[3] = u8(liftsTotal.takeIf { it > 0 })
+        b[4] = u8(s?.runsOpen); b[5] = u8(runsTotal.takeIf { it > 0 })
+        u16(snowTop).let { b[6] = it and 255; b[7] = it shr 8 }
+        u16(snowBase).let { b[8] = it and 255; b[9] = it shr 8 }
+        b[10] = u8(c.top?.newSnow24hCm ?: c.base?.newSnow24hCm)
+        b[11] = temp(c.top?.tempC); b[12] = temp(c.base?.tempC)
+        b[13] = u8(c.top?.windKmh?.let { Math.round(it).toInt() })
+        b[14] = u8(c.top?.weatherCode)
+        u16(dist).let { b[15] = it and 255; b[16] = it shr 8 }
+        b[17] = u8(age)
+        return ByteArray(b.size) { b[it].toByte() }
+    }
+
+    fun name(name: String): ByteArray {
+        val ascii = Translit.toAscii(name).uppercase().take(19)
+        return byteArrayOf(2) + ascii.toByteArray(Charsets.US_ASCII)
+    }
+}
+
+/** The watch font is Latin only: turn Cyrillic and accents into plain ASCII. */
+object Translit {
+    private val cyr = mapOf(
+        'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ж' to "zh", 'з' to "z",
+        'и' to "i", 'й' to "y", 'к' to "k", 'л' to "l", 'м' to "m", 'н' to "n", 'о' to "o", 'п' to "p",
+        'р' to "r", 'с' to "s", 'т' to "t", 'у' to "u", 'ф' to "f", 'х' to "h", 'ц' to "ts", 'ч' to "ch",
+        'ш' to "sh", 'щ' to "sht", 'ъ' to "a", 'ь' to "y", 'ю' to "yu", 'я' to "ya", 'ё' to "yo",
+        'ы' to "y", 'э' to "e", 'і' to "i", 'ї' to "yi", 'є' to "ye", 'ґ' to "g"
+    )
+
+    fun toAscii(s: String): String {
+        val sb = StringBuilder()
+        for (ch in s) {
+            val lower = ch.lowercaseChar()
+            val m = cyr[lower]
+            if (m != null) sb.append(if (ch.isUpperCase()) m.uppercase() else m) else sb.append(ch)
+        }
+        val n = java.text.Normalizer.normalize(sb, java.text.Normalizer.Form.NFD)
+        return n.replace(Regex("\\p{M}+"), "").replace(Regex("[^\\x20-\\x7E]"), "")
+    }
+}

@@ -1,0 +1,186 @@
+package app.skibridge
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlin.math.*
+
+/** Blocking HTTP helpers. Call from a background thread. */
+object Http {
+    fun get(url: String): String = request(url, null)
+    fun post(url: String, form: String): String = request(url, form)
+
+    private fun request(url: String, form: String?): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 20000; c.readTimeout = 60000
+        c.setRequestProperty("User-Agent", "SkiBridge/0.1 (personal watch bridge)")
+        if (form != null) {
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            c.outputStream.use { it.write(form.toByteArray()) }
+        }
+        try {
+            if (c.responseCode !in 200..299) throw java.io.IOException("HTTP ${c.responseCode} for $url")
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally { c.disconnect() }
+    }
+}
+
+fun distanceM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val r = 6371000.0
+    val dLat = Math.toRadians(lat2 - lat1); val dLon = Math.toRadians(lon2 - lon1)
+    val a = sin(dLat / 2).pow(2) + cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
+    return 2 * r * asin(sqrt(a))
+}
+
+/** Resorts, lifts and runs from OpenStreetMap through the Overpass API. */
+object Osm {
+    private const val OVERPASS = "https://overpass-api.de/api/interpreter"
+    private val LIFT_TYPES = setOf(
+        "cable_car", "gondola", "mixed_lift", "chair_lift", "drag_lift", "t-bar", "j-bar",
+        "platter", "rope_tow", "magic_carpet", "zip_line"
+    ) - "zip_line"
+
+    private fun query(q: String): JSONObject =
+        JSONObject(Http.post(OVERPASS, "data=" + URLEncoder.encode(q, "UTF-8")))
+
+    private fun bestName(tags: JSONObject?): String? {
+        if (tags == null) return null
+        for (k in listOf("name:en", "int_name", "name")) tags.optString(k).takeIf { it.isNotBlank() }?.let { return it }
+        return null
+    }
+
+    /** Nearest mapped ski area (landuse=winter_sports) within radiusM, named ones first. */
+    fun nearestResort(lat: Double, lon: Double, radiusM: Int = 25000): Resort? {
+        val q = """
+            [out:json][timeout:25];
+            (way["landuse"="winter_sports"](around:$radiusM,$lat,$lon);
+             relation["landuse"="winter_sports"](around:$radiusM,$lat,$lon););
+            out tags center;
+        """.trimIndent()
+        val els = query(q).getJSONArray("elements")
+        var best: Resort? = null; var bestScore = Double.MAX_VALUE
+        for (i in 0 until els.length()) {
+            val e = els.getJSONObject(i)
+            val c = e.optJSONObject("center") ?: continue
+            val name = bestName(e.optJSONObject("tags"))
+            val d = distanceM(lat, lon, c.getDouble("lat"), c.getDouble("lon"))
+            val score = d + (if (name == null) 50000 else 0)   // unnamed only as last resort
+            if (score < bestScore) {
+                bestScore = score
+                best = Resort(e.getString("type"), e.getLong("id"), name ?: "SKI AREA", c.getDouble("lat"), c.getDouble("lon"))
+            }
+        }
+        return best
+    }
+
+    /** Counts lifts and downhill runs inside the ski area and finds the top and bottom lift stations. */
+    fun resortInfo(r: Resort): ResortInfo {
+        val sel = if (r.osmType == "relation") "rel(${r.osmId})" else "way(${r.osmId})"
+        val q = """
+            [out:json][timeout:60];
+            $sel; map_to_area->.a;
+            (way(area.a)["aerialway"];
+             way(area.a)["piste:type"="downhill"];);
+            out tags geom;
+        """.trimIndent()
+        val els = query(q).getJSONArray("elements")
+        val runNames = HashSet<String>(); var unnamedRuns = 0; var lifts = 0
+        val ends = ArrayList<Pair<Double, Double>>()
+        for (i in 0 until els.length()) {
+            val e = els.getJSONObject(i)
+            val t = e.optJSONObject("tags") ?: continue
+            val lift = t.optString("aerialway")
+            if (lift in LIFT_TYPES) {
+                lifts++
+                val g = e.optJSONArray("geometry")
+                if (g != null && g.length() >= 2) {
+                    for (j in listOf(0, g.length() - 1)) {
+                        val p = g.getJSONObject(j); ends.add(p.getDouble("lat") to p.getDouble("lon"))
+                    }
+                }
+            } else if (t.optString("piste:type") == "downhill" && t.optString("area") != "yes") {
+                val n = t.optString("piste:name").ifBlank { t.optString("name") }
+                if (n.isNotBlank()) runNames.add(n.lowercase()) else unnamedRuns++
+            }
+        }
+        // Unnamed pieces are often fragments of named runs: count them only if there are no names at all.
+        val runs = if (runNames.isNotEmpty()) runNames.size else unnamedRuns
+        var top = Triple(r.lat, r.lon, null as Double?); var base = top
+        if (ends.isNotEmpty()) {
+            val pts = ends.take(100)
+            val ele = OpenMeteo.elevations(pts)
+            val iMax = ele.indices.maxByOrNull { ele[it] }!!; val iMin = ele.indices.minByOrNull { ele[it] }!!
+            top = Triple(pts[iMax].first, pts[iMax].second, ele[iMax])
+            base = Triple(pts[iMin].first, pts[iMin].second, ele[iMin])
+        }
+        return ResortInfo(r, lifts, runs, top.first, top.second, top.third, base.first, base.second, base.third)
+    }
+}
+
+/** Weather and modelled snow from Open-Meteo (free, no key). Snow depth is a model value, not the resort's report. */
+object OpenMeteo {
+    fun elevations(pts: List<Pair<Double, Double>>): List<Double> {
+        val lat = pts.joinToString(",") { "%.5f".format(java.util.Locale.US, it.first) }
+        val lon = pts.joinToString(",") { "%.5f".format(java.util.Locale.US, it.second) }
+        val a = JSONObject(Http.get("https://api.open-meteo.com/v1/elevation?latitude=$lat&longitude=$lon")).getJSONArray("elevation")
+        return List(a.length()) { a.getDouble(it) }
+    }
+
+    fun weather(lat: Double, lon: Double, ele: Double?): Weather {
+        val e = if (ele != null) "&elevation=${ele.roundToInt()}" else ""
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon$e" +
+            "&current=temperature_2m,wind_speed_10m,weather_code" +
+            "&hourly=snow_depth,snowfall&past_days=1&forecast_days=1&timezone=auto"
+        val j = JSONObject(Http.get(url))
+        val cur = j.getJSONObject("current")
+        val hourly = j.getJSONObject("hourly")
+        val times = hourly.getJSONArray("time")
+        val nowHour = cur.getString("time").take(13)          // "2026-12-07T11"
+        var idx = -1
+        for (i in 0 until times.length()) if (times.getString(i).startsWith(nowHour)) { idx = i; break }
+        var depthCm: Int? = null; var newCm: Int? = null
+        if (idx >= 0) {
+            val sd = hourly.getJSONArray("snow_depth")
+            if (!sd.isNull(idx)) depthCm = (sd.getDouble(idx) * 100).roundToInt()
+            val sf = hourly.getJSONArray("snowfall")
+            var sum = 0.0
+            for (i in max(0, idx - 23)..idx) if (!sf.isNull(i)) sum += sf.getDouble(i)
+            newCm = sum.roundToInt()
+        }
+        return Weather(
+            cur.optDouble("temperature_2m").takeIf { !it.isNaN() },
+            cur.optDouble("wind_speed_10m").takeIf { !it.isNaN() },
+            if (cur.isNull("weather_code")) null else cur.getInt("weather_code"),
+            depthCm, newCm
+        )
+    }
+}
+
+/** Live lift status. Liftie covers mostly North American resorts; others return null. */
+interface StatusProvider { fun status(r: Resort): LiveStatus? }
+
+object Liftie : StatusProvider {
+    private fun slug(s: String) = Translit.toAscii(s).lowercase()
+        .replace(Regex("\\b(ski|resort|area|mountain|ski area)\\b"), " ")
+        .trim().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+
+    override fun status(r: Resort): LiveStatus? {
+        val candidates = linkedSetOf(slug(r.name), Translit.toAscii(r.name).lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-'))
+        for (id in candidates) {
+            if (id.isBlank()) continue
+            val j = try { JSONObject(Http.get("https://liftie.info/api/resort/$id")) } catch (e: Exception) { continue }
+            val stats = j.optJSONObject("lifts")?.optJSONObject("stats") ?: continue
+            var total = 0
+            for (k in stats.keys()) { val v = stats.opt(k); if (v is Int) total += v }
+            if (total == 0) continue
+            return LiveStatus(stats.optInt("open"), total, null, null)
+        }
+        return null
+    }
+}
+
+/** Resort-specific scrapers get added here when a resort's own site has a status page. */
+val statusProviders: List<StatusProvider> = listOf(Liftie)
