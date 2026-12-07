@@ -40,6 +40,9 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
             Log.i(TAG, "link ${device.address} state=$newState status=$status")
             lastEvent = if (newState == BluetoothProfile.STATE_CONNECTED) "watch linked, waiting for it to subscribe" else "watch link closed"
             if (newState == BluetoothProfile.STATE_DISCONNECTED) synchronized(subscribers) { subscribers.remove(device) }
+            // Many phones end a connectable advert when a central connects. The watch's pairing step
+            // connects, drops and scans again, so keep advertising all the time.
+            main.postDelayed({ restartAdvertising() }, 300)
             main.post { report() }
         }
 
@@ -96,8 +99,13 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
         service.addCharacteristic(dataChar)
         server?.addService(service)
 
+        startAdvertising()
+    }
+
+    private fun startAdvertising() {
+        val adapter = manager.adapter ?: return
         val settings = AdvertiseSettings.Builder()
-            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
+            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
             .setConnectable(true).setTimeout(0).build()
         val data = AdvertiseData.Builder()
@@ -108,6 +116,12 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
         val scan = AdvertiseData.Builder().setIncludeDeviceName(true).build()
         adapter.bluetoothLeAdvertiser?.startAdvertising(settings, data, scan, advCallback)
             ?: onState("This phone can't advertise BLE")
+    }
+
+    private fun restartAdvertising() {
+        if (server == null) return
+        try { manager.adapter?.bluetoothLeAdvertiser?.stopAdvertising(advCallback) } catch (_: Exception) {}
+        startAdvertising()
     }
 
     fun stop() {
