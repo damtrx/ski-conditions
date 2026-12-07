@@ -143,7 +143,7 @@ class MainActivity : Activity() {
         val actions = LinearLayout(this).apply {
             setPadding(0, px(8), 0, 0)
             addView(pill("Go to lift", Color.rgb(0, 122, 255)) { pickLift() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(4) })
-            addView(pill("Today to watch", Color.rgb(52, 58, 70)) { exportRoute() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(4) })
+            addView(pill("Conditions to watch", Color.rgb(52, 58, 70)) { exportRoute() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(4) })
         }
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -310,11 +310,11 @@ class MainActivity : Activity() {
         if (c == null) { for (i in tiles.indices) t(i, "–"); return }
         val i = c.info
         val live = c.status
-        t(0, if (live?.liftsOpen != null) "${live.liftsOpen}/${i.liftsTotal}" else "${i.liftsTotal}")
-        t(1, if (live?.runsOpen != null) "${live.runsOpen}/${i.runsTotal}" else "${i.runsTotal}")
+        t(0, if (live?.liftsOpen != null) "${live.liftsOpen}/${live.liftsTotal ?: i.liftsTotal}" else "${i.liftsTotal}")
+        t(1, if (live?.kmOpen != null) "${live.kmOpen}/${live.kmTotal} km" else "${i.runsTotal}")
         tiles[0].second.text = if (live?.liftsOpen != null) "LIFTS OPEN" else "LIFTS"
-        tiles[1].second.text = if (live?.runsOpen != null) "RUNS OPEN" else "RUNS"
-        t(2, c.top?.snowDepthCm?.let { "$it cm" } ?: "–")
+        tiles[1].second.text = if (live?.kmOpen != null) "SLOPES OPEN" else "RUNS"
+        t(2, (live?.snowTopCm ?: c.top?.snowDepthCm)?.let { "$it cm" } ?: "–")
         t(3, c.top?.tempC?.let { "%.0f°".format(it) } ?: "–")
         t(4, c.base?.tempC?.let { "%.0f°".format(it) } ?: "–")
         t(5, c.top?.newSnow24hCm?.let { "$it cm" } ?: "–")
@@ -430,11 +430,17 @@ class MainActivity : Activity() {
             val info = snapCond?.info ?: infoFromMap(m)
             val top = snapCond?.top ?: try { OpenMeteo.weather(info.topLat, info.topLon, info.topEle) } catch (e: Exception) { null }
             val base = snapCond?.base ?: try { OpenMeteo.weather(info.baseLat, info.baseLon, info.baseEle) } catch (e: Exception) { null }
+            val live = snapCond?.status ?: statusProviders.firstNotNullOfOrNull { p -> try { p.status(m.resort) } catch (e: Exception) { null } }
             fun t(w: Weather?) = w?.tempC?.let { "%.0fC".format(it) } ?: "?C"
+            val snowTop = live?.snowTopCm ?: top?.snowDepthCm
+            val snowBase = live?.snowBaseCm ?: base?.snowDepthCm
             val w = ArrayList<Gpx.Wpt>()
-            w += Gpx.Wpt(info.topLat, info.topLon, "TOP ${t(top)} SNOW${top?.snowDepthCm ?: "?"} NEW${top?.newSnow24hCm ?: "?"}")
-            w += Gpx.Wpt(info.baseLat, info.baseLon, "BASE ${t(base)} WIND${top?.windKmh?.toInt() ?: "?"}")
-            w += Gpx.Wpt(m.resort.lat, m.resort.lon, "LIFTS ${info.liftsTotal} RUNS ${info.runsTotal}")
+            // Waypoint names are what the watch shows: keep them short.
+            w += Gpx.Wpt(m.resort.lat, m.resort.lon,
+                if (live?.liftsOpen != null) "LIFTS ${live.liftsOpen}/${live.liftsTotal} OPEN" else "LIFTS ${info.liftsTotal} (NO STATUS)")
+            if (live?.kmOpen != null) w += Gpx.Wpt(info.baseLat + 0.0004, info.baseLon, "SLOPES ${live.kmOpen}/${live.kmTotal} KM")
+            w += Gpx.Wpt(info.topLat, info.topLon, "TOP ${t(top)} SNOW ${snowTop ?: "?"}CM W${top?.windKmh?.toInt() ?: "?"}")
+            w += Gpx.Wpt(info.baseLat, info.baseLon, "BASE ${t(base)} SNOW ${snowBase ?: "?"}CM NEW ${top?.newSnow24hCm ?: "?"}")
             val day = java.text.SimpleDateFormat("dd.MM", java.util.Locale.US).format(java.util.Date())
             val tg = target; val r = route
             val gpx: String; val nm: String

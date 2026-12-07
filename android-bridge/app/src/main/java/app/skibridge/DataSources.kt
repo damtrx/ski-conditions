@@ -196,7 +196,29 @@ object Liftie : StatusProvider {
 }
 
 /** Resort-specific scrapers get added here when a resort's own site has a status page. */
-val statusProviders: List<StatusProvider> = listOf(Liftie)
+/**
+ * skiresort.info snow report page: "6 of 14 lifts", "12 of 75 km of slopes", "50 cm top", "35 cm base".
+ * Counts only (not which lifts), reported by the resorts. Read for personal use, once per refresh.
+ */
+object SkiresortInfo : StatusProvider {
+    private val alias = mapOf("vitosha" to "vitosha-aleko-sofia")
+    private fun slug(s: String) = Translit.toAscii(s).lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+    override fun status(r: Resort): LiveStatus? {
+        val id = slug(r.name).let { alias[it] ?: it }
+        if (id.isBlank() || id == "ski-area") return null
+        val html = Http.get("https://www.skiresort.com/en/ski-resort/$id/snow-report/")
+        val text = html.replace(Regex("<[^>]+>"), " ").replace("&nbsp;", " ").replace(Regex("\\s+"), " ")
+        val lifts = Regex("(\\d+) of (\\d+) lifts").find(text) ?: return null
+        val km = Regex("(\\d+) of (\\d+) km of slopes").find(text)
+        val top = Regex("(\\d+) cm top").find(text)
+        val base = Regex("(\\d+) cm base").find(text)
+        return LiveStatus(lifts.groupValues[1].toInt(), lifts.groupValues[2].toInt(), null, null,
+            km?.groupValues?.get(1)?.toInt(), km?.groupValues?.get(2)?.toInt(),
+            top?.groupValues?.get(1)?.toInt(), base?.groupValues?.get(1)?.toInt(), "skiresort.info")
+    }
+}
+
+val statusProviders: List<StatusProvider> = listOf(Liftie, SkiresortInfo)
 
 /** Avalanche danger (European 1-5 scale). Returns null when no bulletin covers the resort. */
 data class Avalanche(val level: Int, val trend: Int, val ageHours: Int)

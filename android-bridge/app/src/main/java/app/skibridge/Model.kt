@@ -25,7 +25,9 @@ data class Weather(
     val newSnow24hCm: Int?,
 )
 
-data class LiveStatus(val liftsOpen: Int?, val liftsTotal: Int?, val runsOpen: Int?, val runsTotal: Int?)
+data class LiveStatus(val liftsOpen: Int?, val liftsTotal: Int?, val runsOpen: Int?, val runsTotal: Int?,
+                      val kmOpen: Int? = null, val kmTotal: Int? = null,
+                      val snowTopCm: Int? = null, val snowBaseCm: Int? = null, val source: String = "")
 
 data class Conditions(
     val info: ResortInfo,
