@@ -291,10 +291,8 @@ class MainActivity : Activity() {
             setBackgroundColor(Ui.SURFACE); setPadding(px(4), 0, px(4), 0)
             Ui.insets(this, top = false, bottom = true)
             addView(navBtn(R.drawable.ic_route, "Route") { pickLift() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn(R.drawable.ic_snow, "14 days") { openForecast() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chat, "Chat", chatBadge, main = true) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn(R.drawable.ic_cam, "Webcams") { openWebcams() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn(R.drawable.ic_terrain, "Resorts") { pickResort() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_snow, "14 days") { openForecast() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
         setExpanded(expanded())
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
