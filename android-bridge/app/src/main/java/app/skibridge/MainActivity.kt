@@ -53,7 +53,6 @@ class MainActivity : Activity() {
     private lateinit var tiles: List<Pair<TextView, TextView>>
     private lateinit var hint: TextView
     private lateinit var logText: TextView
-    private lateinit var secureBtn: TextView
     private lateinit var logPanel: View
     private var dp = 1f
     private var autoPick = true
@@ -124,8 +123,7 @@ class MainActivity : Activity() {
             addView(linkPill, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(linkBtn)
         }
         logText = text(11f, Color.rgb(150, 158, 170)).apply { typeface = Typeface.MONOSPACE; setPadding(0, px(6), 0, 0) }
-        secureBtn = text(13f, Color.rgb(0, 215, 255), bold = true).apply { setPadding(0, px(6), 0, px(2)); setOnClickListener { toggleSecure() } }
-        val logBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; addView(secureBtn); addView(logText) }
+        val logBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; addView(logText) }
         logPanel = logBox
         val labels = listOf("LIFTS", "RUNS", "SNOW", "TOP", "BASE", "NEW SNOW")
         tiles = labels.map { text(17f, Color.WHITE, bold = true).apply { text = "–"; maxLines = 1 } to text(10f, Color.rgb(140, 148, 160)).apply { text = it; letterSpacing = 0.06f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END } }
@@ -300,7 +298,6 @@ class MainActivity : Activity() {
         linkPill.text = SpannableStringBuilder("●  ").apply {
             setSpan(ForegroundColorSpan(dotColour), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); append(label); append("  ▾")
         }
-        secureBtn.text = "Secure pairing: " + (if (secureOn()) "ON" else "off") + "  (tap to change)"
         linkBtn.text = if (on) "Stop" else "Start link"
         linkBtn.background = round(if (on) Color.rgb(52, 58, 70) else Color.rgb(52, 199, 89), 20f)
         logText.text = (listOf(lines.firstOrNull() ?: "") + lines.drop(1) + listOfNotNull(sn?.error?.let { "note: $it" }))
@@ -323,14 +320,6 @@ class MainActivity : Activity() {
         t(5, c.top?.newSnow24hCm?.let { "$it cm" } ?: "–")
         tiles[3].second.text = "TOP " + (i.topEle?.let { "${it.toInt()} M" } ?: "") + (c.top?.windKmh?.let { " · ${it.toInt()} KM/H" } ?: "")
         tiles[4].second.text = "BASE " + (i.baseEle?.let { "${it.toInt()} M" } ?: "")
-    }
-
-    private fun secureOn() = getSharedPreferences("ski", 0).getBoolean("securePairing", false)
-    private fun toggleSecure() {
-        getSharedPreferences("ski", 0).edit().putBoolean("securePairing", !secureOn()).apply()
-        if (BridgeService.running) { BridgeService.stop(this); main.postDelayed({ BridgeService.start(this); renderLink() }, 800) }
-        toast(if (secureOn()) "Secure pairing on: the watch will ask to pair" else "Secure pairing off")
-        renderLink()
     }
 
     // --- small view helpers

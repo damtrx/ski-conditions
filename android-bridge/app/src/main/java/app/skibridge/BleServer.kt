@@ -46,10 +46,6 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
             lastEvent = if (up) "watch linked, waiting for it to subscribe" else "watch link closed"
             log((if (up) "connect " else "disconnect ") + short(device) + " bond=" + bondName(device) + (if (status != 0) " status=$status" else ""))
             if (!up) synchronized(subscribers) { subscribers.remove(device) }
-            if (up && secure && device.bondState == BluetoothDevice.BOND_NONE) main.postDelayed({
-                val ok = try { device.createBond() } catch (e: Exception) { false }
-                log("pair request " + short(device) + if (ok) "" else " refused")
-            }, 1500)
             // The controller stops a connectable advert when a central connects. The watch's search
             // connects, drops and scans again, so turn the SAME advertising set back on. Starting a new
             // advert would give the phone a new random address, and the watch would lose it.
@@ -95,7 +91,6 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
     }
 
     var onSubscribed: (() -> Unit)? = null
-    private var secure = false
     @Volatile var lastEvent = "advertising"
 
     private var advSet: AdvertisingSet? = null
@@ -134,13 +129,8 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
             BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_READ,
             BluetoothGattCharacteristic.PERMISSION_READ
         )
-        // Secure mode: the phone asks a new, unpaired central to pair (bond) right after it connects.
-        // (v0.4 blocked the subscription until paired instead; the watch just gave up after 7 s.)
-        val secure = ctx.getSharedPreferences("ski", 0).getBoolean("securePairing", false)
-        log(if (secure) "secure pairing ON" else "secure pairing off")
         dataChar.addDescriptor(BluetoothGattDescriptor(CCCD,
             BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE))
-        this.secure = secure
         service.addCharacteristic(dataChar)
         server?.addService(service)
 
