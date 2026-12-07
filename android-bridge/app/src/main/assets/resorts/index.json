@@ -1,1 +1,254 @@
-[]
+[
+{
+"id": "bdd08a03378f40f323db3efc27d51bafea12c040",
+"name": "BANSKO",
+"lat": 41.78352,
+"lon": 23.44669,
+"country": "BG",
+"runs": 42,
+"lifts": 20
+},
+{
+"id": "00cef46a6e554405be1a11049611b92c33d39bd6",
+"name": "BEKLEMETO",
+"lat": 42.78615,
+"lon": 24.6242,
+"country": "BG",
+"runs": 2,
+"lifts": 2
+},
+{
+"id": "83e2986d93baffd731e1cb4cb5e0fe59145453ec",
+"name": "BERKOVITSA",
+"lat": 43.18756,
+"lon": 23.0772,
+"country": "BG",
+"runs": 0,
+"lifts": 1
+},
+{
+"id": "c32e64673614d65c65f0123491f1976f62e9a55c",
+"name": "BOROVETS",
+"lat": 42.23804,
+"lon": 23.59575,
+"country": "BG",
+"runs": 53,
+"lifts": 14
+},
+{
+"id": "7f6dcead259cd656090dee35b1462e9b211cf93f",
+"name": "BUZLUDZHA",
+"lat": 42.73747,
+"lon": 25.40005,
+"country": "BG",
+"runs": 3,
+"lifts": 2
+},
+{
+"id": "fa4d4c83f03ad3a4c29584e3c8a664bc0ee36fd6",
+"name": "BYALA CHERKVA",
+"lat": 41.93536,
+"lon": 24.67392,
+"country": "BG",
+"runs": 0,
+"lifts": 1
+},
+{
+"id": "c3378a01cd82df18649a526852ed52c918a9290f",
+"name": "CHEPELARE, TSCHEPELARE, CHEPELARE, TCHEPELARE, CEPELARE, CEPELARE",
+"lat": 41.70132,
+"lon": 24.67107,
+"country": "BG",
+"runs": 10,
+"lifts": 1
+},
+{
+"id": "87ec0b79bdc164d18eb8b21939e42ab899e56cdd",
+"name": "DOBRINISHTE",
+"lat": 41.7487,
+"lon": 23.53748,
+"country": "BG",
+"runs": 7,
+"lifts": 5
+},
+{
+"id": "f7bd9927ec075a1a5aed44fbe671a2597f67acfe",
+"name": "GOVEDARTSI",
+"lat": 42.23634,
+"lon": 23.46403,
+"country": "BG",
+"runs": 2,
+"lifts": 1
+},
+{
+"id": "386476418f79c556d39c72a9e38403b1bf381fbf",
+"name": "KARTALA",
+"lat": 42.0299,
+"lon": 23.35448,
+"country": "BG",
+"runs": 1,
+"lifts": 1
+},
+{
+"id": "4954b87d7ac6579c26193eba2b9e2e001c549c5e",
+"name": "MALYOVITSA",
+"lat": 42.21079,
+"lon": 23.38996,
+"country": "BG",
+"runs": 10,
+"lifts": 5
+},
+{
+"id": "85cc1c8e5c2d811eb4df5c0b61e930ffdc9914dc",
+"name": "OFELIITE, OPHELII",
+"lat": 42.59931,
+"lon": 23.23411,
+"country": "BG",
+"runs": 0,
+"lifts": 2
+},
+{
+"id": "0cc7cbb2f54d069b1915c140f851f89a5a1d13ae",
+"name": "OSOGOVO",
+"lat": 42.19599,
+"lon": 22.61903,
+"country": "BG",
+"runs": 2,
+"lifts": 1
+},
+{
+"id": "6061d322d4f454df35aa4052f5cfcaaef53f4abe",
+"name": "PAMPOROVO",
+"lat": 41.64517,
+"lon": 24.68019,
+"country": "BG",
+"runs": 30,
+"lifts": 14
+},
+{
+"id": "9ccb8eae856163c3da9b4073f522961141b7a279",
+"name": "PANICHISHTE",
+"lat": 42.22784,
+"lon": 23.32175,
+"country": "BG",
+"runs": 1,
+"lifts": 2
+},
+{
+"id": "6a1b3c9b2ea0cf0b2c52335920ca8872eaf19a92",
+"name": "PISTA H. \"ZDRAVETS\" - MALKA",
+"lat": 42.00365,
+"lon": 24.69335,
+"country": "BG",
+"runs": 1,
+"lifts": 1
+},
+{
+"id": "57db4cb6c2780c337b007d4ef5f00176bc01c309",
+"name": "RAZLOG",
+"lat": 41.86391,
+"lon": 23.34049,
+"country": "BG",
+"runs": 1,
+"lifts": 1
+},
+{
+"id": "2a2f0a16ea83a226a7b6902fb0455dc376bde9e0",
+"name": "SEMKOVO",
+"lat": 42.04438,
+"lon": 23.53508,
+"country": "BG",
+"runs": 8,
+"lifts": 6
+},
+{
+"id": "022bfb77cff745839bb01f2f48473c37",
+"name": "SKI AREA",
+"lat": 42.78483,
+"lon": 25.95991,
+"country": "BG",
+"runs": 1,
+"lifts": 1
+},
+{
+"id": "7975bfbcdcf364f73aa51aa15b02421d5695d5e1",
+"name": "SKI AREA",
+"lat": 41.99631,
+"lon": 24.68771,
+"country": "BG",
+"runs": 1,
+"lifts": 2
+},
+{
+"id": "b04223e03c144fd88ab75c435d78b532",
+"name": "SKI AREA",
+"lat": 41.9303,
+"lon": 24.6864,
+"country": "BG",
+"runs": 1,
+"lifts": 1
+},
+{
+"id": "be5b7337135d42728d1243aaf98b894b",
+"name": "SKI AREA",
+"lat": 43.40522,
+"lon": 27.56596,
+"country": "BG",
+"runs": 1,
+"lifts": 1
+},
+{
+"id": "cd6d2ea16d64476a8717ce8d84975362",
+"name": "SKI AREA",
+"lat": 42.60069,
+"lon": 23.24324,
+"country": "BG",
+"runs": 1,
+"lifts": 1
+},
+{
+"id": "d8847141ced34d75859166a3fe49d175",
+"name": "SKI AREA",
+"lat": 42.74519,
+"lon": 25.33471,
+"country": "BG",
+"runs": 1,
+"lifts": 1
+},
+{
+"id": "5b642855b571f4ab14f4a54dcf080c20aceca209",
+"name": "UZANA",
+"lat": 42.74928,
+"lon": 25.23141,
+"country": "BG",
+"runs": 3,
+"lifts": 1
+},
+{
+"id": "ffbc1bf59d6380ebf6bed920e4a4f1bc579e63c6",
+"name": "VETROVALA",
+"lat": 42.58719,
+"lon": 23.23323,
+"country": "BG",
+"runs": 0,
+"lifts": 2
+},
+{
+"id": "82a0812ebad8ad4f78cd5d850dc5cc456370c88f",
+"name": "VITOSHA",
+"lat": 42.57632,
+"lon": 23.29042,
+"country": "BG",
+"runs": 17,
+"lifts": 11
+},
+{
+"id": "d0503b9ea9e794dc97f6dc50e28c271092c75442",
+"name": "ZDRAVETS, PISTA H. \"ZDRAVETS\" - GOLYAMA",
+"lat": 42.00516,
+"lon": 24.68995,
+"country": "BG",
+"runs": 1,
+"lifts": 0
+}
+]
