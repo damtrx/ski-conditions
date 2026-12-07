@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Join a ski group · SnowSlope-DEV</title>
+<style>
+ body{margin:0;font-family:system-ui,sans-serif;background:#0f1115;color:#fff;display:flex;min-height:100vh;align-items:center;justify-content:center}
+ .c{max-width:360px;padding:28px;text-align:center}
+ .code{font-size:40px;letter-spacing:6px;font-weight:700;margin:12px 0 20px;color:#7dd3fc}
+ a.b{display:block;padding:15px;border-radius:24px;background:#2e8bff;color:#fff;text-decoration:none;font-weight:600;margin:10px 0}
+ a.s{background:#20242c}
+ p{color:#969eac;font-size:14px;line-height:1.5}
+</style></head><body><div class="c">
+ <h2>Join my ski group</h2>
+ <div class="code" id="code">······</div>
+ <a class="b" id="open" href="#">Open in SnowSlope-DEV</a>
+ <a class="b s" href="https://github.com/damtrx/ski-conditions/releases/download/latest/SnowSlope-DEV.apk">Get the app (Android)</a>
+ <p>No app yet? Install it, then tap this link again, or open ☰ › Friends &amp; chat and enter the code.</p>
+</div>
+<script>
+ var code = (location.pathname.split('/').filter(Boolean)[1] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+ document.getElementById('code').textContent = code || '?';
+ var android = /Android/i.test(navigator.userAgent);
+ var href = android
+   ? 'intent://join/' + code + '#Intent;scheme=snowslope;package=app.snowslopedev;end'
+   : 'snowslope://join/' + code;
+ document.getElementById('open').href = href;
+ if (code && android) location.href = href;   // straight into the app when it's installed
+</script></body></html>

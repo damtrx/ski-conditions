@@ -27,6 +27,17 @@ class ChatActivity : Activity() {
     private lateinit var root: LinearLayout
     private var reg: ListenerRegistration? = null
     private val clock = SimpleDateFormat("HH:mm", Locale.US)
+    /** Code from an invite link (https://snowslope-dev.web.app/j/CODE or snowslope://join/CODE). */
+    private var linkCode: String? = null
+
+    companion object {
+        const val LINK = "https://snowslope-dev.web.app/j/"
+        fun codeFrom(i: Intent?): String? {
+            val u = i?.data ?: return null
+            val c = u.lastPathSegment ?: u.getQueryParameter("c") ?: return null
+            return c.uppercase().filter { it.isLetterOrDigit() }.takeIf { it.length in 4..10 }
+        }
+    }
 
     private fun px(v: Int) = (v * dp).toInt()
     private fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r * dp }
@@ -49,7 +60,32 @@ class ChatActivity : Activity() {
         window.statusBarColor = MainActivity.BG; window.navigationBarColor = MainActivity.BG
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MainActivity.BG); setPadding(px(16), px(16), px(16), px(16)) }
         setContentView(root)
-        Chat.signIn(this) { uid -> if (uid == null) toast("Couldn't sign in. Is Anonymous sign-in on in Firebase?"); render() }
+        linkCode = codeFrom(intent)
+        Chat.signIn(this) { uid -> if (uid == null) toast("Couldn't sign in. Check your internet."); render(); handleLink() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        codeFrom(intent)?.let { linkCode = it; render(); handleLink() }
+    }
+
+    /** Opened from an invite link: join right away when we know your name, else prefill the code. */
+    private fun handleLink() {
+        val c = linkCode ?: return
+        val cur = Chat.code(this)
+        if (cur == c) { linkCode = null; return }
+        val hasName = Chat.myName(this) != "Skier"
+        if (cur != null) {
+            AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Switch group?")
+                .setMessage("You're in group $cur. Leave it and join $c?")
+                .setPositiveButton("Join $c") { _, _ -> Chat.leave(this); if (hasName) joinLink(c) else render() }
+                .setNegativeButton("Stay") { _, _ -> linkCode = null }.show()
+        } else if (hasName) joinLink(c)
+    }
+
+    private fun joinLink(c: String) = Chat.join(this, c) { err ->
+        linkCode = null
+        if (err != null) toast(err) else { toast("Joined the group"); render() }
     }
 
     override fun onDestroy() { reg?.remove(); super.onDestroy() }
@@ -65,9 +101,12 @@ class ChatActivity : Activity() {
     private fun renderJoin() {
         val name = field("Your name", if (Chat.myName(this) == "Skier") "" else Chat.myName(this))
         val group = field("Group name, e.g. Bansko crew")
-        val codeF = field("Invite code").apply { isAllCaps = true }
+        val codeF = field("Invite code", linkCode ?: "").apply { isAllCaps = true }
         fun saveName(): Boolean { val n = name.text.toString().trim(); if (n.isEmpty()) { toast("Enter your name"); return false }; Chat.setName(this, n); return true }
-        root.addView(text(14f, MainActivity.MUTED).apply { text = "Make a group and share its code, or join a friend's group with their code."; setPadding(0, px(6), 0, px(14)) })
+        root.addView(text(14f, MainActivity.MUTED).apply {
+            text = if (linkCode != null) "You were invited to group $linkCode. Enter your name and tap Join."
+                   else "Make a group and send the invite link, or join a friend's group with their code."
+            setPadding(0, px(6), 0, px(14)) })
         root.addView(name, lp(10))
         root.addView(text(13f, MainActivity.MUTED, true).apply { text = "NEW GROUP" }, lp(6))
         root.addView(group, lp(8))
@@ -79,7 +118,7 @@ class ChatActivity : Activity() {
         root.addView(codeF, lp(8))
         root.addView(button("Join", Color.rgb(52, 58, 70)) {
             if (!saveName()) return@button
-            Chat.join(this, codeF.text.toString()) { err -> if (err != null) toast(err) else render() }
+            Chat.join(this, codeF.text.toString()) { err -> linkCode = null; if (err != null) toast(err) else render() }
         }, lp(0))
     }
 
@@ -134,7 +173,7 @@ class ChatActivity : Activity() {
     private fun share(code: String) {
         val i = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "Join my ski group in SnowSlope-DEV: open Friends (☰ menu) › Join with a code › $code")
+            putExtra(Intent.EXTRA_TEXT, "Join my ski group in SnowSlope-DEV: $LINK$code\n(or ☰ › Friends & chat › code $code)")
         }
         startActivity(Intent.createChooser(i, "Invite friends"))
     }
