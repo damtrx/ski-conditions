@@ -33,51 +33,51 @@
   <div id="suuntoplus">
 
     <!-- Resort name -->
-    <div id="rname" class="sp-t-m" style="top:9%;left:10%;width:80%;height:9%;text-align:center;color:#00D7FF;">SKI CONDITIONS</div>
+    <div id="rname" class="sp-t-m" style="top:6%;left:10%;width:80%;height:9%;text-align:center;color:#00D7FF;">SKI CONDITIONS</div>
 
     <!-- Row 1: lifts | runs -->
-    <div class="sp-t-s" style="top:20%;left:8%;width:42%;height:6%;text-align:center;">LIFTS</div>
-    <div class="sp-t-s" style="top:20%;left:50%;width:42%;height:6%;text-align:center;">RUNS</div>
-    <div class="sp-d-m f-num" style="top:26%;left:6%;width:44%;height:14%;text-align:center;">
+    <div class="sp-t-s" style="top:15%;left:8%;width:42%;height:8%;text-align:center;">LIFTS</div>
+    <div class="sp-t-s" style="top:15%;left:50%;width:42%;height:8%;text-align:center;">RUNS</div>
+    <div class="sp-d-s f-num" style="top:22%;left:6%;width:44%;height:18%;text-align:center;">
       <eval input="Zapp/{zapp_index}/Output/liftsOpen" outputFormat="Count_Twodigits" default="--" />/<eval input="Zapp/{zapp_index}/Output/liftsTotal" outputFormat="Count_Twodigits" default="--" />
     </div>
-    <div class="sp-d-m f-num" style="top:26%;left:50%;width:44%;height:14%;text-align:center;">
+    <div class="sp-d-s f-num" style="top:22%;left:50%;width:44%;height:18%;text-align:center;">
       <eval input="Zapp/{zapp_index}/Output/runsOpen" outputFormat="Count_Twodigits" default="--" />/<eval input="Zapp/{zapp_index}/Output/runsTotal" outputFormat="Count_Twodigits" default="--" />
     </div>
 
-    <div style="top:41%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
+    <div style="top:40.5%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
 
     <!-- Row 2: snow top | base | new -->
-    <div class="sp-t-s" style="top:43%;left:4%;width:31%;height:6%;text-align:center;">TOP cm</div>
-    <div class="sp-t-s" style="top:43%;left:35%;width:30%;height:6%;text-align:center;">BASE cm</div>
-    <div class="sp-t-s" style="top:43%;left:65%;width:31%;height:6%;text-align:center;color:#00D7FF;">NEW 24h</div>
-    <div class="sp-d-s f-num" style="top:49%;left:4%;width:31%;height:14%;text-align:center;">
+    <div class="sp-t-s" style="top:41.5%;left:4%;width:31%;height:8%;text-align:center;">TOP cm</div>
+    <div class="sp-t-s" style="top:41.5%;left:35%;width:30%;height:8%;text-align:center;">BASE cm</div>
+    <div class="sp-t-s" style="top:41.5%;left:65%;width:31%;height:8%;text-align:center;color:#00D7FF;">NEW 24h</div>
+    <div class="sp-d-s f-num" style="top:48%;left:4%;width:31%;height:18%;text-align:center;">
       <eval input="Zapp/{zapp_index}/Output/snowTop" outputFormat="Count_Threedigits" default="--" />
     </div>
-    <div class="sp-d-s f-num" style="top:49%;left:35%;width:30%;height:14%;text-align:center;">
+    <div class="sp-d-s f-num" style="top:48%;left:35%;width:30%;height:18%;text-align:center;">
       <eval input="Zapp/{zapp_index}/Output/snowBase" outputFormat="Count_Threedigits" default="--" />
     </div>
-    <div class="sp-d-s f-num" style="top:49%;left:65%;width:31%;height:14%;text-align:center;color:#00D7FF;">
+    <div class="sp-d-s f-num" style="top:48%;left:65%;width:31%;height:18%;text-align:center;color:#00D7FF;">
       <eval input="Zapp/{zapp_index}/Output/newSnow" outputFormat="Count_Threedigits" default="--" />
     </div>
 
-    <div style="top:64%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
+    <div style="top:66%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
 
     <!-- Row 3: temp top | temp base | wind -->
-    <div class="sp-t-s" style="top:66%;left:8%;width:28%;height:6%;text-align:center;">T TOP</div>
-    <div class="sp-t-s" style="top:66%;left:36%;width:28%;height:6%;text-align:center;">T BASE</div>
-    <div class="sp-t-s" style="top:66%;left:64%;width:28%;height:6%;text-align:center;">WIND</div>
-    <div class="sp-d-s f-num" style="top:72%;left:8%;width:28%;height:12%;text-align:center;">
+    <div class="sp-t-s" style="top:67%;left:8%;width:28%;height:8%;text-align:center;">T TOP</div>
+    <div class="sp-t-s" style="top:67%;left:36%;width:28%;height:8%;text-align:center;">T BASE</div>
+    <div class="sp-t-s" style="top:67%;left:64%;width:28%;height:8%;text-align:center;">WIND</div>
+    <div class="sp-d-s f-num" style="top:71%;left:8%;width:28%;height:17%;text-align:center;">
       <eval input="Zapp/{zapp_index}/Output/tempTopK" outputFormat="Temperature_Fourdigits" default="--" />
     </div>
-    <div class="sp-d-s f-num" style="top:72%;left:36%;width:28%;height:12%;text-align:center;">
+    <div class="sp-d-s f-num" style="top:71%;left:36%;width:28%;height:17%;text-align:center;">
       <eval input="Zapp/{zapp_index}/Output/tempBaseK" outputFormat="Temperature_Fourdigits" default="--" />
     </div>
-    <div class="sp-d-s f-num" style="top:72%;left:64%;width:28%;height:12%;text-align:center;">
+    <div class="sp-d-s f-num" style="top:71%;left:64%;width:28%;height:17%;text-align:center;">
       <eval input="Zapp/{zapp_index}/Output/windTop" outputFormat="Count_Threedigits" default="--" />
     </div>
 
     <!-- Connection / data state -->
-    <div id="state" class="sp-t-s" style="top:86%;left:20%;width:60%;height:6%;text-align:center;color:#888888;">WAITING FOR PHONE</div>
+    <div id="state" class="sp-t-s" style="top:90%;left:20%;width:60%;height:7%;text-align:center;color:#888888;">WAITING FOR PHONE</div>
   </div>
 </uiView>

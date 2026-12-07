@@ -2,7 +2,7 @@
   "name": "Ski Conditions",
   "version": "0.1",
   "author": "Master",
-  "description": "Nearest ski resort: lifts and runs open, snow, new snow, temperature and wind. Data comes from the SkiBridge Android app over Bluetooth.",
+  "description": "Nearest ski resort: lifts, runs, snow, weather via phone.",
   "type": "device",
   "usage": "workout",
   "modificationTime": 1796637600,
