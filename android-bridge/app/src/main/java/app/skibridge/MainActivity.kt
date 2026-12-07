@@ -38,7 +38,7 @@ class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var map: MapView
-    private lateinit var top: TextView
+    private lateinit var topText: TextView
     private lateinit var info: TextView
     private lateinit var bridgeBtn: Button
     private var me: Marker? = null
@@ -75,7 +75,7 @@ class MainActivity : Activity() {
             controller.setZoom(14.0)
             controller.setCenter(GeoPoint(41.80, 23.45))
         }
-        top = TextView(this).apply {
+        topText = TextView(this).apply {
             setBackgroundColor(Color.argb(200, 0, 0, 0)); setTextColor(Color.WHITE); textSize = 18f
             setPadding(pad, pad * 3, pad, pad); text = "Finding you…"
         }
@@ -98,7 +98,7 @@ class MainActivity : Activity() {
         }
         setContentView(FrameLayout(this).apply {
             addView(this@MainActivity.map as android.view.View, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(top, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
+            addView(topText, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
             addView(bottom, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         })
 
@@ -112,7 +112,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) startLocation()
-        else top.text = "SkiBridge needs location permission."
+        else topText.text = "SkiBridge needs location permission."
     }
 
     override fun onResume() {
@@ -153,14 +153,14 @@ class MainActivity : Activity() {
 
     private fun autoResort(l: Location) {
         if (loading) return
-        loading = true; top.text = "Looking for ski areas near you…"
+        loading = true; topText.text = "Looking for ski areas near you…"
         io.execute {
             try {
                 val near = SkiData.nearbyResorts(l.latitude, l.longitude, 25_000).firstOrNull()?.first
                 val m = near?.let { SkiData.load(this, it) }
-                main.post { loading = false; if (m != null) show(m) else top.text = "No ski area within 25 km. Tap Resorts." }
+                main.post { loading = false; if (m != null) show(m) else topText.text = "No ski area within 25 km. Tap Resorts." }
             } catch (e: Exception) {
-                main.post { loading = false; top.text = "Can't reach OpenStreetMap: ${e.message}" }
+                main.post { loading = false; topText.text = "Can't reach OpenStreetMap: ${e.message}" }
             }
         }
     }
@@ -220,7 +220,7 @@ class MainActivity : Activity() {
                 if (current === t) sb.append(" · you're on it")
             }
         }
-        top.text = sb.toString()
+        topText.text = sb.toString()
     }
 
     private fun pickLift() {
