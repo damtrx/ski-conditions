@@ -97,9 +97,12 @@ class MainActivity : Activity() {
         window.navigationBarColor = BG
 
         map = MapView(this).apply {
-            setTileSource(org.osmdroid.tileprovider.tilesource.XYTileSource("CartoLight", 0, 19, 256, ".png",
-                arrayOf("https://a.basemaps.cartocdn.com/rastertiles/voyager/", "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-                        "https://c.basemaps.cartocdn.com/rastertiles/voyager/"), "© OpenStreetMap contributors © CARTO"))
+            setTileSource(TileSourceFactory.MAPNIK)
+            // Calm the OSM map down (mostly grey, a bit lighter) so the coloured pistes stand out. No API key needed.
+            overlayManager.tilesOverlay.setColorFilter(android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply {
+                setSaturation(0.2f)
+                postConcat(android.graphics.ColorMatrix(floatArrayOf(0.85f, 0f, 0f, 0f, 38f, 0f, 0.85f, 0f, 0f, 38f, 0f, 0f, 0.85f, 0f, 38f, 0f, 0f, 0f, 1f, 0f)))
+            }))
             isTilesScaledToDpi = true
             setMultiTouchControls(true)
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
@@ -218,7 +221,7 @@ class MainActivity : Activity() {
                 1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget()
                 4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SkiBridge")
-                    .setMessage("Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap. Base map © CARTO. Weather: Open-Meteo. Lift status and webcams: skiresort.info.")
+                    .setMessage("Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap. Weather: Open-Meteo. Lift status and webcams: skiresort.info.")
                     .setPositiveButton("OK", null).show()
             }
             true
