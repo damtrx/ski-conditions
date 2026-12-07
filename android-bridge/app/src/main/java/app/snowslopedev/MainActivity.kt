@@ -50,6 +50,13 @@ class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var map: MapView
+    private lateinit var wx: WeatherLayer
+    private lateinit var wxPanel: LinearLayout
+    private lateinit var wxChips: LinearLayout
+    private lateinit var wxLegend: WeatherLayer.Legend
+    private lateinit var wxTime: TextView
+    private lateinit var wxValue: TextView
+    private lateinit var wxSeek: android.widget.SeekBar
     private lateinit var title: TextView
     private lateinit var where: TextView
     private lateinit var routeText: TextView
@@ -152,6 +159,15 @@ class MainActivity : Activity() {
             controller.setZoom(14.0)
             controller.setCenter(GeoPoint(41.80, 23.45))
         }
+        // Weather layer (colour field + wind streaks), under the pistes and markers added later
+        wx = WeatherLayer(this, map)
+        map.overlays.add(0, wx)
+        map.addMapListener(org.osmdroid.events.DelayedMapListener(object : org.osmdroid.events.MapListener {
+            override fun onScroll(e: org.osmdroid.events.ScrollEvent?): Boolean { wx.refresh(); renderWx(); return false }
+            override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean { wx.refresh(); renderWx(); return false }
+        }, 600))
+        wx.listener = { renderWx() }
+        buildWxPanel()
 
         // Top bar: menu, resort (tap to change) + where you are + route, webcams
         title = text(19f, Color.WHITE, bold = true).apply { text = "Finding you…  ▾"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
@@ -176,6 +192,7 @@ class MainActivity : Activity() {
         val fabs = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(northBtn)
+            addView(fab(R.drawable.ic_layers) { if (wx.layer == null) setWxLayer(WeatherLayer.Layer.WIND) else setWxLayer(null) })
             addView(fab(R.drawable.ic_my_location) { here?.let { map.controller.animateTo(GeoPoint(it.latitude, it.longitude)) } ?: toast("Waiting for GPS") })
             addView(fab(R.drawable.ic_fit) { fitResort() })
             addView(fab(R.drawable.ic_add) { map.controller.zoomIn() })
@@ -288,7 +305,11 @@ class MainActivity : Activity() {
             // below the status bar (the map itself runs edge to edge)
             addView(FrameLayout(this@MainActivity).apply {
                 Ui.insets(this, top = true, bottom = false)
-                addView(topCard, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(12), px(8), px(12), 0) })
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(topCard)
+                    addView(wxPanel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8) })
+                }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(12), px(8), px(12), 0) })
             }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
             friendStrip = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
             addView(friendStrip, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.BOTTOM).apply { setMargins(px(12), 0, 0, px(28)) })
@@ -398,6 +419,7 @@ class MainActivity : Activity() {
         super.onResume(); map.onResume()
         BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
         visible = true; showFriends(); listenChat()
+        wx.paused = false; map.invalidate()
         Updater.check(this)
         updateCompass()
         // GPS only while the map is on screen (the watch link service keeps its own, slower when far from resorts)
@@ -406,10 +428,69 @@ class MainActivity : Activity() {
         renderLink()
     }
     override fun onPause() {
-        visible = false; BridgeService.listener = null; friendsRegs.forEach { it.remove() }; friendsRegs = emptyList(); msgRegs.forEach { it.remove() }; msgRegs = emptyList()
+        visible = false; wx.paused = true; BridgeService.listener = null; friendsRegs.forEach { it.remove() }; friendsRegs = emptyList(); msgRegs.forEach { it.remove() }; msgRegs = emptyList()
         updateCompass()
         (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         map.onPause(); super.onPause()
+    }
+
+    // --- weather on the map ---
+    private fun buildWxPanel() {
+        wxChips = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        for (l in WeatherLayer.Layer.values()) wxChips.addView(Ui.text(this, 13f, Ui.ON, 600).apply {
+            text = l.title; tag = l; gravity = Gravity.CENTER; setPadding(px(12), px(6), px(12), px(6))
+            isClickable = true; setOnClickListener { setWxLayer(l) }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
+        wxLegend = WeatherLayer.Legend(this)
+        wxTime = text(12f, Color.WHITE, bold = true)
+        wxValue = text(12f, MUTED).apply { gravity = Gravity.END; maxLines = 1 }
+        wxSeek = android.widget.SeekBar(this).apply {
+            max = WeatherLayer.HOURS - 1
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, user: Boolean) { if (user) wx.setHour(p) }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
+            })
+        }
+        wxPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = round(Color.argb(235, 24, 27, 33), 20f); elevation = px(6).toFloat()
+            setPadding(px(10), px(8), px(10), px(6)); visibility = View.GONE
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(android.widget.HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled = false; addView(wxChips) },
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(Ui.iconButton(this@MainActivity, R.drawable.ic_remove, MUTED) { setWxLayer(null) }.apply { rotation = 45f },
+                    LinearLayout.LayoutParams(px(36), px(36)))
+            })
+            addView(wxLegend, LinearLayout.LayoutParams(MATCH_PARENT, px(18)).apply { topMargin = px(8) })
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(px(2), px(6), px(2), 0)
+                addView(wxTime); addView(wxValue, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(8) })
+            })
+            addView(wxSeek, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        getSharedPreferences("ui", 0).getString("wx", null)?.let { n -> WeatherLayer.Layer.values().find { it.name == n }?.let { map.post { setWxLayer(it) } } }
+    }
+
+    private fun setWxLayer(l: WeatherLayer.Layer?) {
+        getSharedPreferences("ui", 0).edit().putString("wx", l?.name).apply()
+        wx.setLayer(l); renderWx()
+    }
+
+    private fun renderWx() {
+        if (!::wxPanel.isInitialized) return
+        val l = wx.layer
+        wxPanel.visibility = if (l == null) View.GONE else View.VISIBLE
+        if (l == null) return
+        for (i in 0 until wxChips.childCount) {
+            val c = wxChips.getChildAt(i) as TextView; val on = c.tag == l
+            c.background = round(if (on) Ui.PRIMARY_C else Ui.SURFACE_TOP, 16f); c.setTextColor(if (on) Ui.ON_PRIMARY_C else Ui.ON)
+        }
+        wxLegend.scale = wx.scale(l)
+        wxSeek.max = (wx.hours - 1).coerceAtLeast(1); wxSeek.progress = wx.hour
+        wxTime.text = wx.error ?: wx.timeLabel()
+        val c = map.mapCenter
+        wxValue.text = wx.describe(GeoPoint(c.latitude, c.longitude))?.let { "Map centre: $it" } ?: if (wx.isLoading) "Loading weather…" else ""
     }
 
     /** Nearest friends as chips: arrow (turned by the compass, so it points the way to go), name, distance. */
