@@ -1,0 +1,93 @@
+package app.skibridge
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
+import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.TextView
+
+/** One look for every screen: Material 3 style dark surfaces, rounded shapes, tonal buttons. */
+object Ui {
+    // Surfaces (darkest -> lightest)
+    val BG = Color.rgb(13, 16, 21)
+    val SURFACE = Color.rgb(20, 24, 31)
+    val SURFACE_HI = Color.rgb(29, 34, 43)
+    val SURFACE_TOP = Color.rgb(39, 45, 56)
+    val OUTLINE = Color.rgb(52, 59, 72)
+    // Content
+    val ON = Color.rgb(232, 236, 243)
+    val MUTED = Color.rgb(154, 163, 178)
+    // Brand
+    val PRIMARY = Color.rgb(96, 165, 250)
+    val PRIMARY_C = Color.rgb(28, 54, 92)
+    val ON_PRIMARY_C = Color.rgb(214, 230, 255)
+    val FRIEND = Color.rgb(255, 79, 216)
+    val SNOW = Color.rgb(125, 211, 252)
+    val DANGER = Color.rgb(255, 138, 128)
+    val DANGER_C = Color.rgb(74, 30, 34)
+
+    fun weight(w: Int): Typeface =
+        if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.create("sans-serif", Typeface.NORMAL), w, false)
+        else if (w >= 500) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+
+    fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
+    fun shape(c: Context, color: Int, radius: Int, stroke: Int = 0) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(c, radius).toFloat(); if (stroke != 0) setStroke(dp(c, 1), stroke)
+    }
+    /** Ripple on a rounded background. */
+    fun pressable(c: Context, color: Int, radius: Int, stroke: Int = 0) =
+        RippleDrawable(ColorStateList.valueOf(Color.argb(40, 255, 255, 255)), shape(c, color, radius, stroke), null)
+
+    fun text(c: Context, size: Float, color: Int = ON, w: Int = 400) = TextView(c).apply {
+        textSize = size; setTextColor(color); typeface = weight(w); includeFontPadding = false
+    }
+    /** Section label: small, spaced, muted. */
+    fun label(c: Context, t: String) = text(c, 11f, MUTED, 600).apply { text = t.uppercase(); letterSpacing = 0.1f }
+
+    /** Filled (primary), tonal (secondary) and danger buttons, 48 dp tall, fully rounded. */
+    fun button(c: Context, t: String, kind: Int = 0, f: () -> Unit) = text(c, 15f, when (kind) { 0 -> Color.rgb(8, 22, 44); 2 -> DANGER; else -> ON }, 600).apply {
+        text = t; gravity = Gravity.CENTER; minHeight = dp(c, 48)
+        setPadding(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 12))
+        background = pressable(c, when (kind) { 0 -> PRIMARY; 2 -> DANGER_C; else -> SURFACE_TOP }, 24)
+        isClickable = true; setOnClickListener { f() }
+    }
+    fun field(c: Context, hint: String, value: String = "") = EditText(c).apply {
+        this.hint = hint; setText(value); setTextColor(ON); setHintTextColor(MUTED); textSize = 16f
+        background = shape(c, SURFACE_HI, 16, OUTLINE); setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14)); setSingleLine()
+    }
+    /** Round avatar with an initial, colour picked from the name. */
+    fun avatar(c: Context, name: String, size: Int = 40) = text(c, size * 0.42f, Color.WHITE, 600).apply {
+        text = name.trim().take(1).uppercase().ifEmpty { "?" }; gravity = Gravity.CENTER
+        val hues = intArrayOf(Color.rgb(59, 130, 246), Color.rgb(236, 72, 153), Color.rgb(16, 185, 129), Color.rgb(245, 158, 11),
+            Color.rgb(139, 92, 246), Color.rgb(239, 68, 68), Color.rgb(20, 184, 166))
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(hues[Math.abs(name.hashCode()) % hues.size]) }
+        layoutParams = android.view.ViewGroup.LayoutParams(dp(c, size), dp(c, size))
+    }
+    fun badge(c: Context) = text(c, 11f, Color.WHITE, 700).apply {
+        gravity = Gravity.CENTER; minWidth = dp(c, 20); setPadding(dp(c, 6), dp(c, 2), dp(c, 6), dp(c, 2))
+        background = shape(c, FRIEND, 10); visibility = View.GONE
+    }
+
+    /** Draw behind the status and navigation bars (edge to edge), light icons on dark. */
+    @Suppress("DEPRECATION")
+    fun edgeToEdge(a: android.app.Activity) {
+        a.window.statusBarColor = Color.TRANSPARENT; a.window.navigationBarColor = Color.TRANSPARENT
+        a.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        if (Build.VERSION.SDK_INT >= 29) a.window.isNavigationBarContrastEnforced = false
+    }
+    /** Pad a view by the system bar insets (top and/or bottom). */
+    fun insets(v: View, top: Boolean, bottom: Boolean) {
+        val l = v.paddingLeft; val t = v.paddingTop; val r = v.paddingRight; val b = v.paddingBottom
+        v.setOnApplyWindowInsetsListener { view, ins ->
+            @Suppress("DEPRECATION")
+            view.setPadding(l, t + (if (top) ins.systemWindowInsetTop else 0), r, b + (if (bottom) ins.systemWindowInsetBottom else 0)); ins
+        }
+        v.requestApplyInsets()
+    }
+}

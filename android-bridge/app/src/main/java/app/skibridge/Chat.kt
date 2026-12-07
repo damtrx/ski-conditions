@@ -32,7 +32,28 @@ object Chat {
 
     private const val ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("chat", 0)
-    fun code(ctx: Context): String? = prefs(ctx).getString("code", null)
+
+    // ---- groups you're in (several). "code" = the one open in Chat; "visible" = groups shown on map + watch
+    fun codes(ctx: Context): List<String> {
+        val p = prefs(ctx)
+        val l = p.getString("codes", null)?.split(",")?.filter { it.isNotBlank() }
+        if (l != null) return l
+        val old = p.getString("code", null)                    // migrate from one group
+        return if (old != null) listOf(old) else emptyList()
+    }
+    private fun saveCodes(ctx: Context, l: List<String>) = prefs(ctx).edit().putString("codes", l.distinct().joinToString(",")).apply()
+    fun code(ctx: Context): String? = prefs(ctx).getString("code", null)?.takeIf { it in codes(ctx) } ?: codes(ctx).firstOrNull()
+    fun open(ctx: Context, c: String) = prefs(ctx).edit().putString("code", c).apply()
+    fun visible(ctx: Context, c: String) = !prefs(ctx).getBoolean("hide_$c", false)
+    fun setVisible(ctx: Context, c: String, on: Boolean) = prefs(ctx).edit().putBoolean("hide_$c", !on).apply()
+    fun visibleCodes(ctx: Context) = codes(ctx).filter { visible(ctx, it) }
+    fun cachedName(ctx: Context, c: String) = prefs(ctx).getString("gname_$c", null) ?: "Group $c"
+    private fun addGroup(ctx: Context, c: String, name: String?) {
+        saveCodes(ctx, codes(ctx) + c); open(ctx, c)
+        if (name != null) prefs(ctx).edit().putString("gname_$c", name).apply()
+        syncMyGroups(ctx)
+    }
+
     fun myName(ctx: Context): String = prefs(ctx).getString("name", null) ?: "Skier"
     fun setName(ctx: Context, n: String) = prefs(ctx).edit().putString("name", n.trim().take(30)).apply()
     fun sharing(ctx: Context) = prefs(ctx).getBoolean("share", true)
@@ -54,79 +75,102 @@ object Chat {
         a.signInAnonymously().addOnSuccessListener { done(it.user?.uid) }.addOnFailureListener { done(null) }
     }
 
+    /** Your group list in users/{uid}, so a Google sign-in on a new phone brings the groups back. */
+    private fun syncMyGroups(ctx: Context) {
+        val u = uid() ?: return
+        db().collection("users").document(u).set(mapOf("groups" to codes(ctx), "name" to myName(ctx)))
+    }
+    fun restoreGroups(ctx: Context, done: () -> Unit) {
+        val u = uid() ?: return done()
+        db().collection("users").document(u).get().addOnSuccessListener { d ->
+            @Suppress("UNCHECKED_CAST") val l = (d.get("groups") as? List<String>) ?: emptyList()
+            if (l.isNotEmpty()) saveCodes(ctx, codes(ctx) + l)
+            done()
+        }.addOnFailureListener { done() }
+    }
+
     fun create(ctx: Context, groupName: String, done: (String?, String?) -> Unit) = signIn(ctx) { uid ->
-        if (uid == null) { done(null, "Sign-in failed (is Anonymous sign-in turned on?)"); return@signIn }
+        if (uid == null) { done(null, "Couldn't sign in. Check your internet."); return@signIn }
         val code = (1..6).map { ABC.random() }.joinToString("")
+        val n = groupName.take(40)
         db().collection("groups").document(code)
-            .set(mapOf("name" to groupName.take(40), "members" to listOf(uid), "created" to System.currentTimeMillis()))
-            .addOnSuccessListener { prefs(ctx).edit().putString("code", code).apply(); done(code, null) }
+            .set(mapOf("name" to n, "members" to listOf(uid), "created" to System.currentTimeMillis()))
+            .addOnSuccessListener { addGroup(ctx, code, n); done(code, null) }
             .addOnFailureListener { done(null, it.message) }
     }
 
     fun join(ctx: Context, code: String, done: (String?) -> Unit) = signIn(ctx) { uid ->
-        if (uid == null) { done("Sign-in failed (is Anonymous sign-in turned on?)"); return@signIn }
+        if (uid == null) { done("Couldn't sign in. Check your internet."); return@signIn }
         val c = code.trim().uppercase()
         db().collection("groups").document(c).update("members", FieldValue.arrayUnion(uid))
-            .addOnSuccessListener { prefs(ctx).edit().putString("code", c).apply(); done(null) }
+            .addOnSuccessListener { addGroup(ctx, c, null); groupName(ctx, c) {}; done(null) }
             .addOnFailureListener { done(if (it.message?.contains("NOT_FOUND") == true) "No group with code $c" else it.message) }
     }
 
-    /** Newest message time you have seen (chat screen open). */
-    fun seenTs(ctx: Context) = prefs(ctx).getLong("seen", 0)
-    fun markSeen(ctx: Context) = prefs(ctx).edit().putLong("seen", System.currentTimeMillis()).apply()
+    /** Newest message time you have seen in group [c]. */
+    fun seenTs(ctx: Context, c: String) = prefs(ctx).getLong("seen_$c", if (c == prefs(ctx).getString("code", null)) prefs(ctx).getLong("seen", 0) else 0)
+    fun markSeen(ctx: Context, c: String) = prefs(ctx).edit().putLong("seen_$c", System.currentTimeMillis()).apply()
 
-    fun leave(ctx: Context) = prefs(ctx).edit().remove("code").apply()
-
-    fun groupName(ctx: Context, done: (String) -> Unit) {
-        val c = code(ctx) ?: return
-        db().collection("groups").document(c).get().addOnSuccessListener { done(it.getString("name") ?: c) }
+    fun leave(ctx: Context, c: String) {
+        saveCodes(ctx, codes(ctx) - c)
+        if (prefs(ctx).getString("code", null) == c) prefs(ctx).edit().remove("code").apply()
+        val u = uid()
+        if (u != null) db().collection("groups").document(c).collection("pos").document(u).delete()
+        syncMyGroups(ctx)
     }
 
-    fun send(ctx: Context, text: String, done: (String?) -> Unit = {}) {
-        val c = code(ctx) ?: return done("Join a group first")
+    fun groupName(ctx: Context, c: String, done: (String) -> Unit) {
+        db().collection("groups").document(c).get().addOnSuccessListener {
+            val n = it.getString("name") ?: c
+            prefs(ctx).edit().putString("gname_$c", n).apply(); done(n)
+        }
+    }
+
+    fun send(ctx: Context, c: String, text: String, done: (String?) -> Unit = {}) {
         val u = uid() ?: return done("Not signed in")
         db().collection("groups").document(c).collection("messages")
             .add(mapOf("uid" to u, "name" to myName(ctx), "text" to text.take(500), "ts" to System.currentTimeMillis()))
             .addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
     }
 
-    fun listenMessages(ctx: Context, onMsgs: (List<Msg>) -> Unit): ListenerRegistration? {
-        val c = code(ctx) ?: return null
-        return db().collection("groups").document(c).collection("messages")
-            .orderBy("ts", Query.Direction.DESCENDING).limit(100)
+    fun listenMessages(ctx: Context, c: String, limit: Long = 100, onMsgs: (List<Msg>) -> Unit): ListenerRegistration =
+        db().collection("groups").document(c).collection("messages")
+            .orderBy("ts", Query.Direction.DESCENDING).limit(limit)
             .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, _ ->
                 if (s == null) return@addSnapshotListener
                 val list = s.documents.mapNotNull { d ->
                     Msg(d.getString("uid") ?: return@mapNotNull null, d.getString("name") ?: "?", d.getString("text") ?: "",
                         d.getLong("ts") ?: 0, d.metadata.hasPendingWrites())
                 }.reversed()
-                if (!s.metadata.isFromCache) markGot(ctx, list.filter { it.uid != uid() }.maxOfOrNull { it.ts } ?: 0)
+                if (!s.metadata.isFromCache) markGot(ctx, c, list.filter { it.uid != uid() }.maxOfOrNull { it.ts } ?: 0)
                 onMsgs(list)
             }
-    }
 
-    private var gotSent = 0L
+    /** Messages of all your groups: (group code, messages). */
+    fun listenAllMessages(ctx: Context, onMsgs: (String, List<Msg>) -> Unit): List<ListenerRegistration> =
+        codes(ctx).map { c -> listenMessages(ctx, c, 30) { onMsgs(c, it) } }
+
+    private val gotSent = HashMap<String, Long>()
     /** "Delivered": this phone has received messages up to [ts]. */
-    private fun markGot(ctx: Context, ts: Long) {
-        if (ts <= gotSent) return
-        val c = code(ctx) ?: return; val u = uid() ?: return
-        gotSent = ts
+    private fun markGot(ctx: Context, c: String, ts: Long) {
+        if (ts <= (gotSent[c] ?: 0)) return
+        val u = uid() ?: return
+        gotSent[c] = ts
         db().collection("groups").document(c).collection("reads").document(u)
             .set(mapOf("got" to ts, "name" to myName(ctx)), com.google.firebase.firestore.SetOptions.merge())
     }
-    private var readSent = 0L
+    private val readSent = HashMap<String, Long>()
     /** "Read": you saw messages up to [ts] on the chat screen. */
-    fun markRead(ctx: Context, ts: Long) {
-        if (ts <= readSent) return
-        val c = code(ctx) ?: return; val u = uid() ?: return
-        readSent = ts; if (ts > gotSent) gotSent = ts
+    fun markRead(ctx: Context, c: String, ts: Long) {
+        if (ts <= (readSent[c] ?: 0)) return
+        val u = uid() ?: return
+        readSent[c] = ts; if (ts > (gotSent[c] ?: 0)) gotSent[c] = ts
         db().collection("groups").document(c).collection("reads").document(u)
             .set(mapOf("read" to ts, "got" to ts, "name" to myName(ctx)), com.google.firebase.firestore.SetOptions.merge())
     }
 
     /** Receipts of the other members (uid -> Receipt), plus everyone in the group (members list). */
-    fun listenReceipts(ctx: Context, cb: (members: List<String>, r: Map<String, Receipt>) -> Unit): List<ListenerRegistration> {
-        val c = code(ctx) ?: return emptyList()
+    fun listenReceipts(c: String, cb: (members: List<String>, r: Map<String, Receipt>) -> Unit): List<ListenerRegistration> {
         var members: List<String> = emptyList(); var receipts: Map<String, Receipt> = emptyMap()
         val g = db().collection("groups").document(c)
         return listOf(
@@ -139,23 +183,28 @@ object Chat {
             })
     }
 
+    /** Your position to every visible group (only while sharing is on). */
     fun postPosition(ctx: Context, lat: Double, lon: Double, on: String) {
-        val c = code(ctx) ?: return; val u = uid() ?: return
+        val u = uid() ?: return
         if (!sharing(ctx)) return
-        db().collection("groups").document(c).collection("pos").document(u)
-            .set(mapOf("name" to myName(ctx), "lat" to lat, "lon" to lon, "ts" to System.currentTimeMillis(), "on" to on.take(40)))
+        val doc = mapOf("name" to myName(ctx), "lat" to lat, "lon" to lon, "ts" to System.currentTimeMillis(), "on" to on.take(40))
+        for (c in visibleCodes(ctx)) db().collection("groups").document(c).collection("pos").document(u).set(doc)
     }
 
-    fun listenFriends(ctx: Context, onFriends: (List<Friend>) -> Unit): ListenerRegistration? {
-        val c = code(ctx) ?: return null
-        return db().collection("groups").document(c).collection("pos").addSnapshotListener { s, _ ->
-            if (s == null) return@addSnapshotListener
-            val me = uid()
-            onFriends(s.documents.mapNotNull { d ->
-                if (d.id == me) return@mapNotNull null
-                Friend(d.id, d.getString("name") ?: "?", d.getDouble("lat") ?: return@mapNotNull null,
-                    d.getDouble("lon") ?: return@mapNotNull null, d.getLong("ts") ?: 0, d.getString("on") ?: "")
-            })
+    /** Friends of all visible groups (someone in two groups counts once, newest position wins). */
+    fun listenFriends(ctx: Context, onFriends: (List<Friend>) -> Unit): List<ListenerRegistration> {
+        val per = HashMap<String, List<Friend>>()
+        return visibleCodes(ctx).map { c ->
+            db().collection("groups").document(c).collection("pos").addSnapshotListener { s, _ ->
+                if (s == null) return@addSnapshotListener
+                val me = uid()
+                per[c] = s.documents.mapNotNull { d ->
+                    if (d.id == me) return@mapNotNull null
+                    Friend(d.id, d.getString("name") ?: "?", d.getDouble("lat") ?: return@mapNotNull null,
+                        d.getDouble("lon") ?: return@mapNotNull null, d.getLong("ts") ?: 0, d.getString("on") ?: "")
+                }
+                onFriends(per.values.flatten().groupBy { it.uid }.map { (_, l) -> l.maxBy { it.ts } })
+            }
         }
     }
 
@@ -197,13 +246,17 @@ object Chat {
                     val cred = GoogleAuthProvider.getCredential(g.idToken, null)
                     val auth = FirebaseAuth.getInstance()
                     if (myName(a) == "Skier") g.givenName?.let { setName(a, it) } ?: g.displayName?.let { setName(a, it) }
+                    // switched to an existing Google account: re-join this phone's groups, then bring back that account's groups
                     val after: (String?) -> Unit = { err ->
-                        val code = code(a)
-                        if (err == null && code != null) join(a, code) { done(it) } else done(err)
+                        if (err != null) done(err) else {
+                            val mine = codes(a)
+                            fun next(i: Int) { if (i >= mine.size) restoreGroups(a) { syncMyGroups(a); done(null) } else join(a, mine[i]) { next(i + 1) } }
+                            next(0)
+                        }
                     }
                     val u = auth.currentUser
                     if (u == null) auth.signInWithCredential(cred).addOnSuccessListener { after(null) }.addOnFailureListener { after(it.message) }
-                    else u.linkWithCredential(cred).addOnSuccessListener { done(null) }.addOnFailureListener { e ->
+                    else u.linkWithCredential(cred).addOnSuccessListener { syncMyGroups(a); done(null) }.addOnFailureListener { e ->
                         if (e is FirebaseAuthUserCollisionException)
                             auth.signInWithCredential(cred).addOnSuccessListener { after(null) }.addOnFailureListener { after(it.message) }
                         else done(e.message)

@@ -7,6 +7,11 @@ service cloud.firestore {
       return signedIn() && request.auth.uid in get(/databases/$(db)/documents/groups/$(code)).data.members;
     }
 
+    // Your own list of groups (restored after a Google sign-in on another phone)
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
     match /groups/{code} {
       // Knowing the code is the invitation.
       allow get: if signedIn();

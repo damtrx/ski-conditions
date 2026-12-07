@@ -43,8 +43,8 @@ import java.util.concurrent.Executors
 /** Piste map with you on it, which run/lift you're on, conditions, and a route to any lift. */
 class MainActivity : Activity() {
     companion object {
-        val BG = Color.rgb(15, 17, 21); val CARD = Color.argb(240, 24, 27, 33); val TILE = Color.rgb(32, 36, 44)
-        val MUTED = Color.rgb(150, 158, 172); val ACCENT = Color.rgb(46, 139, 255)
+        val BG = Ui.BG; val CARD = Ui.SURFACE; val TILE = Ui.SURFACE_HI
+        val MUTED = Ui.MUTED; val ACCENT = Ui.PRIMARY
         @Volatile var visible = false
     }
     private val io = Executors.newSingleThreadExecutor()
@@ -75,10 +75,10 @@ class MainActivity : Activity() {
     private var loading = false
     private var camUrl: String? = null
     private var lastRouteFrom: Element? = null
-    private var friendsReg: com.google.firebase.firestore.ListenerRegistration? = null
+    private var friendsRegs: List<com.google.firebase.firestore.ListenerRegistration> = emptyList()
     private val friendMarkers = ArrayList<Marker>()
     private var friendList: List<Chat.Friend> = emptyList()
-    private var msgReg: com.google.firebase.firestore.ListenerRegistration? = null
+    private var msgRegs: List<com.google.firebase.firestore.ListenerRegistration> = emptyList()
     private var lastToastTs = 0L
     private lateinit var chatBadge: TextView
     private lateinit var condBody: LinearLayout
@@ -129,8 +129,7 @@ class MainActivity : Activity() {
         Configuration.getInstance().osmdroidBasePath = File(filesDir, "osmdroid")
         Configuration.getInstance().osmdroidTileCache = File(cacheDir, "tiles")
         dp = resources.displayMetrics.density
-        window.statusBarColor = BG
-        window.navigationBarColor = BG
+        Ui.edgeToEdge(this)
 
         map = MapView(this).apply {
             setTileSource(TileSourceFactory.MAPNIK)
@@ -160,8 +159,8 @@ class MainActivity : Activity() {
             setOnClickListener { pickResort() }
         }
         val topCard = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; background = round(CARD, 22f)
-            setPadding(px(8), px(10), px(10), px(10)); elevation = px(8).toFloat()
+            gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 28f)
+            setPadding(px(4), px(8), px(6), px(8)); elevation = px(6).toFloat()
             addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(camBtn)
         }
 
@@ -185,7 +184,7 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on -> setLinkWanted(on) }
         }
         val linkRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; background = round(TILE, 16f); setPadding(px(14), px(10), px(10), px(10))
+            gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 20f); setPadding(px(16), px(10), px(12), px(10))
             addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; addView(linkPill); addView(linkBtn) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(linkSwitch)
         }
@@ -193,14 +192,14 @@ class MainActivity : Activity() {
         val logBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; addView(logText) }
         logPanel = logBox
         val labels = listOf("LIFTS", "RUNS", "SNOW", "TOP", "BASE", "NEW SNOW")
-        tiles = labels.map { text(20f, Color.WHITE, bold = true).apply { text = "–"; maxLines = 1 } to text(10f, MUTED).apply { text = it; letterSpacing = 0.08f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END } }
+        tiles = labels.map { text(20f, Color.WHITE, bold = true).apply { text = "–"; maxLines = 1 } to Ui.text(this, 11f, MUTED, 600).apply { text = it; letterSpacing = 0.08f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END } }
         val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(0, px(10), 0, px(4))
             for (r in 0..1) addView(LinearLayout(this@MainActivity).apply {
                 for (c in 0..2) {
                     val (v, l) = tiles[r * 3 + c]
                     addView(LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL; background = round(TILE, 16f)
+                        orientation = LinearLayout.VERTICAL; background = round(Ui.SURFACE_HI, 20f)
                         setPadding(px(12), px(10), px(12), px(10)); addView(l); addView(v)
                     }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
                 }
@@ -250,18 +249,17 @@ class MainActivity : Activity() {
             }
         }.apply {
             orientation = LinearLayout.VERTICAL; layoutTransition = android.animation.LayoutTransition()
-            background = GradientDrawable().apply { setColor(BG); cornerRadii = floatArrayOf(px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), px(22).toFloat(), 0f, 0f, 0f, 0f) }
-            setPadding(px(16), px(10), px(16), px(4)); elevation = px(8).toFloat()
-            addView(View(this@MainActivity).apply { background = round(Color.rgb(70, 76, 88), 3f) },
-                LinearLayout.LayoutParams(px(40), px(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(8) })
+            background = GradientDrawable().apply { setColor(Ui.SURFACE); cornerRadii = floatArrayOf(px(28).toFloat(), px(28).toFloat(), px(28).toFloat(), px(28).toFloat(), 0f, 0f, 0f, 0f) }
+            setPadding(px(16), px(10), px(16), px(8)); elevation = px(8).toFloat()
+            addView(View(this@MainActivity).apply { background = round(Ui.OUTLINE, 3f) },
+                LinearLayout.LayoutParams(px(32), px(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(8) })
             addView(condHead); addView(condBody)
         }
         // Bottom bar: the main actions, always one tap away
-        chatBadge = text(10f, Color.WHITE, bold = true).apply {
-            gravity = Gravity.CENTER; background = round(Color.rgb(255, 60, 240), 9f); visibility = View.GONE; setPadding(px(5), 0, px(5), 0)
-        }
+        chatBadge = Ui.badge(this)
         val bar = LinearLayout(this).apply {
-            setBackgroundColor(Color.rgb(20, 23, 28)); setPadding(px(6), px(6), px(6), px(8))
+            setBackgroundColor(Ui.SURFACE); setPadding(px(4), 0, px(4), 0)
+            Ui.insets(this, top = false, bottom = true)
             addView(navBtn("💬", "Chat", chatBadge) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn("➜", "Route") { pickLift() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn("❄", "14 days") { openForecast() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -272,7 +270,11 @@ class MainActivity : Activity() {
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
         val mapArea = FrameLayout(this).apply {
             addView(this@MainActivity.map as View, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(topCard, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP).apply { setMargins(px(12), px(12), px(12), 0) })
+            // below the status bar (the map itself runs edge to edge)
+            addView(FrameLayout(this@MainActivity).apply {
+                Ui.insets(this, top = true, bottom = false)
+                addView(topCard, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(12), px(8), px(12), 0) })
+            }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
             friendStrip = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
             addView(friendStrip, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.BOTTOM).apply { setMargins(px(12), 0, 0, px(28)) })
             addView(fabs, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, px(12), px(28)) })
@@ -386,7 +388,7 @@ class MainActivity : Activity() {
         renderLink()
     }
     override fun onPause() {
-        visible = false; BridgeService.listener = null; friendsReg?.remove(); friendsReg = null; msgReg?.remove(); msgReg = null
+        visible = false; BridgeService.listener = null; friendsRegs.forEach { it.remove() }; friendsRegs = emptyList(); msgRegs.forEach { it.remove() }; msgRegs = emptyList()
         (getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager).unregisterListener(compass)
         map.onPause(); super.onPause()
     }
@@ -401,7 +403,7 @@ class MainActivity : Activity() {
         while (friendStrip.childCount > near.size) friendStrip.removeViewAt(friendStrip.childCount - 1)
         near.forEachIndexed { i, n ->
             val chip = (friendStrip.getChildAt(i) as? LinearLayout) ?: LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL; background = round(CARD, 20f); setPadding(px(8), px(5), px(14), px(5))
+                gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 20f); setPadding(px(8), px(5), px(14), px(5)); elevation = px(4).toFloat()
                 addView(TextView(this@MainActivity).apply {
                     text = "➤"; textSize = 20f; setTextColor(Color.rgb(255, 60, 240)); gravity = Gravity.CENTER
                 }, LinearLayout.LayoutParams(px(30), px(30)))
@@ -419,11 +421,11 @@ class MainActivity : Activity() {
 
     /** Friends of your group on the map (name, what they're on, how long ago). */
     private fun showFriends() {
-        friendsReg?.remove(); friendsReg = null
-        if (Chat.code(this) == null) { friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear(); return }
+        friendsRegs.forEach { it.remove() }; friendsRegs = emptyList()
+        if (Chat.visibleCodes(this).isEmpty()) { friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear(); friendList = emptyList(); renderFriendStrip(); return }
         Chat.signIn(this) { uid ->
             if (uid == null) return@signIn
-            friendsReg = Chat.listenFriends(this) { list ->
+            friendsRegs = Chat.listenFriends(this) { list ->
                 friendList = list; renderFriendStrip()
                 friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear()
                 val now = System.currentTimeMillis()
@@ -475,7 +477,7 @@ class MainActivity : Activity() {
         }
         m.position = p
         if (!centred) { map.controller.setCenter(p); centred = true }
-        if (System.currentTimeMillis() - lastPosPost > 30_000 && Chat.code(this) != null) {
+        if (System.currentTimeMillis() - lastPosPost > 30_000 && Chat.visibleCodes(this).isNotEmpty()) {
             lastPosPost = System.currentTimeMillis()
             Chat.postPosition(this, l.latitude, l.longitude, current?.name ?: (resort?.resort?.name ?: ""))
         }
@@ -725,33 +727,39 @@ class MainActivity : Activity() {
         condSummary.text = parts.joinToString("  ·  ")
     }
 
+    // Material 3 navigation bar item: icon in a 64x32 pill, label below
     private fun navBtn(icon: String, label: String, badge: TextView? = null, f: () -> Unit) = FrameLayout(this).apply {
         addView(LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, px(4), 0, px(2))
-            addView(text(20f, Color.WHITE).apply { text = icon; gravity = Gravity.CENTER })
-            addView(text(11f, MUTED).apply { text = label; gravity = Gravity.CENTER })
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, px(10), 0, px(10))
+            addView(Ui.text(this@MainActivity, 18f, Ui.ON).apply {
+                text = icon; gravity = Gravity.CENTER
+                background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(60, 96, 165, 250)),
+                    null, Ui.shape(this@MainActivity, Color.WHITE, 16))
+            }, LinearLayout.LayoutParams(px(64), px(32)))
+            addView(Ui.text(this@MainActivity, 12f, Ui.MUTED, 500).apply { text = label; gravity = Gravity.CENTER; setPadding(0, px(4), 0, 0) })
         }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        if (badge != null) addView(badge, FrameLayout.LayoutParams(WRAP_CONTENT, px(18), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { leftMargin = px(18) })
-        background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.rgb(50, 56, 68)), null, round(Color.WHITE, 12f))
+        if (badge != null) addView(badge, FrameLayout.LayoutParams(WRAP_CONTENT, px(18), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { leftMargin = px(20); topMargin = px(6) })
         isClickable = true; setOnClickListener { f() }
     }
 
     /** New chat messages while the map is open: a toast + the unread badge on Chat. */
     private fun listenChat() {
-        msgReg?.remove(); msgReg = null
-        if (Chat.code(this) == null) { chatBadge.visibility = View.GONE; return }
+        msgRegs.forEach { it.remove() }; msgRegs = emptyList()
+        if (Chat.codes(this).isEmpty()) { chatBadge.visibility = View.GONE; return }
+        val unreadBy = HashMap<String, Int>()
         Chat.signIn(this) { uid ->
             if (uid == null) return@signIn
             if (lastToastTs == 0L) lastToastTs = System.currentTimeMillis()
-            msgReg = Chat.listenMessages(this) { msgs ->
-                val seen = Chat.seenTs(this)
-                val unread = msgs.count { it.uid != uid && it.ts > seen }
+            msgRegs = Chat.listenAllMessages(this) { code, msgs ->
+                val seen = Chat.seenTs(this, code)
+                unreadBy[code] = msgs.count { it.uid != uid && it.ts > seen }
+                val unread = unreadBy.values.sum()
                 chatBadge.text = if (unread > 9) "9+" else "$unread"; chatBadge.visibility = if (unread > 0) View.VISIBLE else View.GONE
                 val fresh = msgs.filter { it.uid != uid && it.ts > lastToastTs }
                 if (fresh.isNotEmpty()) {
                     lastToastTs = fresh.maxOf { it.ts }
                     val m = fresh.last()
-                    Toast.makeText(this, "💬 ${m.name}: ${m.text.take(80)}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "💬 ${m.name} · ${Chat.cachedName(this, code)}\n${m.text.take(80)}", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -760,24 +768,23 @@ class MainActivity : Activity() {
     // --- small view helpers
     private fun px(v: Int) = (v * dp).toInt()
     private fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r * dp }
-    private fun text(size: Float, colour: Int, bold: Boolean = false) = TextView(this).apply {
-        textSize = size; setTextColor(colour); if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
-    private fun pill(t: String, bg: Int, f: () -> Unit) = TextView(this).apply {
-        text = t; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); background = round(bg, 24f)
+    private fun text(size: Float, colour: Int, bold: Boolean = false) = Ui.text(this, size, colour, if (bold) 600 else 400)
+    private fun pill(t: String, bg: Int, f: () -> Unit) = Ui.text(this, 15f, if (bg == ACCENT) Color.rgb(8, 22, 44) else Ui.ON, 600).apply {
+        text = t; gravity = Gravity.CENTER; background = Ui.pressable(this@MainActivity, bg, 24)
         isClickable = true; setOnClickListener { f() }
     }
-    private fun iconBtn(t: String, f: (View) -> Unit) = TextView(this).apply {
-        text = t; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-        background = round(TILE, 20f); isClickable = true; setOnClickListener { f(it) }
-        layoutParams = LinearLayout.LayoutParams(px(44), px(44))
+    private fun iconBtn(t: String, f: (View) -> Unit) = Ui.text(this, 20f, Ui.ON).apply {
+        text = t; gravity = Gravity.CENTER
+        background = Ui.pressable(this@MainActivity, Color.TRANSPARENT, 24); isClickable = true; setOnClickListener { f(it) }
+        layoutParams = LinearLayout.LayoutParams(px(48), px(48))
     }
-    private fun fab(t: String, size: Float = 20f, f: () -> Unit) = TextView(this).apply {
-        text = t; textSize = size; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(30, 34, 40)); gravity = Gravity.CENTER
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
-        elevation = px(4).toFloat(); isClickable = true; setOnClickListener { f() }
-        layoutParams = LinearLayout.LayoutParams(px(46), px(46)).apply { setMargins(0, px(5), 0, px(5)) }
+    // Material 3 small FAB: 48 dp rounded square, tonal surface
+    private fun fab(t: String, size: Float = 20f, f: () -> Unit) = Ui.text(this, size, Ui.ON, 600).apply {
+        text = t; gravity = Gravity.CENTER
+        background = Ui.shape(this@MainActivity, Ui.SURFACE_HI, 16)
+        foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), null, Ui.shape(this@MainActivity, Color.WHITE, 16))
+        elevation = px(6).toFloat(); isClickable = true; setOnClickListener { f() }
+        layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply { setMargins(0, px(5), 0, px(5)) }
     }
 
     private fun colour(e: Element): Int = if (e.isLift) Color.rgb(30, 30, 34) else when (e.kind) {

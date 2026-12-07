@@ -64,8 +64,8 @@ class BridgeService : Service() {
     private var statusAt = 0L
     private var lastError: String? = null
     private var busy = false
-    private var msgReg: com.google.firebase.firestore.ListenerRegistration? = null
-    private var friendReg: com.google.firebase.firestore.ListenerRegistration? = null
+    private var msgRegs: List<com.google.firebase.firestore.ListenerRegistration> = emptyList()
+    private var friendRegs: List<com.google.firebase.firestore.ListenerRegistration> = emptyList()
     private var friends: List<Chat.Friend> = emptyList()
     private var lastMsgTs = 0L
     private var startedAt = 0L
@@ -82,16 +82,18 @@ class BridgeService : Service() {
         super.onCreate()
         running = true; instance = this
         startedAt = System.currentTimeMillis()
-        if (Chat.code(this) != null) Chat.signIn(this) { uid -> if (uid != null) friendReg = Chat.listenFriends(this) { friends = it } }
-        if (Chat.code(this) != null) Chat.signIn(this) { uid -> if (uid != null) msgReg = Chat.listenMessages(this) { msgs ->
-            // newest message from someone else, newer than anything sent before -> to the watch
-            val m = msgs.lastOrNull { it.uid != uid && it.ts > lastMsgTs && it.ts > startedAt - 120_000 } ?: return@listenMessages
+        if (Chat.codes(this).isNotEmpty()) Chat.signIn(this) { uid -> if (uid != null) friendRegs = Chat.listenFriends(this) { friends = it } }
+        if (Chat.codes(this).isNotEmpty()) Chat.signIn(this) { uid -> if (uid != null) msgRegs = Chat.listenAllMessages(this) { code, msgs ->
+            // newest message from someone else, newer than anything sent before -> to the watch (visible groups only)
+            val m = msgs.lastOrNull { it.uid != uid && it.ts > lastMsgTs && it.ts > startedAt - 120_000 } ?: return@listenAllMessages
             lastMsgTs = m.ts
+            if (!Chat.visible(this, code)) return@listenAllMessages
             if (::ble.isInitialized && ble.watchCount() > 0) ble.send(listOf(Packets.message(m.name, m.text)))
             if (!MainActivity.visible && !ChatActivity.visible) {   // app in the background: a heads-up notification
-                val pi = PendingIntent.getActivity(this, 2, Intent(this, ChatActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+                val pi = PendingIntent.getActivity(this, 2, Intent(this, ChatActivity::class.java).putExtra("group", code),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 getSystemService(NotificationManager::class.java).notify(2, Notification.Builder(this, MSG_CHANNEL)
-                    .setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle(m.name).setContentText(m.text)
+                    .setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle(m.name + " · " + Chat.cachedName(this, code)).setContentText(m.text)
                     .setContentIntent(pi).setAutoCancel(true).build())
             }
         } }
@@ -110,7 +112,7 @@ class BridgeService : Service() {
     }
 
     override fun onDestroy() {
-        instance = null; msgReg?.remove(); friendReg?.remove()
+        instance = null; msgRegs.forEach { it.remove() }; friendRegs.forEach { it.remove() }
         main.removeCallbacksAndMessages(null)
         (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         ble.stop(); io.shutdownNow()
