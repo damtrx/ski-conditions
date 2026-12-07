@@ -1,75 +1,18 @@
 /*
- * Ski Conditions - SuuntoPlus device app (Suunto Vertical 2).
+ * Ski Conditions - SuuntoPlus sports app (Suunto Vertical 2), works on the watch alone.
  *
- * Works on the watch alone for: piste map, your position, which run/lift you
- * are on, and the way to a chosen lift (uses the watch GPS and the bundled
- * ext3.js / ext<4+N>.js / map<N>.png made by tools/render_maps.py from OpenStreetMap).
- *
- * The SkiBridge Android app adds, over BLE (packets max 20 bytes):
- *  Type 1  STATUS  [1, flags, liftsOpen, liftsTotal, runsOpen, runsTotal,
- *                   snowTop lo, hi, snowBase lo, hi, newSnow24h,
- *                   tempTop+100, tempBase+100, windTop km/h, WMO weather code,
- *                   dist lo, hi (100 m), ageMin]   255 / 65535 = unknown
- *  Type 2  NAME    [2, ascii...] resort name
- *  Type 4  AVAL    [4, danger level 1..5 or 255, trend 0 same 1 up 2 down, ageHours]
- * (Type 3, the phone's map position, is ignored: the watch GPS is used.)
- *
- * BLE event ids: 100 connected, 101 disconnected, 106 notification,
- * 107 char registered, 109 notify enabled.
+ * Piste map, your position, which run/lift you are on, and the way to a chosen lift,
+ * from the watch GPS and the bundled ext3.js / ext<4+N>.js / map<N>.png
+ * (made by tools/render_maps.py from OpenSkiMap data).
+ * Weather comes from what the Suunto app syncs to the watch (/Weather/..., read in t.html).
+ * No Bluetooth link: the phone link was dropped because the watch's device search
+ * never accepted the phone it is already paired with.
  */
 
-var SIMULATE = false;   // true: Bansko sample data and position without phone/GPS
+var SIMULATE = false;   // true: walk down a Bansko run without GPS
 
-var state, connection, registered, ext;
-var d, nm, nameVer, conOn;
-var WAIT = 99, READY = 10;
-
-// Position / navigation
 var idx, R, resId, tick, curEl, lastLat, lastLon;
 var JOIN_M = 45;            // closer than this to a run/lift = on it
-
-var u16 = function(a, i) { return a[i] | (a[i + 1] << 8); };
-var opt8 = function(v) { return v === 255 ? undefined : v; };
-var opt16 = function(v) { return v === 65535 ? undefined : v; };
-var tempK = function(v) { return v === 255 ? undefined : v - 100 + 273.15; };
-
-var parsePacket = function(a) {
-  var i, s;
-  if (!a || a.length < 1) return;
-  if (a[0] === 1 && a.length >= 18) {
-    d.statusKnown = a[1] & 1;
-    d.liftsOpen = opt8(a[2]);  d.liftsTotal = opt8(a[3]);
-    d.runsOpen = opt8(a[4]);   d.runsTotal = opt8(a[5]);
-    d.snowTop = opt16(u16(a, 6)); d.snowBase = opt16(u16(a, 8));
-    d.newSnow = opt8(a[10]);
-    d.tempTopK = tempK(a[11]); d.tempBaseK = tempK(a[12]);
-    d.windTop = opt8(a[13]);   d.wx = opt8(a[14]);
-    d.distKm10 = opt16(u16(a, 15));
-    d.ageMin = opt8(a[17]);
-    d.hasData = 1;
-  } else if (a[0] === 2) {
-    s = '';
-    for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
-    if (s !== nm) { nm = s; nameVer++; }
-  } else if (a[0] === 4 && a.length >= 4) {
-    d.aval = opt8(a[1]); d.avalTrend = a[2]; d.avalAge = opt8(a[3]);
-  }
-};
-
-var ble = function(charId, eventId, data) {
-  switch (eventId) {
-    case 100: state = registered ? 4 : 1; break;
-    case 107: registered = 1; state = 4; break;
-    case 101: state = 5; break;
-    case 109: state = 6; break;
-    case 106: parsePacket(data); break;
-  }
-};
-
-var loadExt = function(ix) {
-  ext = undefined;
-  ext = evalFile('{file_path}/ext' + ix + '.js');
-};
 
 // ---- position ---------------------------------------------------------------
 
@@ -88,6 +31,18 @@ var pickResort = function(lat, lon) {
     if (lat <= m[2] && lat >= m[3] && lon >= m[4] && lon <= m[5]) return m[0];
   }
   return -1;
+};
+
+// Not inside a mapped resort: name the nearest one and how far it is.
+var nearest = function(lat, lon, output) {
+  var i, m, la, lo, dx, dy, dd, best = 1e12, bi = -1;
+  for (i = 0; i < idx.length; i++) {
+    m = idx[i]; la = (m[2] + m[3]) / 2; lo = (m[4] + m[5]) / 2;
+    dy = (lat - la) * 111.32; dx = (lon - lo) * 111.32 * Math.cos(lat * Math.PI / 180);
+    dd = Math.sqrt(dx * dx + dy * dy);
+    if (dd < best) { best = dd; bi = i; }
+  }
+  if (bi >= 0) { output.name = idx[bi][1]; output.away = Math.round(best) + ' KM AWAY'; }
 };
 
 var segDist = function(px, py, c) {
@@ -117,7 +72,14 @@ var navUpdate = function(lat, lon, output) {
       output.liftNames = '';
     }
     output.mapId = id < 0 ? 255 : id;
+    if (R) {
+      output.liftsTotal = R.lifts.length; output.runsTotal = R.e.length - R.lifts.length;
+      output.name = idx[id][1]; output.away = '';
+    } else {
+      output.liftsTotal = undefined; output.runsTotal = undefined;
+    }
   }
+  if (!R) { nearest(lat, lon, output); }
   if (!R) { output.dot = -1; output.cur = 'NO MAP HERE|'; output.navVer = (output.navVer || 0) + 1; return; }
 
   k = Math.cos(R.c[0] * Math.PI / 180);
@@ -160,50 +122,20 @@ var navUpdate = function(lat, lon, output) {
   output.navVer = (output.navVer || 0) + 1;
 };
 
-// ---- outputs ------------------------------------------------------------------
-
-var writeOut = function(output) {
-  output.link = (conOn ? 1 : 0) + (d.hasData ? 2 : 0) + (d.statusKnown ? 4 : 0);
-  output.liftsOpen = d.liftsOpen;
-  output.liftsTotal = d.liftsTotal;
-  output.runsOpen = d.runsOpen;
-  output.runsTotal = d.runsTotal;
-  output.snowTop = d.snowTop;
-  output.snowBase = d.snowBase;
-  output.newSnow = d.newSnow;
-  output.tempTopK = d.tempTopK;
-  output.tempBaseK = d.tempBaseK;
-  output.windTop = d.windTop;
-  output.aval = (d.aval === undefined ? 0 : d.aval * 10) + (d.avalTrend || 0);
-  output.name = nm;
-};
-
-var simulate = function(output) {
-  parsePacket([1, 1, 11, 14, 17, 26, 0x96, 0, 0x50, 0, 12, 92, 97, 28, 73, 4, 0, 3]);
-  parsePacket([2, 66, 65, 78, 83, 75, 79]);  // "BANSKO"
-  parsePacket([4, 3, 1, 5]);                  // danger 3, rising
-  conOn = 1;
-  writeOut(output);
-};
 
 function onLoad(input, output) {
-  state = 0; registered = 0; nameVer = 0; nm = '';
-  d = { hasData: 0, statusKnown: 0 };
   resId = -2; tick = 0; curEl = -1;
-  conOn = 0;
+  output.name = 'SKI CONDITIONS'; output.away = 'WAITING FOR GPS';
   output.mapId = 255; output.dot = -1;
   output.cur = 'WAITING FOR GPS|';
   output.hops = ''; output.liftDist = ''; output.liftNames = '';
   output.navVer = 0;
-  writeOut(output);
 }
 
 function evaluate(input, output) {
   var g, lat, lon;
   tick++;
   if (SIMULATE) {
-    simulate(output);
-    // walk slowly down a Bansko run
     lat = 41.77366 + (tick % 120) / 120 * 0.00739; lon = 23.43837 - (tick % 120) / 120 * 0.00057;  // down ALBERTO TOMBA
     if (tick % 2 === 0) navUpdate(lat, lon, output);
     return;
@@ -217,21 +149,6 @@ function evaluate(input, output) {
       navUpdate(lat, lon, output);
     }
   }
-  switch (state) {
-    case 0: loadExt(1); connection = ext(ble); state = WAIT; break;
-    case 1: loadExt(2); ext(connection); state = WAIT; break;
-    case 4: appConn.enaCharNotf(connection, 0); state = WAIT; break;
-    case 5: conOn = 0; writeOut(output); state = WAIT; break;
-    case 6: conOn = 1; state = READY; break;
-    case READY: writeOut(output); break;
-  }
 }
 
 function getUserInterface() { return { template: 't' }; }
-
-function getSummaryOutputs(input, output) {
-  return [
-    { id: 'lo', name: 'Lifts open', format: 'Count_Twodigits', value: output.liftsOpen },
-    { id: 'ns', name: 'New snow cm', format: 'Count_Threedigits', value: output.newSnow }
-  ];
-}

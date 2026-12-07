@@ -1,9 +1,9 @@
 {
   "name": "Ski Conditions",
-  "version": "0.2",
+  "version": "0.3",
   "author": "Master",
-  "description": "Nearest ski resort: lifts, runs, snow, weather via phone.",
-  "type": "device",
+  "description": "Ski map on the watch: where you are, your run, way to any lift, weather.",
+  "type": "feature",
   "usage": "workout",
   "modificationTime": 1796637600,
   "template": [
@@ -26,48 +26,6 @@
     }
   ],
   "out": [
-    {
-      "name": "link"
-    },
-    {
-      "name": "liftsOpen",
-      "shownName": "Lifts open",
-      "format": "Count_Twodigits",
-      "log": false
-    },
-    {
-      "name": "liftsTotal"
-    },
-    {
-      "name": "runsOpen",
-      "shownName": "Runs open",
-      "format": "Count_Threedigits"
-    },
-    {
-      "name": "runsTotal"
-    },
-    {
-      "name": "snowTop",
-      "shownName": "Snow top cm",
-      "format": "Count_Threedigits"
-    },
-    {
-      "name": "snowBase"
-    },
-    {
-      "name": "newSnow",
-      "shownName": "New snow 24h cm",
-      "format": "Count_Threedigits"
-    },
-    {
-      "name": "tempTopK"
-    },
-    {
-      "name": "tempBaseK"
-    },
-    {
-      "name": "windTop"
-    },
     {
       "name": "name"
     },
@@ -93,7 +51,13 @@
       "name": "navVer"
     },
     {
-      "name": "aval"
+      "name": "liftsTotal"
+    },
+    {
+      "name": "runsTotal"
+    },
+    {
+      "name": "away"
     }
   ],
   "in": [
