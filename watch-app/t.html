@@ -35,7 +35,7 @@
       g('liftNames', function(names) {
         var L = names ? names.split('|') : [];
         if (!L.length) { setText('#tgt', 'NO LIFTS HERE'); setText('#hop', ''); setText('#tdist', ''); setText('#tnum', ''); return; }
-        if (tgt >= L.length) { tgt = 0; }
+        tgt = tgt % L.length;
         setText('#tnum', 'LIFT ' + (tgt + 1) + '/' + L.length + '  TAP = NEXT');
         setText('#tgt', L[tgt]);
         g('hops', function(s) { setText('#hop', (s || '').split('|')[tgt] || ''); });
@@ -45,22 +45,22 @@
         });
       });
     }
-    function nextPage() { page = (page + 1) % PAGES; showPage(); }
-    function tap() { if (page === 2) { tgt++; showNav(); } else { nextPage(); } }
+    function syncUi() {
+      g('page', function(p) { page = (p || 0) % PAGES; g('tgt', function(x) { tgt = x || 0; showPage(); }); });
+    }
   "
   onActivate="
-    showName(); showPage();
+    showName(); syncUi();
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/page', function() { syncUi(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/tgt', function() { syncUi(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/name', function() { showName(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/away', function() { showName(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/navVer', function() { showMap(); showNav(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/liftNames', function() { tgt = 0; showNav(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/liftNames', function() { showNav(); }));
   "
   onDeactivate="
     var i; for (i = 0; i < subs.length; i++) { $.unsubscribe(subs[i]); } subs = [];
   ">
-  <userInput>
-    <pushButton name="down" onClick="nextPage();" />
-  </userInput>
   <div id="suuntoplus">
 
     <!-- PAGE 0: resort + weather (weather is what the Suunto app synced) -->
@@ -121,6 +121,11 @@
     </div>
 
     <!-- Tap: next page (on the route page: next lift) -->
-    <div style="top:0px;left:0px;width:100%;height:100%;" onTap="tap();"></div>
+    <div style="top:0px;left:0px;width:100%;height:100%;" onTap="$.put('/Zapp/{zapp_index}/Event', 5, null, 'int32');"></div>
+
+    <!-- Buttons, the way Suunto's Buttons example does it: inside #suuntoplus, events go to onEvent in main.js -->
+    <userInput>
+      <pushButton name="down" onClick="$.put('/Zapp/{zapp_index}/Event', 3, null, 'int32');" />
+    </userInput>
   </div>
 </uiView>

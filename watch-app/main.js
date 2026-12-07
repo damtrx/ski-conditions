@@ -130,6 +130,7 @@ function onLoad(input, output) {
   output.cur = 'WAITING FOR GPS|';
   output.hops = ''; output.liftDist = ''; output.liftNames = '';
   output.navVer = 0;
+  output.page = 0; output.tgt = 0;
 }
 
 function evaluate(input, output) {
@@ -148,6 +149,15 @@ function evaluate(input, output) {
       lastLat = lat; lastLon = lon;
       navUpdate(lat, lon, output);
     }
+  }
+}
+
+// Buttons and taps from t.html: 3 = Down (next page), 5 = tap (next lift on the route page, else next page)
+function onEvent(input, output, eventId) {
+  if (eventId === 3 || (eventId === 5 && output.page !== 2)) {
+    output.page = ((output.page || 0) + 1) % 3;
+  } else if (eventId === 5) {
+    output.tgt = (output.tgt || 0) + 1;
   }
 }
 
