@@ -156,7 +156,7 @@ class MainActivity : Activity() {
         loading = true; topText.text = "Looking for ski areas near you…"
         io.execute {
             try {
-                val near = SkiData.nearbyResorts(l.latitude, l.longitude, 25_000).firstOrNull()?.first
+                val near = SkiData.nearby(this, l.latitude, l.longitude, 25_000).firstOrNull()?.first
                 val m = near?.let { SkiData.load(this, it) }
                 main.post { loading = false; if (m != null) show(m) else topText.text = "No ski area within 25 km. Tap Resorts." }
             } catch (e: Exception) {
@@ -167,9 +167,9 @@ class MainActivity : Activity() {
 
     private fun pickResort() {
         val l = here ?: run { toast("Waiting for GPS"); return }
-        toast("Searching ski areas within 100 km…")
+        
         io.execute {
-            val list = try { SkiData.nearbyResorts(l.latitude, l.longitude) } catch (e: Exception) { main.post { toast("OpenStreetMap busy, try again") }; return@execute }
+            val list = try { SkiData.nearby(this, l.latitude, l.longitude, 300_000) } catch (e: Exception) { main.post { toast("OpenStreetMap busy, try again") }; return@execute }
             main.post {
                 if (list.isEmpty()) { toast("No ski areas found"); return@post }
                 AlertDialog.Builder(this).setTitle("Ski areas")

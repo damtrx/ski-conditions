@@ -46,7 +46,40 @@ object SkiData {
         return fallback
     }
 
-    /** Ski areas (landuse=winter_sports) within radius, nearest first. */
+    /** Resorts bundled in the APK (OpenSkiMap extract, tools/openskimap_extract.py). */
+    private var bundled: List<Resort>? = null
+    fun bundledResorts(ctx: Context): List<Resort> = bundled ?: try {
+        val a = JSONArray(ctx.assets.open("resorts/index.json").bufferedReader().use { it.readText() })
+        List(a.length()) { i -> val o = a.getJSONObject(i)
+            Resort("bundled:" + o.getString("id"), 0, o.getString("name"), o.getDouble("lat"), o.getDouble("lon")) }
+    } catch (e: Exception) { emptyList() }.also { bundled = it }
+
+    /** Bundled resorts first; live OpenStreetMap query only if none are within the radius. */
+    fun nearby(ctx: Context, lat: Double, lon: Double, radiusM: Int = 100_000): List<Pair<Resort, Double>> {
+        val b = bundledResorts(ctx).map { it to distanceM(lat, lon, it.lat, it.lon) }.filter { it.second <= radiusM }.sortedBy { it.second }
+        if (b.isNotEmpty()) return b
+        return nearbyResorts(lat, lon, radiusM)
+    }
+
+    private fun loadBundled(r: Resort): ResortMap {
+        val id = r.osmType.removePrefix("bundled:")
+        val o = JSONObject(ctxApp!!.assets.open("resorts/$id.json").bufferedReader().use { it.readText() })
+        val list = ArrayList<Element>()
+        for ((key, lift) in listOf("l" to true, "r" to false)) {
+            val a = o.getJSONArray(key)
+            for (i in 0 until a.length()) {
+                val e = a.getJSONArray(i); val f = e.getJSONArray(2)
+                if (f.length() < 4) continue
+                val n = f.length() / 2
+                val nm = e.getString(0).ifBlank { if (lift) "LIFT" else "RUN" }
+                list.add(Element(list.size, lift, nm, e.getString(1), DoubleArray(n) { f.getDouble(2 * it) }, DoubleArray(n) { f.getDouble(2 * it + 1) }))
+            }
+        }
+        return ResortMap(r, list)
+    }
+    private var ctxApp: Context? = null
+
+    /** Ski areas (landuse=winter_sports) within radius, nearest first, from live OpenStreetMap. */
     fun nearbyResorts(lat: Double, lon: Double, radiusM: Int = 100_000): List<Pair<Resort, Double>> {
         val q = """
             [out:json][timeout:60];
@@ -67,6 +100,8 @@ object SkiData {
 
     /** Runs and lifts within 6 km of the resort centre. Cached on the phone so it works without signal. */
     fun load(ctx: Context, r: Resort, allowNetwork: Boolean = true): ResortMap? {
+        ctxApp = ctx.applicationContext
+        if (r.osmType.startsWith("bundled:")) { remember(ctx, r); return loadBundled(r) }
         val f = File(ctx.filesDir, "resort-${r.osmType}-${r.osmId}.json")
         val txt = if (allowNetwork) try {
             val q = """
@@ -91,11 +126,15 @@ object SkiData {
             else if (t.optString("piste:type") == "downhill" && t.optString("area") != "yes")
                 list.add(Element(list.size, false, name(t, "RUN"), t.optString("piste:difficulty"), lat, lon))
         }
-        // remember the last resort for offline start
+        remember(ctx, r)
+        return ResortMap(r, list)
+    }
+
+    /** Remember the last resort for offline start. */
+    private fun remember(ctx: Context, r: Resort) {
         ctx.getSharedPreferences("ski", 0).edit()
             .putString("resort", JSONObject().put("t", r.osmType).put("id", r.osmId).put("n", r.name)
                 .put("lat", r.lat).put("lon", r.lon).toString()).apply()
-        return ResortMap(r, list)
     }
 
     fun lastResort(ctx: Context): Resort? = ctx.getSharedPreferences("ski", 0).getString("resort", null)?.let {

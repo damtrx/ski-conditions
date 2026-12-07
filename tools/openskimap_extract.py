@@ -80,7 +80,7 @@ def main():
             print("sample ski area properties:", json.dumps(p)[:800], flush=True)
         if cc not in COUNTRIES:
             continue
-        keep[p["id"]] = {"id": p["id"], "name": ascii_name(p.get("name") or "SKI AREA"), "lat": round(lat, 5),
+        keep[p["id"]] = {"id": p["id"], "name": ascii_name((p.get("name") or "SKI AREA").split(",")[0].split(";")[0]), "lat": round(lat, 5),
                          "lon": round(lon, 5), "country": cc, "r": [], "l": []}
     print("ski areas kept", len(keep), flush=True)
     for kind, key in (("runs.geojson", "r"), ("lifts.geojson", "l")):
