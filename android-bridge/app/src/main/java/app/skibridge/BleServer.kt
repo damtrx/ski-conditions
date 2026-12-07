@@ -37,6 +37,8 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
 
     private val gattCallback = object : BluetoothGattServerCallback() {
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
+            Log.i(TAG, "link ${device.address} state=$newState status=$status")
+            lastEvent = if (newState == BluetoothProfile.STATE_CONNECTED) "watch linked, waiting for it to subscribe" else "watch link closed"
             if (newState == BluetoothProfile.STATE_DISCONNECTED) synchronized(subscribers) { subscribers.remove(device) }
             main.post { report() }
         }
@@ -59,6 +61,7 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
                 val enable = value != null && value.isNotEmpty() && (value[0].toInt() and 1) == 1
                 synchronized(subscribers) { if (enable) subscribers.add(device) else subscribers.remove(device) }
                 Log.i(TAG, "notifications ${if (enable) "on" else "off"} for ${device.address}")
+                lastEvent = if (enable) "watch subscribed" else "watch unsubscribed"
             }
             if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, value)
             main.post { report() }
@@ -71,6 +74,7 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
     }
 
     var onSubscribed: (() -> Unit)? = null
+    @Volatile var lastEvent = "advertising"
 
     private val advCallback = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings) { report() }
@@ -100,7 +104,9 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
             .setIncludeDeviceName(false)
             .addServiceUuid(ParcelUuid(SERVICE))   // goes out as AD type 0x07, which the watch scans for
             .build()
-        adapter.bluetoothLeAdvertiser?.startAdvertising(settings, data, advCallback)
+        // Like the working ESP32 bridge: UUID in the advert, device name in the scan response
+        val scan = AdvertiseData.Builder().setIncludeDeviceName(true).build()
+        adapter.bluetoothLeAdvertiser?.startAdvertising(settings, data, scan, advCallback)
             ?: onState("This phone can't advertise BLE")
     }
 
@@ -140,6 +146,6 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
 
     private fun report() {
         val n = watchCount()
-        onState(if (n > 0) "Watch connected" else "Waiting for watch")
+        onState((if (n > 0) "Watch connected" else "Waiting for watch") + " ($lastEvent)")
     }
 }
