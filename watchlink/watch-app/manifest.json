@@ -1,0 +1,39 @@
+{
+  "name": "WatchLink",
+  "version": "0.1",
+  "author": "Master",
+  "description": "Shows live data from a WatchLink ESP32 bridge: wind, ski, feeds, phone.",
+  "type": "device",
+  "usage": "workout",
+  "modificationTime": 1796680800,
+  "template": [
+    {
+      "name": "t.html"
+    }
+  ],
+  "out": [
+    { "name": "title" },
+    { "name": "pg" },
+    { "name": "s0" },
+    { "name": "s1" },
+    { "name": "s2" },
+    { "name": "s3" },
+    { "name": "s4" },
+    { "name": "s5" },
+    { "name": "alert" },
+    { "name": "link" },
+    { "name": "ver" }
+  ],
+  "in": [
+    {
+      "name": "geo",
+      "source": "/Fusion/Location/GeoCoordinates",
+      "type": "subscribe"
+    },
+    {
+      "name": "hr",
+      "source": "/Activity/Move/-1/HeartRate/Current",
+      "type": "subscribe"
+    }
+  ]
+}

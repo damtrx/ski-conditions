@@ -272,8 +272,9 @@ int renderFeed(int page, Screen &sc) {
   JsonVariant root = feedDoc.as<JsonVariant>();
   JsonArray pages = root["pages"];
   int n = pages.isNull() ? 1 : max(1, (int)pages.size());
-  JsonVariant p = pages.isNull() ? root : pages[page % n];
-  sc.title = (const char *)(p["title"] | root["title"] | "FEED");
+  JsonVariant p = root;
+  if (!pages.isNull()) p = pages[page % n];
+  sc.title = (const char *)(p["title"] | (const char *)(root["title"] | "FEED"));
   JsonArray slots = p["slots"];
   for (int i = 0; i < NSLOTS && i < (int)slots.size(); i++)
     slot(sc, i, slots[i][0] | "", slots[i][1] | "", slots[i][2] | "");
@@ -396,6 +397,7 @@ void handleFrame(String f) {
     case 'E': watch.alt = p.toInt(); break;           // altitude m
     case 'H': watch.hr = p.toInt(); break;            // heart rate
     case 'B':                                          // button: down = next page, up = next profile
+      if (p == "hello") { resendAll = true; break; }   // watch app (re)started: send the whole screen
       watch.buttons++;
       if (p == "down") curPage++;
       else if (p == "up") setProfile(cfg.prof + 1);
