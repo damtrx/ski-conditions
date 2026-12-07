@@ -129,6 +129,8 @@ function onLoad(input, output) {
   // Back from a screen reload? Take the page from the outputs if they survived.
   if (output.page >= 0 && output.page < 3) { page = output.page; currentTemplate = ['t0', 't1', 't2'][page]; }
   loads = (loads || 0) + 1; output.loads = loads;
+  if (output.downs === undefined) { output.downs = 0; }
+  if (output.page === undefined) { output.page = 0; }
   resId = -2; tick = 0; curEl = -1;
   output.name = 'SKI CONDITIONS'; output.away = 'WAITING FOR GPS';
   output.mapId = 255; output.dot = -1;
