@@ -7,6 +7,11 @@
   "usage": "workout",
   "modificationTime": 1796637600,
   "template": [{ "name": "t.html" }],
+  "image": [
+    { "name": "map0.png", "type": "c64" },
+    { "name": "map1.png", "type": "c64" },
+    { "name": "map2.png", "type": "c64" }
+  ],
   "out": [
     { "name": "con" },
     { "name": "hasData" },
@@ -24,6 +29,9 @@
     { "name": "wx" },
     { "name": "distKm10" },
     { "name": "ageMin" },
+    { "name": "mapId" },
+    { "name": "dotX" },
+    { "name": "dotY" },
     { "name": "name" },
     { "name": "nameVer" }
   ]

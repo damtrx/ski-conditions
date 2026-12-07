@@ -26,7 +26,7 @@ class BridgeService : Service() {
         const val REFIND_AFTER_M = 3000.0           // look for a new resort after moving this far
         const val WEATHER_EVERY_MS = 15 * 60_000L
         const val STATUS_EVERY_MS = 5 * 60_000L
-        const val SEND_EVERY_MS = 15_000L
+        const val SEND_EVERY_MS = 5_000L
         @Volatile var lastText: String = "Stopped"
         @Volatile var listener: ((String) -> Unit)? = null
         fun start(ctx: Context) {
@@ -39,6 +39,7 @@ class BridgeService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var ble: BleServer
+    private lateinit var maps: Maps
     private var bleState = "Starting"
     private var here: Location? = null
     private var lookupAt: Location? = null
@@ -67,6 +68,7 @@ class BridgeService : Service() {
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } else startForeground(1, n)
+        maps = Maps(this)
         ble = BleServer(this) { s -> bleState = s; publish() }
         ble.onSubscribed = { sendNow() }
         ble.start()
@@ -88,7 +90,7 @@ class BridgeService : Service() {
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             try {
                 if (lm.isProviderEnabled(p)) {
-                    lm.requestLocationUpdates(p, 60_000L, 200f, locListener, Looper.getMainLooper())
+                    lm.requestLocationUpdates(p, 5_000L, 10f, locListener, Looper.getMainLooper())
                     lm.getLastKnownLocation(p)?.let { if (here == null) here = it }
                 }
             } catch (e: Exception) { Log.w("SkiBridge", "location $p: $e") }
@@ -145,7 +147,9 @@ class BridgeService : Service() {
     private fun sendNow() {
         val c = current() ?: return
         if (ble.watchCount() == 0) return
-        ble.send(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis())))
+        val loc = here!!
+        ble.send(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis()),
+            maps.packet(loc.latitude, loc.longitude)))
     }
 
     private fun publish() {

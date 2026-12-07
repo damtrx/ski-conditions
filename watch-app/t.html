@@ -2,6 +2,27 @@
 <uiView
   onLoad="
     var subs = [];
+    var mapOn = 0;
+    var MAPS = 3;
+    function showMap() {
+      $.get('Zapp/{zapp_index}/Output/mapId', function(id) {
+        var i;
+        for (i = 0; i < MAPS; i++) { setStyle('#m' + i, 'visibility', (mapOn && id === i) ? 'visible' : 'hidden'); }
+        setStyle('#maplayer', 'visibility', mapOn ? 'visible' : 'hidden');
+        setStyle('#nomap', 'visibility', (mapOn && !(id >= 0 && id < MAPS)) ? 'visible' : 'hidden');
+        showDot();
+      });
+    }
+    function showDot() {
+      $.get('Zapp/{zapp_index}/Output/dotX', function(x) {
+        $.get('Zapp/{zapp_index}/Output/dotY', function(y) {
+          var on = mapOn && x >= 0 && y >= 0 && x < 466 && y < 466;
+          if (on) { setStyle('#dot', 'left', (x - 9) + 'px'); setStyle('#dot', 'top', (y - 9) + 'px'); }
+          setStyle('#dot', 'visibility', on ? 'visible' : 'hidden');
+        });
+      });
+    }
+    function toggleMap() { mapOn = mapOn ? 0 : 1; showMap(); }
     function showName() {
       $.get('Zapp/{zapp_index}/Output/name', function(n) { setText('#rname', n ? n : 'SKI CONDITIONS'); });
     }
@@ -21,7 +42,10 @@
     }
   "
   onActivate="
-    showName(); showState();
+    showName(); showState(); showMap();
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/mapId', function() { showMap(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/dotX', function() { showDot(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/dotY', function() { showDot(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/nameVer', function() { showName(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/con', function() { showState(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/hasData', function() { showState(); }));
@@ -77,7 +101,18 @@
       <eval input="Zapp/{zapp_index}/Output/windTop" outputFormat="Count_Threedigits" default="--" />
     </div>
 
+    <!-- Piste map layer (tap the screen to toggle) -->
+    <div id="maplayer" style="top:0px;left:0px;width:100%;height:100%;background-color:#000000;visibility:hidden;">
+      <img id="m0" src="map0.png" style="top:0px;left:0px;visibility:hidden;"/>
+      <img id="m1" src="map1.png" style="top:0px;left:0px;visibility:hidden;"/>
+      <img id="m2" src="map2.png" style="top:0px;left:0px;visibility:hidden;"/>
+      <div id="nomap" class="sp-t-m" style="top:45%;left:10%;width:80%;height:10%;text-align:center;visibility:hidden;">NO MAP HERE</div>
+      <div id="dot" style="top:0px;left:0px;width:18px;height:18px;border-radius:9px;background-color:#00D7FF;border:3px solid #FFFFFF;box-sizing:border-box;visibility:hidden;"></div>
+    </div>
+
     <!-- Connection / data state -->
     <div id="state" class="sp-t-s" style="top:90%;left:20%;width:60%;height:7%;text-align:center;color:#888888;">WAITING FOR PHONE</div>
+    <!-- Tap anywhere: conditions <-> map -->
+    <div style="top:0px;left:0px;width:100%;height:100%;" onTap="toggleMap();"></div>
   </div>
 </uiView>

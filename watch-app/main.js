@@ -10,6 +10,8 @@
  *                   dist lo, hi (units of 100 m), ageMin]
  *                  flags bit0 = live lift/run status known; unknown open counts are 255
  *  Type 2  NAME    [2, ascii bytes...] resort name, max 19 chars
+ *  Type 3  MAP     [3, mapId, x lo, hi, y lo, hi] position on map<mapId>.png in
+ *                  pixels (466 px frame); mapId 255 = no map, 65535 = off the map
  *
  * 255 / 65535 mean "unknown". The phone repeats all packets every 15 s.
  *
@@ -46,6 +48,10 @@ var parsePacket = function(a) {
     s = '';
     for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
     if (s !== nm) { nm = s; nameVer++; }
+  } else if (a[0] === 3 && a.length >= 6) {
+    d.mapId = opt8(a[1]);
+    d.dotX = opt16(u16(a, 2));
+    d.dotY = opt16(u16(a, 4));
   }
 };
 
@@ -80,6 +86,9 @@ var writeOut = function(output) {
   output.wx = d.wx;
   output.distKm10 = d.distKm10;
   output.ageMin = d.ageMin;
+  output.mapId = d.mapId === undefined ? 255 : d.mapId;
+  output.dotX = d.dotX === undefined ? -1 : d.dotX;
+  output.dotY = d.dotY === undefined ? -1 : d.dotY;
   output.name = nm;
   output.nameVer = nameVer;
 };
@@ -87,6 +96,7 @@ var writeOut = function(output) {
 var simulate = function(output) {
   parsePacket([1, 1, 11, 14, 17, 26, 0x96, 0, 0x50, 0, 12, 92, 97, 28, 73, 4, 0, 3]);
   parsePacket([2, 66, 65, 78, 83, 75, 79]);  // "BANSKO"
+  parsePacket([3, 0, 0xE9, 0, 0xF0, 0]);      // dot at 233,240 on map0
   output.con = 1;
   writeOut(output);
 };
