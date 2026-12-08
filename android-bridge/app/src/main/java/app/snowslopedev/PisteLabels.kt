@@ -21,9 +21,16 @@ class PisteLabels(els: List<Element>, private val colour: (Element) -> Int, dens
     private val halo = Paint(fill).apply { style = Paint.Style.STROKE; strokeWidth = 3.5f * density; color = Color.WHITE; strokeJoin = Paint.Join.ROUND }
     private val pad = 4 * density
     var minZoom = 14.5
+    /** Open (1) / closed (0) per element from the live status; unknown ones get no dot (never guessed). */
+    var status: Map<Element, Int> = emptyMap()
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.8f * density; color = Color.WHITE }
+    private val dotR = 5f * density
 
     override fun draw(c: Canvas, mv: MapView, shadow: Boolean) {
-        if (shadow || mv.zoomLevelDouble < minZoom) return
+        if (shadow) return
+        if (mv.zoomLevelDouble >= 13.5 && status.isNotEmpty()) drawDots(c, mv)
+        if (mv.zoomLevelDouble < minZoom) return
         val pj = mv.projection
         val screen = RectF(0f, 0f, mv.width.toFloat(), mv.height.toFloat()).apply { inset(-mv.width * 0.2f, -mv.height * 0.2f) }
         val placed = ArrayList<RectF>()
@@ -69,6 +76,21 @@ class PisteLabels(els: List<Element>, private val colour: (Element) -> Int, dens
             c.drawTextOnPath(label, path, 0f, dy, halo)
             c.drawTextOnPath(label, path, 0f, dy, fill)
             placed += box
+        }
+    }
+
+    /** Green/red dot in the middle of each run and lift (one per name; OSM splits long runs into pieces). */
+    private fun drawDots(c: Canvas, mv: MapView) {
+        val pj = mv.projection; val p = Point(); val done = HashSet<String>()
+        for (e in items + status.keys.filter { it.name.isBlank() }) {
+            val st = status[e] ?: continue
+            if (st < 0) continue
+            val key = if (e.name.isBlank()) "#${e.id}" else e.name + "|" + e.isLift
+            if (!done.add(key)) continue
+            val m = e.lat.size / 2
+            pj.toPixels(GeoPoint(e.lat[m], e.lon[m]), p)
+            dot.color = if (st == 1) Color.rgb(34, 197, 94) else Color.rgb(239, 68, 68)
+            c.drawCircle(p.x.toFloat(), p.y.toFloat(), dotR, dot); c.drawCircle(p.x.toFloat(), p.y.toFloat(), dotR, ring)
         }
     }
 }

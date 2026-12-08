@@ -1423,10 +1423,12 @@ class MainActivity : Activity() {
         }
         // names along runs and lifts, above the lines and below the markers
         map.overlays.removeAll { it is PisteLabels }
-        map.overlays.add(map.overlays.indexOfFirst { it !is Polyline && it !is org.osmdroid.views.overlay.MapEventsOverlay && it !== wx }.let { if (it < 0) map.overlays.size else it },
-            PisteLabels(m.elements, { colour(it) }, resources.displayMetrics.density))
+        labels = PisteLabels(m.elements, { colour(it) }, resources.displayMetrics.density)
+        map.overlays.add(map.overlays.indexOfFirst { it !is Polyline && it !is org.osmdroid.views.overlay.MapEventsOverlay && it !== wx }.let { if (it < 0) map.overlays.size else it }, labels!!)
+        refreshStatusDots()
         updatePosition(); map.invalidate()
         if (cond?.info?.resort != m.resort) { cond = null; renderLink() }
+        refreshStatusDots()
         loadConditions(m)
         findWebcams(m)
     }
@@ -1444,7 +1446,7 @@ class MainActivity : Activity() {
             val live = statusProviders.firstNotNullOfOrNull { p -> try { p.status(m.resort) } catch (e: Exception) { null } }
             val d = here?.let { distanceM(it.latitude, it.longitude, m.resort.lat, m.resort.lon) } ?: 0.0
             val c = Conditions(info, top, base, live, d, System.currentTimeMillis())
-            main.post { condLoading = false; if (resort?.resort == m.resort) cond = c; renderLink() }
+            main.post { condLoading = false; if (resort?.resort == m.resort) cond = c; renderLink(); refreshStatusDots() }
             SnowWidget.save(this, resort = m.resort.name,
                 lifts = if (live?.liftsOpen != null) "${live.liftsOpen}/${live.liftsTotal ?: info.liftsTotal}" else "${info.liftsTotal}",
                 snowCm = live?.snowTopCm ?: top?.snowDepthCm, topC = top?.tempC, newCm = top?.newSnow24hCm, days = fc,
@@ -1522,6 +1524,15 @@ class MainActivity : Activity() {
         "expert" -> "Expert · double black"; "freeride" -> "Freeride"; "extreme" -> "Extreme"; "" -> "Difficulty not mapped"; else -> k.replaceFirstChar { it.uppercase() }
     }
     private fun normName(s: String) = Translit.toAscii(s).lowercase().replace(Regex("[^a-z0-9]"), "")
+
+    private var labels: PisteLabels? = null
+    /** Green/red dots on the map from the same live status as the lift and slope lists. */
+    private fun refreshStatusDots() {
+        val l = labels ?: return; val m = resort ?: return
+        val live = cond?.status
+        l.status = if (live == null) emptyMap() else m.elements.associateWith { liftOpen(it, live) }.filterValues { it >= 0 }
+        map.invalidate()
+    }
 
     /** 1 open, 0 closed, -1 not known. Uses a per-lift source when there is one, else the resort's count when it settles it (all or none open). */
     private fun liftOpen(e: Element, live: LiveStatus?): Int {
