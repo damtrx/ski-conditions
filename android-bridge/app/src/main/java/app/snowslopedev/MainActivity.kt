@@ -667,6 +667,12 @@ class MainActivity : Activity() {
             }
             row.addView(small(R.drawable.ic_my_location) { dlg.dismiss(); focusOn(f.lat, f.lon) }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
             row.addView(small(R.drawable.ic_route) { dlg.dismiss(); routeToFriend(f) }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
+            // watch: show this friend first on the watch (tap again for the nearest ones)
+            val chosen = Chat.watchFriend(this) == f.uid
+            row.addView(small(R.drawable.ic_watch) {
+                Chat.setWatchFriend(this, if (chosen) null else f.uid); dlg.dismiss()
+                toast(if (chosen) "Watch shows the nearest friends" else "Watch follows ${f.name}")
+            }.apply { if (!chosen) alpha = 0.35f }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
             if (f.uid != Chat.TEST_UID) row.addView(small(R.drawable.ic_chat) {
                 Chat.openDm(this, f.uid, f.name) { c, err -> if (c == null) toast("Couldn't open the chat: $err") else { dlg.dismiss(); startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) } }
             }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })

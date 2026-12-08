@@ -38,7 +38,7 @@
       for (i = 0; PAGES > i; i++) {
         vis('#p' + i, page === i);
       }
-      vis('#ph', page === 0, '25%');
+      vis('#ph', page === 0, '20%');
       showName();
       showMap(); showNav(); showFriends();
     }
@@ -141,7 +141,7 @@
     <!-- PAGE 0: conditions. Phone (SnowSlope-DEV) values when linked, else map counts + watch forecast -->
     <div id="p0" style="top:0px;left:0px;width:100%;height:100%;">
       <div id="rname" class="sp-t-m" style="top:6%;left:12%;width:76%;height:9%;text-align:center;color:#00D7FF;">SKI CONDITIONS</div>
-      <div id="away" class="sp-t-s" style="top:16.5%;left:18%;width:64%;height:7%;text-align:center;color:#888888;"></div>
+      <div id="away" class="sp-t-s" style="top:16.5%;left:18%;width:64%;height:7%;text-align:center;color:#888888;">-</div>
       <div id="lliftl" class="sp-t-s" style="top:21%;left:8%;width:42%;height:7%;text-align:center;color:#888888;">LIFTS</div>
       <div id="lrunl" class="sp-t-s" style="top:21%;left:50%;width:42%;height:7%;text-align:center;color:#888888;">RUNS</div>
       <div id="lifts" class="sp-t-l" style="top:27%;left:8%;width:42%;height:12%;text-align:center;">--</div>
@@ -163,7 +163,7 @@
       <div id="w3h" class="sp-t-l" style="top:69%;left:2000px;width:42%;height:12%;text-align:center;">
         <eval input="/Weather/Future/3.temp" outputFormat="Temperature_Fourdigits" default="--" />
       </div>
-      <div id="wind" class="sp-t-s" style="top:79%;left:20%;width:60%;height:7%;text-align:center;color:#00D7FF;"></div>
+      <div id="wind" class="sp-t-s" style="top:79%;left:20%;width:60%;height:7%;text-align:center;color:#00D7FF;">-</div>
       <div id="wtype" class="sp-t-s" style="top:79%;left:2000px;width:60%;height:7%;text-align:center;color:#00D7FF;">
         <eval input="/Weather/Future/0.weatherType" outputFormat="keyValue 0=CLEAR|1=FEW CLOUDS|2=CLOUDY|3=OVERCAST|4=SHOWERS|5=RAIN|6=THUNDER|7=SNOW|8=FOG" default="" />
       </div>
@@ -172,28 +172,28 @@
     <!-- PAGE 1: where you are, big, and the next step -->
     <div id="p1" style="top:0px;left:2000px;width:100%;height:100%;">
       <div class="sp-t-s" style="top:9%;left:20%;width:60%;height:7%;text-align:center;color:#888888;">YOU ARE ON</div>
-      <div id="oncur" class="sp-t-l" style="top:16%;left:4%;width:92%;height:13%;text-align:center;"></div>
+      <div id="oncur" class="sp-t-l" style="top:16%;left:4%;width:92%;height:13%;text-align:center;">-</div>
       <div id="oncurm" class="sp-t-m" style="top:18%;left:4%;width:92%;height:10%;text-align:center;">WAITING FOR GPS</div>
-      <div id="onkind" class="sp-t-m" style="top:30%;left:15%;width:70%;height:9%;text-align:center;color:#888888;"></div>
+      <div id="onkind" class="sp-t-m" style="top:30%;left:15%;width:70%;height:9%;text-align:center;color:#888888;">-</div>
       <div style="top:41%;left:8%;width:84%;height:2px;background-color:rgba(0,215,255,0.5);"></div>
-      <div id="onto" class="sp-t-s" style="top:44%;left:10%;width:80%;height:7%;text-align:center;color:#888888;"></div>
+      <div id="onto" class="sp-t-s" style="top:44%;left:10%;width:80%;height:7%;text-align:center;color:#888888;">-</div>
       <div class="sp-t-s" style="top:52%;left:20%;width:60%;height:7%;text-align:center;color:#888888;">NEXT</div>
       <div id="onnext" class="sp-t-m" style="top:59%;left:6%;width:88%;height:10%;text-align:center;color:#00D7FF;">NO LIFTS HERE</div>
-      <div id="ondist" class="sp-t-l" style="top:70%;left:10%;width:80%;height:13%;text-align:center;color:#FFD400;"></div>
+      <div id="ondist" class="sp-t-l" style="top:70%;left:10%;width:80%;height:13%;text-align:center;color:#FFD400;">-</div>
     </div>
 
     <!-- PAGE 2: route to a lift -->
     <div id="p2" style="top:0px;left:2000px;width:100%;height:100%;">
       <div class="sp-t-s" style="top:8%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">YOU ARE ON</div>
-      <div id="navcur" class="sp-t-m" style="top:15%;left:8%;width:84%;height:10%;text-align:center;"></div>
-      <div id="navkind" class="sp-t-s" style="top:25%;left:15%;width:70%;height:7%;text-align:center;color:#888888;"></div>
+      <div id="navcur" class="sp-t-m" style="top:15%;left:8%;width:84%;height:10%;text-align:center;">-</div>
+      <div id="navkind" class="sp-t-s" style="top:25%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">-</div>
       <div style="top:34%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
-      <div id="tnum" class="sp-t-s" style="top:37%;left:10%;width:80%;height:7%;text-align:center;color:#888888;"></div>
-      <div id="tgt" class="sp-t-m" style="top:44%;left:6%;width:88%;height:10%;text-align:center;color:#FFD400;"></div>
-      <div id="tdist" class="sp-t-s" style="top:55%;left:10%;width:80%;height:7%;text-align:center;"></div>
+      <div id="tnum" class="sp-t-s" style="top:37%;left:10%;width:80%;height:7%;text-align:center;color:#888888;">-</div>
+      <div id="tgt" class="sp-t-m" style="top:44%;left:6%;width:88%;height:10%;text-align:center;color:#FFD400;">-</div>
+      <div id="tdist" class="sp-t-s" style="top:55%;left:10%;width:80%;height:7%;text-align:center;">-</div>
       <div style="top:64%;left:5%;width:90%;height:3px;background-color:rgba(0,215,255,0.5);"></div>
       <div class="sp-t-s" style="top:67%;left:15%;width:70%;height:7%;text-align:center;color:#888888;">NEXT</div>
-      <div id="hop" class="sp-t-m" style="top:74%;left:8%;width:84%;height:10%;text-align:center;color:#00D7FF;"></div>
+      <div id="hop" class="sp-t-m" style="top:74%;left:8%;width:84%;height:10%;text-align:center;color:#00D7FF;">-</div>
     </div>
 
     <!-- PAGE 3: friends. Ring = clock face, 12 = straight ahead; the lit dot is where the nearest friend is -->
@@ -212,15 +212,15 @@
       <div id="k12" style="top:11.5%;left:47.5%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
       <div class="sp-t-s" style="top:24%;left:25%;width:50%;height:7%;text-align:center;color:#888888;">FRIEND</div>
       <div id="fname" class="sp-t-m" style="top:31%;left:12%;width:76%;height:10%;text-align:center;color:#FF3CF0;">NO FRIENDS</div>
-      <div id="fdist" class="sp-t-l" style="top:41%;left:22%;width:56%;height:13%;text-align:center;"></div>
-      <div id="fclock" class="sp-t-s" style="top:55%;left:20%;width:60%;height:7%;text-align:center;color:#888888;"></div>
-      <div id="fo1" class="sp-t-s" style="top:85%;left:18%;width:64%;height:6%;text-align:center;"></div>
-      <div id="fo2" class="sp-t-s" style="top:91%;left:25%;width:50%;height:6%;text-align:center;"></div>
-      <div id="fdbg" class="sp-t-s" style="top:63%;left:10%;width:80%;height:7%;text-align:center;color:#AAAAAA;">V27</div>
+      <div id="fdist" class="sp-t-l" style="top:41%;left:22%;width:56%;height:13%;text-align:center;">-</div>
+      <div id="fclock" class="sp-t-s" style="top:55%;left:20%;width:60%;height:7%;text-align:center;color:#888888;">-</div>
+      <div id="fo1" class="sp-t-s" style="top:85%;left:18%;width:64%;height:6%;text-align:center;">-</div>
+      <div id="fo2" class="sp-t-s" style="top:91%;left:25%;width:50%;height:6%;text-align:center;">-</div>
+      <div id="fdbg" class="sp-t-s" style="top:63%;left:10%;width:80%;height:7%;text-align:center;color:#AAAAAA;">V28</div>
     </div>
 
     <!-- Phone (SnowSlope-DEV) line: snow / link state, on the conditions page -->
-    <div id="ph" class="sp-t-s" style="top:85.5%;left:25%;width:50%;height:6%;text-align:center;color:#888888;">NO PHONE</div>
+    <div id="ph" class="sp-t-s" style="top:84%;left:20%;width:60%;height:9%;text-align:center;color:#888888;">NO PHONE</div>
 
     <!-- Tap: next page (on the route page: next lift) -->
     <div style="top:0px;left:0px;width:100%;height:100%;" onTap="if (page === 2) { $.put('/Zapp/{zapp_index}/Event', 5, null, 'int32'); } else { nextPage(); }"></div>

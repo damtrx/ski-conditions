@@ -361,6 +361,10 @@ object Chat {
 
     /** Friends seen in the last [maxAgeMin] minutes, nearest first, with distance (m) and bearing (deg from north). */
     data class Near(val f: Friend, val distM: Float, val bearing: Float, val ageMin: Int)
+    /** Friend the watch follows first (null = the nearest ones). */
+    fun watchFriend(c: Context): String? = c.getSharedPreferences("chat", Context.MODE_PRIVATE).getString("watch_uid", null)
+    fun setWatchFriend(c: Context, uid: String?) { c.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().putString("watch_uid", uid).apply() }
+
     fun nearest(friends: List<Friend>, lat: Double, lon: Double, maxAgeMin: Int = 30): List<Near> {
         val now = System.currentTimeMillis()
         val r = FloatArray(2)
