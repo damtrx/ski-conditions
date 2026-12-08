@@ -921,7 +921,8 @@ class MainActivity : Activity() {
         val list = Chat.removed(this)
         if (list.isEmpty()) box.addView(Ui.text(this, 14f, MUTED).apply { text = "Nobody removed."; setPadding(px(24), 0, px(24), px(8)) })
         for ((u, n) in list) box.addView(Ui.row(this, n, "Hidden from map, watch and search", Ui.avatar(this, n, 40, u)).apply {
-            addView(pill("Undo", ACCENT) { Chat.undoRemove(this@MainActivity, u); toast("$n is back"); dlg.dismiss(); showFriends(); BridgeService.pushFriends() })
+            addView(Ui.iconButton(this@MainActivity, R.drawable.ic_undo, Ui.PRIMARY) { Chat.undoRemove(this@MainActivity, u); toast("$n is back"); dlg.dismiss(); showFriends(); BridgeService.pushFriends() }
+                .apply { setPadding(px(10), px(10), px(10), px(10)); contentDescription = "Undo" }, LinearLayout.LayoutParams(px(44), px(44)))
         })
         dlg = Ui.sheet(this, "Removed friends", android.widget.ScrollView(this).apply { addView(box) }); dlg.show()
     }
