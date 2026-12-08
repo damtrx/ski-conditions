@@ -12,6 +12,11 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
+    // Push tokens of your phones (read only by the server function)
+    match /tokens/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
     // Profile photos: small base64 JPEG, readable by any signed-in user (shown in chats and on the map)
     match /avatars/{uid} {
       allow read: if signedIn();

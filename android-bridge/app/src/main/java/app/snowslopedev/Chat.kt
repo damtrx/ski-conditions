@@ -161,7 +161,7 @@ object Chat {
 
     /** Newest message time you have seen in group [c]. */
     fun seenTs(ctx: Context, c: String) = prefs(ctx).getLong("seen_$c", if (c == prefs(ctx).getString("code", null)) prefs(ctx).getLong("seen", 0) else 0)
-    fun markSeen(ctx: Context, c: String) = prefs(ctx).edit().putLong("seen_$c", System.currentTimeMillis()).apply()
+    fun markSeen(ctx: Context, c: String) { prefs(ctx).edit().putLong("seen_$c", System.currentTimeMillis()).apply(); Push.clear(ctx, c) }
 
     fun leave(ctx: Context, c: String) {
         saveCodes(ctx, codes(ctx) - c)

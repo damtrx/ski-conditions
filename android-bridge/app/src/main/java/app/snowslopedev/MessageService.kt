@@ -22,9 +22,9 @@ class MessageService : Service() {
     companion object {
         const val CHANNEL = "chat"            // same id as before, so the user's sound/vibration choice stays
         const val SILENT = "chat_listen"
-        fun enabled(c: Context) = c.getSharedPreferences("chat", 0).getBoolean("notify", true)
+        fun enabled(c: Context) = c.getSharedPreferences("chat", 0).getBoolean("listener", false)
         fun setEnabled(c: Context, on: Boolean) {
-            c.getSharedPreferences("chat", 0).edit().putBoolean("notify", on).apply()
+            c.getSharedPreferences("chat", 0).edit().putBoolean("listener", on).apply()
             if (on) start(c) else c.stopService(Intent(c, MessageService::class.java))
         }
         /** Start when it's wanted and there is something to listen to. Safe to call often. */
@@ -53,9 +53,10 @@ class MessageService : Service() {
         nm.createNotificationChannel(NotificationChannel(SILENT, "Listening for messages", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
         val open = PendingIntent.getActivity(this, 5, Intent(this, ChatActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, SILENT).setSmallIcon(android.R.drawable.sym_action_chat)
-            .setContentTitle("Listening for messages").setContentText("Turn off in ☰ › Message notifications").setContentIntent(open).setOngoing(true).build()
+            .setContentTitle("Listening for messages").setContentText("Turn off in ☰ › Always-on message listener").setContentIntent(open).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(3, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
         else startForeground(3, n)
+        if (!enabled(this)) { stopSelf(); return }    // push notifications took over
         listen()
     }
 

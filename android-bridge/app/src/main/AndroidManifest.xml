@@ -58,6 +58,9 @@
             android:name=".BridgeService"
             android:exported="false"
             android:foregroundServiceType="location|connectedDevice" />
+        <service android:name=".PushService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
         <service android:name=".MessageService" android:exported="false" android:foregroundServiceType="remoteMessaging" />
         <receiver android:name=".MessageBoot" android:exported="true">
             <intent-filter>
