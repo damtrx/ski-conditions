@@ -601,8 +601,20 @@ class MainActivity : Activity() {
         val bb = map.boundingBox
         val near = if (l == null) emptyList() else Chat.nearest(friendList, l.latitude, l.longitude)
             .filter { !bb.contains(it.f.lat, it.f.lon) }.take(3)
-        if (near.isEmpty()) { friendStrip.visibility = View.GONE; return }
-        friendStrip.visibility = View.VISIBLE
+        // fade the chips out when everyone is on screen, back in when someone leaves it
+        if (near.isEmpty()) {
+            if (friendStrip.visibility == View.VISIBLE && friendStrip.tag != "out") {
+                friendStrip.tag = "out"
+                friendStrip.animate().alpha(0f).setDuration(700).withEndAction { if (friendStrip.tag == "out") friendStrip.visibility = View.GONE }.start()
+            }
+            return
+        }
+        if (friendStrip.visibility != View.VISIBLE || friendStrip.tag == "out") {
+            friendStrip.tag = null; friendStrip.animate().cancel()
+            if (friendStrip.visibility != View.VISIBLE) friendStrip.alpha = 0f
+            friendStrip.visibility = View.VISIBLE
+            friendStrip.animate().alpha(1f).setDuration(400).start()
+        }
         while (friendStrip.childCount > near.size) friendStrip.removeViewAt(friendStrip.childCount - 1)
         near.forEachIndexed { i, n ->
             val chip = (friendStrip.getChildAt(i) as? LinearLayout) ?: LinearLayout(this).apply {

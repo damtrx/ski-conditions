@@ -32,6 +32,11 @@ class FriendArrows(c: Context, private val map: MapView, private val onTap: (Cha
     private val chip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 20, 24, 31) }
     private val hits = ArrayList<Pair<RectF, Chat.Friend>>()
     private val pt = Point()
+    /** Fade: 0..1 per friend, and where their marker last sat on the edge (so it can fade out in place). */
+    private val alpha = HashMap<String, Float>()
+    private val lastPos = HashMap<String, FloatArray>()
+    private var lastFrame = 0L
+    private val FADE_MS = 700f
 
     override fun onDraw(cv: Canvas) {
         hits.clear()
@@ -40,17 +45,37 @@ class FriendArrows(c: Context, private val map: MapView, private val onTap: (Cha
         val left = m; val right = w - m; val top = insetTop + m; val bottom = h - insetBottom - m
         val cx = w / 2; val cy = (top + bottom) / 2
         val now = System.currentTimeMillis()
+        val step = if (lastFrame == 0L) 16f / FADE_MS else ((now - lastFrame) / FADE_MS).coerceIn(0f, 1f)
+        lastFrame = now
+        var animating = false
+        val seen = HashSet<String>()
         for (f in friends) {
             if (now - f.ts > 6 * 3600_000L) continue
+            seen += f.uid
             map.projection.toPixels(GeoPoint(f.lat, f.lon), pt)
             val x = pt.x.toFloat(); val y = pt.y.toFloat()
-            if (x in -10 * d..w + 10 * d && y in -10 * d..h + 10 * d) continue    // on screen (even under the top card): the pin shows them
-            // where the line from the centre to the friend leaves the inner rectangle
-            val dx = x - cx; val dy = y - cy
-            val t = minOf(if (dx != 0f) ((if (dx > 0) right else left) - cx) / dx else Float.MAX_VALUE,
-                          if (dy != 0f) ((if (dy > 0) bottom else top) - cy) / dy else Float.MAX_VALUE).coerceAtMost(1f)
-            val ex = cx + dx * t; val ey = cy + dy * t
-            val ang = Math.atan2(dy.toDouble(), dx.toDouble())
+            // on screen (even under the top card): the pin shows them, so the marker fades away
+            val onScreen = x in -10 * d..w + 10 * d && y in -10 * d..h + 10 * d
+            val old = alpha[f.uid] ?: 0f
+            val a = if (onScreen) (old - step).coerceAtLeast(0f) else (old + step).coerceAtMost(1f)
+            alpha[f.uid] = a
+            if (a != (if (onScreen) 0f else 1f)) animating = true
+            if (a <= 0f) continue
+            val ex: Float; val ey: Float; val ang: Double
+            if (onScreen) {
+                val p = lastPos[f.uid] ?: continue
+                ex = p[0]; ey = p[1]; ang = p[2].toDouble()
+            } else {
+                // where the line from the centre to the friend leaves the inner rectangle
+                val dx = x - cx; val dy = y - cy
+                val t = minOf(if (dx != 0f) ((if (dx > 0) right else left) - cx) / dx else Float.MAX_VALUE,
+                              if (dy != 0f) ((if (dy > 0) bottom else top) - cy) / dy else Float.MAX_VALUE).coerceAtMost(1f)
+                ex = cx + dx * t; ey = cy + dy * t
+                ang = Math.atan2(dy.toDouble(), dx.toDouble())
+                lastPos[f.uid] = floatArrayOf(ex, ey, ang.toFloat())
+            }
+            val ai = (a * 255).toInt()
+            fill.alpha = ai; ring.alpha = ai; letter.alpha = ai; small.alpha = ai; chip.alpha = (a * 200).toInt()
             // arrow tip pointing outwards
             val tip = Path().apply {
                 val a1 = ang - 0.45; val a2 = ang + 0.45
@@ -70,8 +95,10 @@ class FriendArrows(c: Context, private val map: MapView, private val onTap: (Cha
                 cv.drawRoundRect(RectF(lx - tw, ly - 12 * d, lx + tw, ly + 5 * d), 8 * d, 8 * d, chip)
                 cv.drawText(s, lx, ly, small)
             }
-            hits += RectF(ex - r * 1.4f, ey - r * 1.4f, ex + r * 1.4f, ey + r * 1.4f) to f
+            if (!onScreen) hits += RectF(ex - r * 1.4f, ey - r * 1.4f, ex + r * 1.4f, ey + r * 1.4f) to f
         }
+        alpha.keys.retainAll(seen); lastPos.keys.retainAll(seen)
+        if (animating) postInvalidateOnAnimation() else lastFrame = 0L
     }
 
     @SuppressLint("ClickableViewAccessibility")
