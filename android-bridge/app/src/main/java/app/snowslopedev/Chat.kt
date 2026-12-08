@@ -146,7 +146,9 @@ object Chat {
     private fun pruneGone(ctx: Context, changed: () -> Unit) {
         for (c in codes(ctx)) {
             db().collection("groups").document(c).get(com.google.firebase.firestore.Source.SERVER).addOnSuccessListener { d ->
-                if (!d.exists() && c in codes(ctx)) {
+                @Suppress("UNCHECKED_CAST") val m = d.get("members") as? List<String>
+                val out = !d.exists() || (d.getBoolean("dm") != true && m != null && uid() != null && uid() !in m)
+                if (out && c in codes(ctx)) {
                     saveCodes(ctx, codes(ctx) - c)
                     if (prefs(ctx).getString("code", null) == c) prefs(ctx).edit().remove("code").apply()
                     syncMyGroups(ctx); changed()
@@ -160,7 +162,7 @@ object Chat {
         val code = (1..6).map { ABC.random() }.joinToString("")
         val n = groupName.take(40)
         db().collection("groups").document(code)
-            .set(mapOf("name" to n, "members" to listOf(uid), "created" to System.currentTimeMillis()))
+            .set(mapOf("name" to n, "members" to listOf(uid), "mod" to uid, "created" to System.currentTimeMillis()))
             .addOnSuccessListener { addGroup(ctx, code, n); done(code, null) }
             .addOnFailureListener { done(null, it.message) }
     }
@@ -178,10 +180,62 @@ object Chat {
     fun markSeen(ctx: Context, c: String) { prefs(ctx).edit().putLong("seen_$c", System.currentTimeMillis()).apply(); Push.clear(ctx, c) }
 
     fun leave(ctx: Context, c: String) {
+        prefs(ctx).edit().putLong("left_$c", System.currentTimeMillis()).apply()
         saveCodes(ctx, codes(ctx) - c)
         if (prefs(ctx).getString("code", null) == c) prefs(ctx).edit().remove("code").apply()
         val u = uid()
         if (u != null) db().collection("groups").document(c).collection("pos").document(u).delete()
+        // take yourself out of the members too (else a moderator's list still shows you); a leaving moderator hands over
+        if (u != null && dmPeer(ctx, c) == null) {
+            val g = db().collection("groups").document(c)
+            g.get().addOnSuccessListener { d ->
+                @Suppress("UNCHECKED_CAST") val m = (d.get("members") as? List<String>) ?: return@addOnSuccessListener
+                val upd = HashMap<String, Any>(); upd["members"] = FieldValue.arrayRemove(u)
+                if (modOf(d) == u) m.firstOrNull { it != u }?.let { upd["mod"] = it }
+                g.update(upd)
+            }
+        }
+        syncMyGroups(ctx)
+    }
+
+    // ---- moderators: whoever created the group (older groups: the first member) ----
+    fun modOf(d: com.google.firebase.firestore.DocumentSnapshot): String? {
+        @Suppress("UNCHECKED_CAST") return d.getString("mod") ?: (d.get("members") as? List<String>)?.firstOrNull()
+    }
+    private fun act(ctx: Context) = mapOf("by" to myName(ctx), "ts" to System.currentTimeMillis())
+    /** Moderator adds someone straight in (they get a notification). */
+    fun addMember(ctx: Context, c: String, who: String, done: (String?) -> Unit) {
+        db().collection("groups").document(c).update(mapOf("members" to FieldValue.arrayUnion(who), "act" to act(ctx)))
+            .addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
+    }
+    /** Moderator removes someone: out of the members and off the map (they get a notification). */
+    fun kick(ctx: Context, c: String, who: String, done: (String?) -> Unit) {
+        val g = db().collection("groups").document(c)
+        db().batch().update(g, mapOf("members" to FieldValue.arrayRemove(who), "act" to act(ctx)))
+            .delete(g.collection("pos").document(who)).commit()
+            .addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
+    }
+    /** Names of [uids] from the people directory, else from read receipts. */
+    fun names(c: String, uids: List<String>, done: (Map<String, String>) -> Unit) {
+        if (uids.isEmpty()) return done(emptyMap())
+        val out = HashMap<String, String>(); var left = uids.size
+        for (u in uids) db().collection("people").document(u).get().continueWith { t ->
+            t.result?.getString("name")?.let { out[u] = it }
+            if (out[u] == null) db().collection("groups").document(c).collection("reads").document(u).get().addOnCompleteListener { r ->
+                r.result?.getString("name")?.let { out[u] = it }; if (--left == 0) done(out)
+            } else if (--left == 0) done(out)
+        }
+    }
+    /** From a push or the group listener: you were added by a moderator / removed. */
+    fun addedToGroup(ctx: Context, c: String, name: String) {
+        if (c in codes(ctx)) return
+        saveCodes(ctx, codes(ctx) + c); if (name.isNotBlank()) prefs(ctx).edit().putString("gname_$c", name).apply(); syncMyGroups(ctx)
+    }
+    fun removedFromGroup(ctx: Context, c: String) {
+        prefs(ctx).edit().putLong("left_$c", System.currentTimeMillis()).apply()
+        if (c !in codes(ctx)) return
+        saveCodes(ctx, codes(ctx) - c)
+        if (prefs(ctx).getString("code", null) == c) prefs(ctx).edit().remove("code").apply()
         syncMyGroups(ctx)
     }
 
@@ -265,7 +319,15 @@ object Chat {
         return db().collection("groups").whereArrayContains("members", me).addSnapshotListener { s, _ ->
             if (s == null) return@addSnapshotListener
             var added = false
-            for (d in s.documents) if (d.getBoolean("dm") == true && rememberDm(ctx, d.id, d)) added = true
+            for (d in s.documents) {
+                if (d.getBoolean("dm") == true) { if (rememberDm(ctx, d.id, d)) added = true }
+                else if (d.id !in codes(ctx)) {
+                    // new to this phone, or a moderator added you again after you left / were removed
+                    val p = prefs(ctx); val known = p.contains("gname_${d.id}")
+                    val actTs = (d.get("act") as? Map<*, *>)?.get("ts") as? Long ?: 0L
+                    if (!known || actTs > p.getLong("left_${d.id}", 0)) { addedToGroup(ctx, d.id, d.getString("name") ?: ""); added = true }
+                }
+            }
             if (added) { syncMyGroups(ctx); onNew() }
         }
     }

@@ -57,6 +57,21 @@ object Push {
         nm.notify("chat_$code", 7, b.build())
     }
 
+    /** A moderator added you to a group or removed you from it. */
+    fun member(ctx: Context, code: String, added: Boolean, group: String, by: String) {
+        val g = group.ifBlank { Chat.cachedName(ctx, code) }
+        if (added) Chat.addedToGroup(ctx, code, group) else Chat.removedFromGroup(ctx, code)
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("groups", "Group changes", NotificationManager.IMPORTANCE_DEFAULT))
+        val i = Intent(ctx, ChatActivity::class.java).apply { if (added) putExtra("group", code) }
+        val pi = PendingIntent.getActivity(ctx, ("m" + code).hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val who = if (by.isNotBlank()) " by $by" else ""
+        nm.notify("member_$code", 8, Notification.Builder(ctx, "groups").setSmallIcon(android.R.drawable.sym_action_chat)
+            .setContentTitle(if (added) "Added to $g" else "Removed from $g")
+            .setContentText(if (added) "You were added$who. Tap to open the chat." else "You were removed$who.")
+            .setContentIntent(pi).setAutoCancel(true).build())
+    }
+
     /** The chat is open: drop its notification and line history. */
     fun clear(ctx: Context, code: String) {
         ctx.getSharedPreferences("chat", 0).edit().remove("nlines_$code").remove("ncount_$code").apply()
@@ -68,6 +83,7 @@ class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) { Chat.uid()?.let { Push.save(it, token) } ?: Push.register(this) }
     override fun onMessageReceived(m: RemoteMessage) {
         val d = m.data; val code = d["code"] ?: return
+        if (d["kind"] == "member") { Push.member(this, code, d["what"] == "added", d["group"] ?: "", d["by"] ?: ""); return }
         Push.show(this, code, d["uid"] ?: "", d["name"] ?: "?", d["text"] ?: "", d["ts"]?.toLongOrNull() ?: System.currentTimeMillis(),
             d["dm"] == "1", d["group"] ?: "")
     }

@@ -324,8 +324,39 @@ class ChatActivity : Activity() {
                else SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(ts))
     }
 
+    /** Who's in the group. The moderator (creator) can add people, share the invite link and remove people. */
+    private fun membersSheet(code: String) {
+        val me = Chat.uid()
+        com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("groups").document(code).get().addOnSuccessListener { d ->
+            @Suppress("UNCHECKED_CAST") val members = (d.get("members") as? List<String>) ?: emptyList()
+            val mod = Chat.modOf(d); val iMod = mod != null && mod == me
+            Chat.names(code, members) { names ->
+                val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
+                lateinit var dlg: android.app.Dialog
+                fun action(icon: Int, t: String, sub: String, f: () -> Unit) = box.addView(Ui.row(this, t, sub, Ui.icon(this, icon, Ui.PRIMARY).apply { setPadding(px(8), px(8), px(8), px(8)) }).apply {
+                    isClickable = true; setOnClickListener { dlg.dismiss(); f() } })
+                if (iMod) {
+                    action(R.drawable.ic_add, "Add people", "Search by name; they're added right away") { newMessage(addTo = code) }
+                    action(R.drawable.ic_share, "Invite with a link", "Anyone with the link can join") { share(code) }
+                }
+                for (u in members.sortedBy { if (it == mod) 0 else 1 }) {
+                    val n = if (u == me) "You" else names[u] ?: "Skier"
+                    val row = Ui.row(this, n, if (u == mod) "Moderator" else null, Ui.avatar(this, names[u] ?: n, 40, u))
+                    if (iMod && u != me) row.addView(Ui.iconButton(this, R.drawable.ic_remove, Ui.DANGER) {
+                        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Remove ${names[u] ?: "this person"}?")
+                            .setMessage("They leave ${Chat.cachedName(this, code)} and get a notification.")
+                            .setPositiveButton("Remove") { _, _ -> Chat.kick(this, code, u) { err -> toast(err?.let { "Couldn't remove: $it" } ?: "Removed"); dlg.dismiss() } }
+                            .setNegativeButton("Cancel", null).show()
+                    }.apply { setPadding(px(10), px(10), px(10), px(10)) }, LinearLayout.LayoutParams(px(44), px(44)))
+                    box.addView(row)
+                }
+                dlg = Ui.sheet(this, "Members · ${members.size}", ScrollView(this).apply { addView(box) }, tall = members.size > 5); dlg.show()
+            }
+        }.addOnFailureListener { toast("Couldn't load members: ${it.message}") }
+    }
+
     /** Find someone by name and send a message request (they accept before you chat, like WhatsApp). */
-    private fun newMessage() {
+    private fun newMessage(addTo: String? = null) {
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val field = Ui.field(this, "Search people by name")
         lateinit var dlg: android.app.Dialog
@@ -337,9 +368,13 @@ class ChatActivity : Activity() {
                 if (my != seq) return@searchPeople
                 results.removeAllViews()
                 if (people.isEmpty()) results.addView(Ui.text(this, 13f, Ui.MUTED).apply { text = "Nobody found. They need SnowSlope-DEV 3.0+ and a name set in Chats."; setPadding(px(24), px(12), px(24), 0) })
-                for (p in people) results.addView(Ui.row(this, p.name, "Send a message request", Ui.avatar(this, p.name, 40, p.uid)).apply {
+                for (p in people) results.addView(Ui.row(this, p.name, if (addTo != null) "Add to the group" else "Send a message request", Ui.avatar(this, p.name, 40, p.uid)).apply {
                     isClickable = true
                     setOnClickListener {
+                        if (addTo != null) {
+                            Chat.addMember(this@ChatActivity, addTo, p.uid) { err -> if (err != null) toast("Couldn't add: $err") else { toast("${p.name} added"); dlg.dismiss() } }
+                            return@setOnClickListener
+                        }
                         Chat.openDm(this@ChatActivity, p.uid, p.name, request = true) { c, err ->
                             if (c == null) toast("Couldn't start the chat: $err") else { dlg.dismiss(); openCode = c; render() }
                         }
@@ -363,7 +398,7 @@ class ChatActivity : Activity() {
             addView(findMe)
             addView(ScrollView(this@ChatActivity).apply { addView(results) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
-        dlg = Ui.sheet(this, "New message", col, tall = true); dlg.show()
+        dlg = Ui.sheet(this, if (addTo != null) "Add people" else "New message", col, tall = true); dlg.show()
         show("")
         field.requestFocus()
     }
@@ -394,9 +429,11 @@ class ChatActivity : Activity() {
             pm.menu.add(0, 2, 1, "Copy code $code")
             pm.menu.add(0, 3, 2, "Leave group")
             if (Chat.dmPeer(this, code) == null) pm.menu.add(0, 4, 3, "Change group photo")
+            if (Chat.dmPeer(this, code) == null) pm.menu.add(0, 5, 0, "Members")
             pm.setOnMenuItemClickListener {
                 when (it.itemId) {
                     4 -> pickPhoto(code)
+                    5 -> membersSheet(code)
                     1 -> { Chat.setVisible(this, code, !Chat.visible(this, code)); render() }
                     2 -> { (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("code", code)); toast("Code copied") }
                     3 -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Leave ${Chat.cachedName(this, code)}?")
@@ -474,7 +511,13 @@ class ChatActivity : Activity() {
 
         val me = Chat.uid()
         regs = (if (dm) listOf(Chat.listenDm(this, code) { if (openCode == code) render() }) else emptyList()) +
-            Chat.listenReceipts(code) { m, r -> members = m; receipts = r; drawMsgs?.invoke() } +
+            Chat.listenReceipts(code) { m, r ->
+                members = m; receipts = r; drawMsgs?.invoke()
+                val me = Chat.uid()
+                if (me != null && m.isNotEmpty() && me !in m && Chat.dmPeer(this, code) == null && openCode == code) {
+                    Chat.removedFromGroup(this, code); toast("You were removed from ${Chat.cachedName(this, code)}"); openCode = null; render()
+                }
+            } +
             Chat.listenMessages(this, code) { msgs -> lastMsgs = msgs; drawMsgs?.invoke() }
         drawMsgs = {
             val msgs = lastMsgs

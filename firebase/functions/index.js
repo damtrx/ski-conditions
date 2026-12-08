@@ -39,3 +39,27 @@ exports.chatPush = functions.region("europe-west1").firestore
     await Promise.all(Object.entries(dead).map(([u, l]) =>
       db.doc(`tokens/${u}`).update({ t: admin.firestore.FieldValue.arrayRemove(...l) })));
   });
+
+// A moderator added or removed someone (groups/{code}.act changed): tell those people.
+exports.memberPush = functions.region("europe-west1").firestore
+  .document("groups/{code}")
+  .onUpdate(async (chg, ctx) => {
+    const a = chg.before.data() || {}, b = chg.after.data() || {};
+    if (b.dm || !b.act || (a.act && a.act.ts === b.act.ts)) return;
+    const before = new Set(a.members || []), after = new Set(b.members || []);
+    const added = [...after].filter((u) => !before.has(u));
+    const removed = [...before].filter((u) => !after.has(u));
+    const db = admin.firestore();
+    const send = async (uids, what) => {
+      if (!uids.length) return;
+      const docs = await db.getAll(...uids.map((u) => db.doc(`tokens/${u}`)));
+      const tokens = [];
+      docs.forEach((d) => (d.get("t") || []).forEach((t) => tokens.push(t)));
+      if (!tokens.length) return;
+      await admin.messaging().sendEachForMulticast({
+        tokens, android: { priority: "high", ttl: 24 * 3600 * 1000 },
+        data: { kind: "member", what, code: ctx.params.code, group: String(b.name || "").slice(0, 40), by: String(b.act.by || "").slice(0, 30) },
+      });
+    };
+    await Promise.all([send(added, "added"), send(removed, "removed")]);
+  });
