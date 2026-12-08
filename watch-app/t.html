@@ -3,132 +3,19 @@
 <uiView
   onLoad="
     var subs = [];
-    var page = 0, PAGES = 4, tgt = 0;
-    // values come in one subscribed string (all), split into V; $.get on app outputs gave nothing on the watch
-    var V = {}, KEYS = ['name', 'cur', 'away', 'ph', 'lifts', 'runs', 'snow', 'nsnow', 'temps', 'link', 'tgt', 'pnav', 'fr', 'liftNames', 'hops', 'liftDist'];
-    var haveAll = 0;   // until the all string arrives, main.js writes the texts itself: don't overwrite them
-    function g(n, cb) { if (!haveAll) return; var v = V[n]; if (n === 'link' || n === 'tgt') v = parseInt(v, 10) || 0; cb(v); }
-    function takeAll(s) {
-      var p = ('' + (s || '')).split('~'), i;
-      for (i = 0; KEYS.length > i; i++) { V[KEYS[i]] = p.length > i ? p[i] : ''; }
-      tgt = parseInt(V.tgt, 10) || 0;
-      haveAll = 1;
-    }
+    var page = 0, PAGES = 4;
     // Hide by moving off screen: on the watch, setting visibility back to visible did not show elements.
+    // All texts are written by main.js; this template only pages (kept small: the watch has little memory).
     function vis(id, on, x) { setStyle(id, 'left', on ? (x || '0px') : '2000px'); }
-    function showName() {
-      g('name', function(n) { setText('#rname', n ? n : 'SKI CONDITIONS'); });
-      g('away', function(a) { setText('#away', a || ''); });
-      g('lifts', function(v) { setText('#lifts', v || '--'); });
-      g('runs', function(v) { setText('#runs', v || '--'); });
-      g('ph', function(v) { setText('#ph', v || ''); });
-      g('snow', function(v) { setText('#snow', v || '--'); });
-      g('nsnow', function(v) { setText('#nsnow', v || '--'); });
-      g('temps', function(v) {
-        var p = (v || '').split('|'), live = p.length > 1 ? page === 0 : false, fc = p.length > 1 ? false : page === 0;
-        setText('#ltop', p.length > 1 ? 'TOP °C' : 'NOW °C'); setText('#lbase', p.length > 1 ? 'BASE °C' : 'IN 3H °C');
-        if (p.length > 1) { setText('#ttop', p[0]); setText('#tbase', p[1]); setText('#wind', p[2] ? 'WIND TOP ' + p[2] + ' KM/H' : ''); }
-        vis('#ttop', live, '8%'); vis('#tbase', live, '50%'); vis('#wind', live, '20%');
-        vis('#wnow', fc, '8%'); vis('#w3h', fc, '50%'); vis('#wtype', fc, '20%');
-      });
-      g('link', function(v) { setStyle('#ph', 'color', v === 3 ? '#FF3CF0' : v === 2 ? '#00D7FF' : (v === 1 ? '#FFD400' : '#888888')); });
-    }
     function showPage() {
       var i;
-      for (i = 0; PAGES > i; i++) {
-        vis('#p' + i, page === i);
-      }
+      for (i = 0; PAGES > i; i++) { vis('#p' + i, page === i); }
       vis('#ph', page === 0, '20%');
-      showName();
-      showMap(); showNav(); showFriends();
     }
     function nextPage() { page = (page + 1) % PAGES; showPage(); }
-    var KC = { 'NOVICE': '#22C55E', 'EASY': '#3B82F6', 'INTERMEDIATE': '#EF4444', 'ADVANCED': '#FFFFFF', 'EXPERT': '#FFFFFF', 'FREERIDE': '#FF9500', 'LIFT': '#FFD400' };
-    function showMap() {   // page 1: big YOU ARE ON + next step (no map: the watch's own map zooms)
-      g('cur', function(s) {
-        var p = (s || '|').split('|');
-        // long names in the smaller font so they fit on the round screen
-        var big = 12 > p[0].length;
-        setText('#oncur', p[0]); setText('#oncurm', p[0]);
-        vis('#oncur', big, '4%'); vis('#oncurm', !big, '4%');
-        setText('#onkind', p[1] || '');
-        setStyle('#onkind', 'color', KC[p[1]] || '#888888');
-        setText('#navcur', p[0]); setText('#navkind', p[1] || '');
-        // no resort: say so here too, the lift list may never arrive
-        if (p[0] === 'NO RESORT' || p[0] === 'WAITING FOR GPS') {
-          g('pnav', function(pn) { if (!pn) { setText('#onto', ''); setText('#onnext', 'NO LIFTS HERE'); setText('#ondist', ''); } });
-        }
-      });
-      g('pnav', function(pn) {
-        if (pn) {
-          var q = pn.split('|');
-          setText('#onto', 'TO ' + q[0]); setText('#onnext', q[1]); setText('#ondist', q[2] ? q[2] + '  ' + q[3] : '');
-          return;
-        }
-        g('liftNames', function(names) {   // no phone route: way to the lift picked on page 3
-          var L = names ? names.split('|') : [], i = L.length ? tgt % L.length : 0;
-          if (!L.length) { setText('#onto', ''); setText('#onnext', 'NO LIFTS HERE'); setText('#ondist', ''); return; }
-          setText('#onto', 'TO LIFT ' + L[i]);
-          g('hops', function(s) { setText('#onnext', (s || '').split('|')[i] || ''); });
-          g('liftDist', function(s) {
-            var m = parseInt((s || '').split(',')[i], 10);
-            setText('#ondist', isNaN(m) ? '' : (m >= 1000 ? (Math.round(m / 100) / 10) + ' KM' : m + ' M'));
-          });
-        });
-      });
-    }
-    function showNav() {
-      g('pnav', function(pn) {
-        if (pn) {   // the phone is routing: show its route
-          var p = pn.split('|');
-          setText('#tnum', 'ROUTE FROM PHONE' + (p[4] ? '  ' + p[4] + ' STEPS' : ''));
-          setText('#tgt', p[0]); setText('#hop', p[1]);
-          setText('#tdist', p[2] ? p[2] + '  ' + p[3] : '');
-          return;
-        }
-        showLocalNav();
-      });
-    }
-    function showLocalNav() {
-      g('liftNames', function(names) {
-        var L = names ? names.split('|') : [];
-        if (!L.length) { setText('#tgt', 'NO LIFTS HERE'); setText('#hop', ''); setText('#tdist', ''); setText('#tnum', ''); return; }
-        tgt = tgt % L.length;
-        setText('#tnum', 'LIFT ' + (tgt + 1) + '/' + L.length + '  TAP = NEXT');
-        setText('#tgt', L[tgt]);
-        g('hops', function(s) { setText('#hop', (s || '').split('|')[tgt] || ''); });
-        g('liftDist', function(s) {
-          var m = parseInt((s || '').split(',')[tgt], 10);
-          setText('#tdist', isNaN(m) ? '' : (m >= 1000 ? (Math.round(m / 100) / 10) + ' KM' : m + ' M') + ' TO LIFT');
-        });
-      });
-    }
-    var lastHr = 0;
-    function showFriends() {   // page 3: clock ring, the nearest friend's direction lit
-         // diag: replaced once the friends value arrives
-      g('fr', function(v) {
-        setText('#fdbg', 'V26 GOT ' + (typeof v));
-        v = (v === undefined || v === null) ? '' : '' + v;
-        var none = !v || v.charAt(0) === '#', L = none ? [] : v.split(';'), f = L.length ? L[0].split('|') : null, hr = f ? parseInt(f[2], 10) : 0, i;
-        if (lastHr !== hr) {
-          if (lastHr) setStyle('#k' + lastHr, 'background-color', '#3A3F4A');
-          if (hr) setStyle('#k' + hr, 'background-color', '#FF3CF0');
-          lastHr = hr;
-        }
-        setText('#fname', f ? f[0] : 'NO FRIENDS');
-        setText('#fdist', f ? f[1] : '');
-        setText('#fclock', f ? hr + ' O\'CLOCK' + (parseInt(f[3], 10) >= 2 ? '  ' + f[3] + ' MIN AGO' : '') : 'NOBODY SHARING');
-        setText('#fdbg', none ? (v ? v.substring(1) : 'NO DATA') : '');
-        for (i = 1; 3 > i; i++) {
-          var o = L.length > i ? L[i].split('|') : null;
-          setText('#fo' + i, o ? o[0] + '  ' + o[1] + '  ' + o[2] + 'H' : '');
-        }
-      });
-    }
-    function syncUi() { g('tgt', function(x) { tgt = x || 0; showPage(); }); }
   "
   onActivate="
-    showName(); syncUi();
+    showPage();
     // compass for the friend direction: pass the heading to main.js as event 1000 + degrees (every 10 degrees)
     var lastHd = -99;
     try {
@@ -137,9 +24,6 @@
         if (dg !== lastHd) { lastHd = dg; $.put('/Zapp/{zapp_index}/Event', 1000 + dg, null, 'int32'); }
       }));
     } catch (e) { }
-
-    // one subscription (the watch may limit how many): main.js bumps upd every 2 s
-    // texts are written by main.js (paint); the template only pages
   "
   onDeactivate="
     var i; for (i = 0; subs.length > i; i++) { $.unsubscribe(subs[i]); } subs = [];
