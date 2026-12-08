@@ -282,40 +282,44 @@ function onLoad(input, output) {
 // template never got our output values, so this is the path that does not depend on them. Texts only; the template
 // keeps the paging. Wrapped in try so a screen problem never breaks the phone link.
 var lastHrDot = 0;
+// Only touch the screen when a value really changed (like Live.tau): fewer UI calls per update.
+var shown = {}, styled = {};
+var T = function(id, v) { v = '' + v; if (shown[id] !== v) { shown[id] = v; setText(id, v); } };
+var S = function(id, p, v) { var k = id + p; v = '' + v; if (styled[k] !== v) { styled[k] = v; setStyle(id, p, v); } };
 var paint = function(output) {
   var p, q, f, L, i, hr, km = function(m) { return m >= 1000 ? (Math.round(m / 100) / 10) + ' KM' : m + ' M'; };
-  setText('#rname', output.name || 'SKI CONDITIONS');
-  setText('#away', output.away || ' ');
-  setText('#lifts', output.lifts || '--'); setText('#runs', output.runs || '--');
-  setText('#snow', output.snow || '--'); setText('#nsnow', output.nsnow || '--');
-  setText('#ph', output.ph || ' ');
+  T('#rname', output.name || 'SKI CONDITIONS');
+  T('#away', output.away || ' ');
+  T('#lifts', output.lifts || '--'); T('#runs', output.runs || '--');
+  T('#snow', output.snow || '--'); T('#nsnow', output.nsnow || '--');
+  T('#ph', output.ph || ' ');
   p = (output.temps || '').split('|');
-  if (p.length > 1) { setText('#ttop', p[0]); setText('#tbase', p[1]); setText('#wind', p[2] ? 'WIND TOP ' + p[2] + ' KM/H' : ' '); }
+  if (p.length > 1) { T('#ttop', p[0]); T('#tbase', p[1]); T('#wind', p[2] ? 'WIND TOP ' + p[2] + ' KM/H' : ' '); }
   // phone temperatures, else the watch's own forecast (NOW / IN 3H)
   i = p.length > 1;
-  setText('#ltop', i ? 'TOP \u00B0C' : 'NOW \u00B0C'); setText('#lbase', i ? 'BASE \u00B0C' : 'IN 3H \u00B0C');
-  setStyle('#ttop', 'left', i ? '8%' : '2000px'); setStyle('#tbase', 'left', i ? '50%' : '2000px'); setStyle('#wind', 'left', i ? '20%' : '2000px');
-  setStyle('#wnow', 'left', i ? '2000px' : '8%'); setStyle('#w3h', 'left', i ? '2000px' : '50%'); setStyle('#wtype', 'left', i ? '2000px' : '20%');
-  setStyle('#ph', 'color', output.link === 3 ? '#FF3CF0' : output.link === 2 ? '#00D7FF' : (output.link === 1 ? '#FFD400' : '#888888'));
+  T('#ltop', i ? 'TOP \u00B0C' : 'NOW \u00B0C'); T('#lbase', i ? 'BASE \u00B0C' : 'IN 3H \u00B0C');
+  S('#ttop', 'left', i ? '8%' : '2000px'); S('#tbase', 'left', i ? '50%' : '2000px'); S('#wind', 'left', i ? '20%' : '2000px');
+  S('#wnow', 'left', i ? '2000px' : '8%'); S('#w3h', 'left', i ? '2000px' : '50%'); S('#wtype', 'left', i ? '2000px' : '20%');
+  S('#ph', 'color', output.link === 3 ? '#FF3CF0' : output.link === 2 ? '#00D7FF' : (output.link === 1 ? '#FFD400' : '#888888'));
   p = (output.cur || '|').split('|');
-  setText('#oncur', ' '); setText('#oncurm', p[0] || ' ');
-  setText('#onkind', p[1] || ' ');
-  setText('#navcur', p[0] || ' '); setText('#navkind', p[1] || ' ');
+  T('#oncur', ' '); T('#oncurm', p[0] || ' ');
+  T('#onkind', p[1] || ' ');
+  T('#navcur', p[0] || ' '); T('#navkind', p[1] || ' ');
   if (output.pnav) {
     q = output.pnav.split('|');
-    setText('#onto', 'TO ' + q[0]); setText('#onnext', q[1] || ' '); setText('#ondist', q[2] ? q[2] + '  ' + q[3] : ' ');
-    setText('#tnum', 'ROUTE FROM PHONE' + (q[4] ? '  ' + q[4] + ' STEPS' : '')); setText('#tgt', q[0] || ' '); setText('#hop', q[1] || ' ');
-    setText('#tdist', q[2] ? q[2] + '  ' + q[3] : ' ');
+    T('#onto', 'TO ' + q[0]); T('#onnext', q[1] || ' '); T('#ondist', q[2] ? q[2] + '  ' + q[3] : ' ');
+    T('#tnum', 'ROUTE FROM PHONE' + (q[4] ? '  ' + q[4] + ' STEPS' : '')); T('#tgt', q[0] || ' '); T('#hop', q[1] || ' ');
+    T('#tdist', q[2] ? q[2] + '  ' + q[3] : ' ');
   } else if (!output.liftNames) {
-    setText('#onto', ' '); setText('#onnext', 'NO LIFTS HERE'); setText('#ondist', ' ');
-    setText('#tgt', 'NO LIFTS HERE'); setText('#hop', ' '); setText('#tdist', ' '); setText('#tnum', ' ');
+    T('#onto', ' '); T('#onnext', 'NO LIFTS HERE'); T('#ondist', ' ');
+    T('#tgt', 'NO LIFTS HERE'); T('#hop', ' '); T('#tdist', ' '); T('#tnum', ' ');
   } else {
     L = output.liftNames.split('|'); i = (output.tgt || 0) % L.length;
-    setText('#onto', 'TO LIFT ' + L[i]); setText('#onnext', (output.hops || '').split('|')[i] || ' ');
+    T('#onto', 'TO LIFT ' + L[i]); T('#onnext', (output.hops || '').split('|')[i] || ' ');
     q = parseInt((output.liftDist || '').split(',')[i], 10);
-    setText('#ondist', isNaN(q) ? ' ' : km(q));
-    setText('#tnum', 'LIFT ' + (i + 1) + '/' + L.length + '  TAP = NEXT'); setText('#tgt', L[i]);
-    setText('#hop', (output.hops || '').split('|')[i] || ' '); setText('#tdist', isNaN(q) ? ' ' : km(q) + ' TO LIFT');
+    T('#ondist', isNaN(q) ? ' ' : km(q));
+    T('#tnum', 'LIFT ' + (i + 1) + '/' + L.length + '  TAP = NEXT'); T('#tgt', L[i]);
+    T('#hop', (output.hops || '').split('|')[i] || ' '); T('#tdist', isNaN(q) ? ' ' : km(q) + ' TO LIFT');
   }
   f = (output.fr && output.fr.charAt(0) !== '#') ? output.fr.split(';') : [];
   q = f.length ? f[0].split('|') : null;
@@ -323,15 +327,15 @@ var paint = function(output) {
   // every dot every time (cheap, and a missed update can't leave the wrong one lit)
   var clk = function(deg) { var h = Math.round((((deg % 360) + 360) % 360) / 30) % 12; return h === 0 ? 12 : h; };
   var nh = clk(-hdg);   // north, relative to where the watch points
-  for (i = 1; i <= 12; i++) { setStyle('#k' + i, 'background-color', i === hr ? '#FF3CF0' : (i === nh ? '#00D7FF' : '#3A3F4A')); }
-  setStyle('#knorth', 'left', (Math.sin(-hdg * Math.PI / 180) * 36 + 50 - 3) + '%');
-  setStyle('#knorth', 'top', (-Math.cos(-hdg * Math.PI / 180) * 36 + 50 - 4) + '%');
+  for (i = 1; i <= 12; i++) { S('#k' + i, 'background-color', i === hr ? '#FF3CF0' : (i === nh ? '#00D7FF' : '#3A3F4A')); }
+  S('#knorth', 'left', (Math.sin(-hdg * Math.PI / 180) * 36 + 50 - 3) + '%');
+  S('#knorth', 'top', (-Math.cos(-hdg * Math.PI / 180) * 36 + 50 - 4) + '%');
   lastHrDot = hr;
-  setText('#fname', q ? q[0] : 'NO FRIENDS');
-  setText('#fdist', q ? q[1] : ' ');
+  T('#fname', q ? q[0] : 'NO FRIENDS');
+  T('#fdist', q ? q[1] : ' ');
   i = q ? parseInt(q[3], 10) : 0;   // age in minutes (254 = 4 h or more)
-  setText('#fclock', q ? hr + " O'CLOCK" + (i >= 254 ? '  4H+ AGO' : i >= 60 ? '  ' + Math.floor(i / 60) + 'H AGO' : i >= 2 ? '  ' + i + ' MIN AGO' : '') : 'NOBODY SHARING');
-  setText('#fdbg', errText ? ('' + errText).substring(0, 28) : (q && frCourse >= 0 ? 'GOING ' + clk(frCourse - hdg) + " O'CLOCK" : ' '));
+  T('#fclock', q ? hr + " O'CLOCK" + (i >= 254 ? '  4H+ AGO' : i >= 60 ? '  ' + Math.floor(i / 60) + 'H AGO' : i >= 2 ? '  ' + i + ' MIN AGO' : '') : 'NOBODY SHARING');
+  T('#fdbg', errText ? ('' + errText).substring(0, 28) : (q && frCourse >= 0 ? 'GOING ' + clk(frCourse - hdg) + " O'CLOCK" : ' '));
   // one friend only (the picked one, else the nearest)
 };
 
