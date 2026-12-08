@@ -681,6 +681,7 @@ class MainActivity : Activity() {
 
     /** Friend pins: bubble, photo, name and how long ago their position was updated (grey when old). */
     private fun drawFriendMarkers() {
+        if (isFinishing || isDestroyed || map.repository == null) return   // map already torn down (activity closing / rebuilt)
         friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear()
         val now = System.currentTimeMillis()
         for (f in friendList) {
@@ -743,8 +744,8 @@ class MainActivity : Activity() {
     private fun ago(ms: Long): String { val m = ms / 60000; return when { m < 2 -> "just now"; m < 60 -> "$m min ago"; else -> "${m / 60} h ${m % 60} min ago" } }
     private val minuteTick = object : Runnable {
         override fun run() {
-            if (!visible) return
-            if (friendList.isNotEmpty()) drawFriendMarkers()
+            if (!visible || isFinishing || isDestroyed) return
+            if (friendList.isNotEmpty()) runCatching { drawFriendMarkers() }
             // heartbeat: still here even when GPS sends nothing new (standing still)
             here?.let { l -> if (Chat.visibleCodes(this@MainActivity).isNotEmpty() && System.currentTimeMillis() - lastPosPost > 120_000) {
                 lastPosPost = System.currentTimeMillis(); Chat.postPosition(this@MainActivity, l.latitude, l.longitude, current?.name ?: (resort?.resort?.name ?: ""), myStatusLine(l)) } }
@@ -761,7 +762,7 @@ class MainActivity : Activity() {
         c.drawText(name.take(1).uppercase(), n / 2f, n / 2f - (tp.descent() + tp.ascent()) / 2, tp)
         return b
     }
-    override fun onDestroy() { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { main.removeCallbacks(minuteTick); (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
 
     /** Battery: the compass only runs while something uses it (map turning with you, or friend arrows). */
     private fun updateCompass() {
