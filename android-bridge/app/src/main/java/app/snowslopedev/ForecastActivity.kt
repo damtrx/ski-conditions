@@ -121,7 +121,8 @@ class ForecastActivity : Activity() {
             }
         }
         // Drop a first day that started too late to have anything but night, and empty tails
-        return days.values.filter { d -> d.cells.values.any { it.n > 0 } }
+        // (00-05 of the first day count as the previous evening's night, which made a "yesterday" row with empty AM/PM)
+        return days.values.filter { d -> d.cells.any { (k, c) -> k.second != 2 && c.n > 0 } }
     }
 
     private fun prevDate(s: String): String? = try { java.time.LocalDate.parse(s).minusDays(1).toString() } catch (e: Exception) { null }
