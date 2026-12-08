@@ -28,7 +28,7 @@ class ChatActivity : Activity() {
     private var regs: List<ListenerRegistration> = emptyList()
     private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val dayFmt = SimpleDateFormat("EEE d MMM", Locale.getDefault())
-    /** Code from an invite link (https://snowslope-dev.web.app/j/CODE or snowslope://join/CODE). */
+    /** Code from an invite link (https://damtrx.github.io/ski-conditions/j/CODE, the old snowslope-dev.web.app/j/CODE, or snowslope://join/CODE). */
     private var linkCode: String? = null
     /** Group whose chat is open, null = group list. */
     private var openCode: String? = null
@@ -39,12 +39,12 @@ class ChatActivity : Activity() {
     private var dmReg: ListenerRegistration? = null
 
     companion object {
-        const val LINK = "https://snowslope-dev.web.app/j/"
+        const val LINK = "https://damtrx.github.io/ski-conditions/j/"
         private const val PICK_PHOTO = 41
         @Volatile var visible = false
         fun codeFrom(i: Intent?): String? {
             val u = i?.data ?: return null
-            val c = u.lastPathSegment ?: u.getQueryParameter("c") ?: return null
+            val c = u.getQueryParameter("c") ?: u.lastPathSegment?.takeIf { it != "j" } ?: return null
             return c.uppercase().filter { it.isLetterOrDigit() }.takeIf { it.length in 4..10 }
         }
     }
