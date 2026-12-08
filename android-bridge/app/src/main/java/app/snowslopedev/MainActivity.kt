@@ -195,7 +195,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             addView(northBtn)
             addView(fab(R.drawable.ic_layers) { if (wx.layer == null) setWxLayer(WeatherLayer.Layer.WIND) else setWxLayer(null) })
-            addView(fab(R.drawable.ic_my_location) { here?.let { map.controller.animateTo(GeoPoint(it.latitude, it.longitude)) } ?: toast("Waiting for GPS") })
+            addView(fab(R.drawable.ic_my_location) { here?.let { focusOn(it.latitude, it.longitude) } ?: toast("Waiting for GPS") })
             addView(fab(R.drawable.ic_fit) { fitResort() })
             addView(fab(R.drawable.ic_add) { map.controller.zoomIn() })
             addView(fab(R.drawable.ic_remove) { map.controller.zoomOut() })
@@ -564,7 +564,7 @@ class MainActivity : Activity() {
             arrow.rotation = n.bearing - (if (heading.isNaN()) 0f else heading) - 90f
             val d = if (n.distM >= 1000) "%.1f km".format(n.distM / 1000) else "${(n.distM / 10).toInt() * 10} m"
             label.text = "${n.f.name}  $d" + if (n.ageMin >= 2) "  · ${n.ageMin} min" else ""
-            chip.setOnClickListener { map.controller.animateTo(GeoPoint(n.f.lat, n.f.lon)) }
+            chip.setOnClickListener { focusOn(n.f.lat, n.f.lon) }
         }
     }
 
@@ -599,12 +599,17 @@ class MainActivity : Activity() {
                 pin(ph)
                 if (ph == null) Avatars.get(this@MainActivity, f.uid) { b -> if (b != null) { pin(b); map.invalidate() } }
                 setInfoWindow(null)
-                setOnMarkerClickListener { _, _ -> personSheet(f); true }
+                setOnMarkerClickListener { _, _ -> focusOn(f.lat, f.lon); personSheet(f); true }
             }
         }
         map.overlays.addAll(friendMarkers)
         me?.let { map.overlays.remove(it); map.overlays.add(it) }
         map.invalidate()
+    }
+
+    /** Fly to a point and zoom in to street level (never zooms out if you're already closer). */
+    private fun focusOn(lat: Double, lon: Double) {
+        map.controller.animateTo(GeoPoint(lat, lon), maxOf(map.zoomLevelDouble, 16.5), 600L)
     }
 
     /** Tap a person on the map: who, status, how fresh, and a private message. */
@@ -632,7 +637,7 @@ class MainActivity : Activity() {
                 else { dlg.dismiss(); startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) }
             }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
-        col.addView(Ui.button(this, "Show on map", 1) { dlg.dismiss(); map.controller.animateTo(GeoPoint(f.lat, f.lon)) })
+        col.addView(Ui.button(this, "Show on map", 1) { dlg.dismiss(); focusOn(f.lat, f.lon) })
         dlg = Ui.sheet(this, f.name, col); dlg.show()
     }
 
