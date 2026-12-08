@@ -44,7 +44,7 @@ var km = function(m) { return m >= 1000 ? (Math.round(m / 100) / 10) + ' KM' : (
 var clk = function(deg) { var h = Math.round((((deg % 360) + 360) % 360) / 30) % 12; return h === 0 ? 12 : h; };
 
 var paint = function() {
-  var w = where.split('|'), i, hr, nh, on = msg && tick < msgUntil;
+  var w = where.split('|'), i, hr, on = msg && tick < msgUntil;
   T('#oncurm', on ? msg : (w[0] || (conOn ? 'PHONE LINKED' : 'WAITING FOR PHONE')));
   T('#onkind', on ? 'MESSAGE' : (w[1] || ' '));
   if (conOn && nav.st) {
@@ -52,12 +52,12 @@ var paint = function() {
     T('#onnext', nav.st === 2 ? 'YOU ARE THERE' : (nav.lift ? 'LIFT ' : 'RUN ') + nav.nx);
     T('#ondist', nav.st === 2 ? ' ' : km(nav.m) + '  ' + ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(nav.b / 45) % 8]);
   } else { T('#onto', ' '); T('#onnext', 'NO ROUTE'); T('#ondist', ' '); }
-  // friend page: ring = clock face, 12 = where the watch points; magenta = friend, cyan = north
+  // friend page: ring = clock face, 12 = where the watch points; magenta = friend, red N = north
   var f = tick - frTick > 180 ? null : fr;   // keep the friend through short link drops
-  hr = f ? clk(f.b - hdg) : 0; nh = clk(-hdg);
-  for (i = 1; i <= 12; i++) S('#k' + i, 'background-color', i === hr ? '#FF3CF0' : (i === nh ? '#00D7FF' : '#3A3F4A'));
+  hr = f ? clk(f.b - hdg) : 0;
   S('#knorth', 'left', Math.round(Math.sin(-hdg * Math.PI / 180) * 36 + 47) + '%');
   S('#knorth', 'top', Math.round(-Math.cos(-hdg * Math.PI / 180) * 36 + 46) + '%');
+  for (i = 1; i <= 12; i++) S('#k' + i, 'background-color', i === hr ? '#FF3CF0' : '#3A3F4A');
   T('#fname', f ? f.n : 'NO FRIENDS');
   T('#fdist', f ? km(f.m) : ' ');
   i = f ? f.age : 0;
