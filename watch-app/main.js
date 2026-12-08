@@ -317,17 +317,15 @@ var paint = function(output) {
   f = (output.fr && output.fr.charAt(0) !== '#') ? output.fr.split(';') : [];
   q = f.length ? f[0].split('|') : null;
   hr = q ? parseInt(q[2], 10) : 0;
-  if (hr !== lastHrDot) {
-    if (lastHrDot) setStyle('#k' + lastHrDot, 'background-color', '#3A3F4A');
-    if (hr) setStyle('#k' + hr, 'background-color', '#FF3CF0');
-    lastHrDot = hr;
-  }
+  // every dot every time (cheap, and a missed update can't leave the wrong one lit)
+  for (i = 1; i <= 12; i++) { setStyle('#k' + i, 'background-color', i === hr ? '#FF3CF0' : '#3A3F4A'); }
+  lastHrDot = hr;
   setText('#fname', q ? q[0] : 'NO FRIENDS');
   setText('#fdist', q ? q[1] : ' ');
   i = q ? parseInt(q[3], 10) : 0;   // age in minutes (254 = 4 h or more)
   setText('#fclock', q ? hr + " O'CLOCK" + (i >= 254 ? '  4H+ AGO' : i >= 60 ? '  ' + Math.floor(i / 60) + 'H AGO' : i >= 2 ? '  ' + i + ' MIN AGO' : '') : 'NOBODY SHARING');
   setText('#fdbg', ' ');
-  for (i = 1; i < 3; i++) { p = f.length > i ? f[i].split('|') : null; setText('#fo' + i, p ? p[0] + '  ' + p[1] + '  ' + p[2] + 'H' : ' '); }
+  // one friend only (the picked one, else the nearest)
 };
 
 function evaluate(input, output) {
