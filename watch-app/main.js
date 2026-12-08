@@ -28,6 +28,7 @@ var opt8 = function(v) { return v === 255 ? undefined : v; };
 var opt16 = function(v) { return v === 65535 ? undefined : v; };
 var tC = function(v) { return v === 255 ? undefined : v - 100; };
 
+var hdg = 0, hdSrc = 'NONE', evHd = -1;
 var rxN = 0, rx8 = 0, phLat, phLon, gpsTick = -999;   // phone position (type 9), last own GPS fix
 var i32 = function(a, i) { return a[i] | (a[i + 1] << 8) | (a[i + 2] << 16) | (a[i + 3] << 24); };   // packets received, friend packets received (shown on the friends page)
 var parsePacket = function(a) {
@@ -96,12 +97,16 @@ var loadExt = function(ix) {
 // (relative to the watch heading; north-up when there is no heading).
 var friendsOut = function(input, output) {
   var out = [], i, f, h = input.hd, rel, hr, dist;
+  // compass: the app input first, else what the screen read from /Fusion/Heading (event 1000 + degrees)
+  if (typeof h === 'number' && !isNaN(h)) { hdg = h * 180 / Math.PI; hdSrc = 'IN'; }
+  else if (evHd >= 0) { hdg = evHd; hdSrc = 'EV'; }
+  else { hdg = 0; hdSrc = 'NONE'; }
   // never an empty string ('#' + link counters when nobody is near): empty outputs may not reach the template
   var dbg = '#LINK ' + conOn + '  RX ' + rxN + '  FR ' + rx8 + '/' + frCount + '  ' + ((tick || 0) - frTick) + 'S';
   if (!conOn || (tick || 0) - frTick > 60) { output.fr = dbg; return; }
   for (i = 0; i < fr.length; i++) {
     f = fr[i]; if (!f) continue;
-    rel = f.b - ((h !== undefined && h !== null && !isNaN(h)) ? h * 180 / Math.PI : 0);
+    rel = f.b - hdg;
     hr = Math.round((((rel % 360) + 360) % 360) / 30) % 12; if (hr === 0) hr = 12;
     dist = f.m >= 1000 ? (Math.round(f.m / 100) / 10) + ' KM' : (Math.round(f.m / 10) * 10) + ' M';
     out.push(f.n + '|' + dist + '|' + hr + '|' + f.age);
@@ -319,7 +324,7 @@ var paint = function(output) {
   setText('#fname', q ? q[0] : 'NO FRIENDS');
   setText('#fdist', q ? q[1] : ' ');
   setText('#fclock', q ? hr + " O'CLOCK" + (parseInt(q[3], 10) >= 2 ? '  ' + q[3] + ' MIN AGO' : '') : 'NOBODY SHARING');
-  setText('#fdbg', q ? ' ' : 'JS ' + (output.fr || '').substring(1));
+  setText('#fdbg', q ? 'COMPASS ' + hdSrc + ' ' + Math.round(hdg) : 'JS ' + (output.fr || '').substring(1));
   for (i = 1; i < 3; i++) { p = f.length > i ? f[i].split('|') : null; setText('#fo' + i, p ? p[0] + '  ' + p[1] + '  ' + p[2] + 'H' : ' '); }
 };
 
@@ -379,6 +384,7 @@ function evaluate(input, output) {
 // Events from t.html: 5 = tap on the route page (next lift)
 function onEvent(input, output, eventId) {
   if (eventId === 5) { output.tgt = (output.tgt || 0) + 1; }
+  if (eventId >= 1000 && eventId < 1360) { evHd = eventId - 1000; }
 }
 
 function getUserInterface() { return { template: 't' }; }
