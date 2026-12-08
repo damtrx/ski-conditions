@@ -90,6 +90,12 @@ class MainActivity : Activity() {
     private var friendsRegs: List<com.google.firebase.firestore.ListenerRegistration> = emptyList()
     private val friendMarkers = ArrayList<Marker>()
     private var friendList: List<Chat.Friend> = emptyList()
+    // group meeting points (set by moderators)
+    private var meetRegs: List<com.google.firebase.firestore.ListenerRegistration> = emptyList()
+    private var meets: List<Chat.Meet> = emptyList()
+    private val meetMarkers = ArrayList<Marker>()
+    private var pickMeetFor: String? = null      // "Set meeting point" from a group: next long-press goes to it
+    private var focusMeet: String? = null        // opened from a meeting-point notification
     private var msgRegs: List<com.google.firebase.firestore.ListenerRegistration> = emptyList()
     private var lastToastTs = 0L
     private lateinit var chatBadge: TextView
@@ -174,6 +180,12 @@ class MainActivity : Activity() {
         // Weather layer (colour field + wind streaks), under the pistes and markers added later
         wx = WeatherLayer(this, map)
         map.overlays.add(0, wx)
+        // press and hold the map: set a meeting point for a group
+        map.overlays.add(0, org.osmdroid.views.overlay.MapEventsOverlay(object : org.osmdroid.events.MapEventsReceiver {
+            override fun singleTapConfirmedHelper(p: GeoPoint?) = false
+            override fun longPressHelper(p: GeoPoint?): Boolean { p?.let { meetSheet(it) }; return p != null }
+        }))
+        handleMeetIntent(intent)
         map.addMapListener(org.osmdroid.events.DelayedMapListener(object : org.osmdroid.events.MapListener {
             override fun onScroll(e: org.osmdroid.events.ScrollEvent?): Boolean { wx.refresh(); renderWx(); return false }
             override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean { wx.refresh(); renderWx(); return false }
@@ -478,7 +490,78 @@ class MainActivity : Activity() {
     }
 
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent); setIntent(intent)
+        super.onNewIntent(intent); setIntent(intent); handleMeetIntent(intent)
+    }
+
+    private fun handleMeetIntent(i: Intent?) {
+        i?.getStringExtra("pickMeet")?.let { pickMeetFor = it; i.removeExtra("pickMeet"); toast("Press and hold the map where to meet") }
+        i?.getStringExtra("meet")?.let { focusMeet = it; i.removeExtra("meet"); meets.firstOrNull { m -> m.code == it }?.let { m -> focusMeet = null; focusOn(m.lat, m.lon) } }
+    }
+
+    /** Long-press on the map: pick the group (moderators only) and an optional note. */
+    private fun meetSheet(p: GeoPoint) {
+        val groups = Chat.codes(this).filter { Chat.dmPeer(this, it) == null }
+        if (groups.isEmpty()) return
+        val only = pickMeetFor?.takeIf { it in groups }
+        fun ask(c: String) {
+            val f = Ui.field(this, "Note (optional), e.g. Lunch at the hut")
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("📍 Meet here · ${Chat.cachedName(this, c)}")
+                .setView(FrameLayout(this).apply { setPadding(px(20), px(8), px(20), 0); addView(f) })
+                .setPositiveButton("Set") { _, _ ->
+                    pickMeetFor = null
+                    Chat.setMeet(this, c, p.latitude, p.longitude, f.text.toString().trim()) { err ->
+                        toast(if (err == null) "Meeting point set. Everyone gets a notification." else if (err.contains("PERMISSION")) "Only the group's moderators can set the meeting point" else "Couldn't set it: $err")
+                    }
+                }.setNegativeButton("Cancel") { _, _ -> pickMeetFor = null }.show()
+        }
+        if (only != null) { ask(only); return }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
+        lateinit var dlg: android.app.Dialog
+        for (c in groups) box.addView(Ui.row(this, Chat.cachedName(this, c), "Moderators only", Ui.groupAvatar(this, c, 40)).apply {
+            isClickable = true; setOnClickListener { dlg.dismiss(); ask(c) } })
+        dlg = Ui.sheet(this, "📍 Meet here", android.widget.ScrollView(this).apply { addView(box) }); dlg.show()
+    }
+
+    private fun drawMeets() {
+        if (isFinishing || isDestroyed || map.repository == null) return
+        meetMarkers.forEach { map.overlays.remove(it) }; meetMarkers.clear()
+        for (m in meets) meetMarkers += Marker(map).apply {
+            position = GeoPoint(m.lat, m.lon); setInfoWindow(null)
+            icon = android.graphics.drawable.BitmapDrawable(resources, meetPin(m)); setAnchor(0.5f, 1f)
+            setOnMarkerClickListener { _, _ ->
+                focusOn(m.lat, m.lon)
+                toast(listOf("Meet here · ${m.group}", m.note, if (m.by.isNotBlank()) "by ${m.by}" else "").filter { it.isNotBlank() }.joinToString(" · ")); true
+            }
+        }
+        map.overlays.addAll(meetMarkers); me?.let { map.overlays.remove(it); map.overlays.add(it) }
+        focusMeet?.let { c -> meets.firstOrNull { it.code == c }?.let { focusMeet = null; focusOn(it.lat, it.lon) } }
+        map.invalidate(); pushMeet()
+    }
+
+    /** Red pin with the group name (and note) under it. */
+    private fun meetPin(m: Chat.Meet): android.graphics.Bitmap {
+        val label = (m.group + if (m.note.isNotBlank()) " · " + m.note else "").take(32)
+        val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f * dp; color = Color.WHITE; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val w = maxOf(tp.measureText(label) + 16 * dp, 36 * dp).toInt(); val h = (58 * dp).toInt()
+        val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(b)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val cx = w / 2f
+        p.color = Color.argb(220, 20, 24, 32); cv.drawRoundRect(0f, 0f, w.toFloat(), 22 * dp, 11 * dp, 11 * dp, p)
+        cv.drawText(label, (w - tp.measureText(label)) / 2, 15.5f * dp, tp)
+        p.color = Color.rgb(239, 68, 68); cv.drawCircle(cx, 36 * dp, 11 * dp, p)
+        val path = android.graphics.Path().apply { moveTo(cx - 8 * dp, 42 * dp); lineTo(cx + 8 * dp, 42 * dp); lineTo(cx, h.toFloat()); close() }
+        cv.drawPath(path, p)
+        p.color = Color.WHITE; cv.drawCircle(cx, 36 * dp, 4.5f * dp, p)
+        return b
+    }
+
+    /** Nearest meeting point to the watch (type 12), else none. */
+    private fun pushMeet() {
+        val l = here
+        val m = meets.maxByOrNull { it.ts }
+        val pk = if (m == null || l == null) Packets.meet(-1, 0.0, "")
+                 else { val r = FloatArray(2); Location.distanceBetween(l.latitude, l.longitude, m.lat, m.lon, r); Packets.meet(r[0].toInt(), r[1].toDouble(), m.group) }
+        if (!pk.contentEquals(BridgeService.meet)) { BridgeService.meet = pk; BridgeService.pushMeet() }
     }
 
     override fun onResume() {
@@ -495,7 +578,7 @@ class MainActivity : Activity() {
         renderLink()
     }
     override fun onPause() {
-        visible = false; wx.paused = true; BridgeService.listener = null; friendsRegs.forEach { it.remove() }; friendsRegs = emptyList(); msgRegs.forEach { it.remove() }; msgRegs = emptyList()
+        visible = false; wx.paused = true; BridgeService.listener = null; friendsRegs.forEach { it.remove() }; friendsRegs = emptyList(); meetRegs.forEach { it.remove() }; meetRegs = emptyList(); msgRegs.forEach { it.remove() }; msgRegs = emptyList()
         updateCompass()
         (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         map.onPause(); super.onPause()
@@ -687,6 +770,8 @@ class MainActivity : Activity() {
     /** Friends of your group on the map (name, what they're on, how long ago). */
     private fun showFriends() {
         friendsRegs.forEach { it.remove() }; friendsRegs = emptyList()
+        meetRegs.forEach { it.remove() }; meetRegs = emptyList()
+        Chat.signIn(this) { uid -> if (uid != null && !isFinishing) meetRegs = Chat.listenMeets(this) { meets = it; drawMeets() } }
         if (Chat.visibleCodes(this).isEmpty() && !Chat.testFriendOn(this)) { friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear(); friendList = emptyList(); renderFriendStrip(); return }
         Chat.signIn(this) { uid ->
             if (uid == null && !Chat.testFriendOn(this)) return@signIn
@@ -1245,6 +1330,7 @@ class MainActivity : Activity() {
             else -> Packets.where("OFF PISTE", "")
         }
         if (!w.contentEquals(BridgeService.where)) { BridgeService.where = w; BridgeService.pushWhere() }
+        if (meets.isNotEmpty()) pushMeet()
         where.text = when {
             cur != null -> SpannableStringBuilder("●  ").apply {
                 setSpan(ForegroundColorSpan(colour(cur)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

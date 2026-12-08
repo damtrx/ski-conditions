@@ -59,9 +59,20 @@ object Push {
     }
 
     /** A moderator added you to a group or removed you from it. */
-    fun member(ctx: Context, code: String, what: String, group: String, by: String) {
+    fun member(ctx: Context, code: String, what: String, group: String, by: String, note: String = "") {
         val added = what == "added"
         val g = group.ifBlank { Chat.cachedName(ctx, code) }
+        if (what == "meet") {
+            if (Chat.muted(ctx, code) || !Chat.visible(ctx, code)) return
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel("groups", "Group changes", NotificationManager.IMPORTANCE_DEFAULT))
+            val pi = PendingIntent.getActivity(ctx, ("meet" + code).hashCode(), Intent(ctx, MainActivity::class.java).putExtra("meet", code),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            nm.notify("meet_$code", 9, Notification.Builder(ctx, "groups").setSmallIcon(android.R.drawable.ic_dialog_map)
+                .setContentTitle("📍 Meet here · $g").setContentText(listOf(note, if (by.isNotBlank()) "set by $by" else "").filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "New meeting point on the map" })
+                .setContentIntent(pi).setAutoCancel(true).build())
+            return
+        }
         if (added) Chat.addedToGroup(ctx, code, group) else Chat.removedFromGroup(ctx, code)
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("groups", "Group changes", NotificationManager.IMPORTANCE_DEFAULT))
@@ -85,7 +96,7 @@ class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) { Chat.uid()?.let { Push.save(it, token) } ?: Push.register(this) }
     override fun onMessageReceived(m: RemoteMessage) {
         val d = m.data; val code = d["code"] ?: return
-        if (d["kind"] == "member") { Push.member(this, code, d["what"] ?: "", d["group"] ?: "", d["by"] ?: ""); return }
+        if (d["kind"] == "member") { Push.member(this, code, d["what"] ?: "", d["group"] ?: "", d["by"] ?: "", d["note"] ?: ""); return }
         Push.show(this, code, d["uid"] ?: "", d["name"] ?: "?", d["text"] ?: "", d["ts"]?.toLongOrNull() ?: System.currentTimeMillis(),
             d["dm"] == "1", d["group"] ?: "")
     }

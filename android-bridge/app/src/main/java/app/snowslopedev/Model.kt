@@ -117,6 +117,13 @@ object Packets {
         return byteArrayOf(11) + ascii.toByteArray(Charsets.US_ASCII)
     }
 
+    /** Type 12 MEET: [12, dist lo, hi, bearing/2, ascii group name (13)]; dist 65535 = no meeting point. */
+    fun meet(distM: Int, bearingDeg: Double, group: String): ByteArray {
+        if (distM < 0) return byteArrayOf(12, 255.toByte(), 255.toByte(), 0)
+        val d = u16(distM); val b = (((bearingDeg % 360 + 360) % 360) / 2).toInt().coerceIn(0, 179)
+        return byteArrayOf(12, (d and 0xFF).toByte(), (d shr 8).toByte(), b.toByte()) + Translit.toAscii(group).uppercase().take(13).toByteArray(Charsets.US_ASCII)
+    }
+
     fun name(name: String): ByteArray {
         val ascii = Translit.toAscii(name).uppercase().take(19)
         return byteArrayOf(2) + ascii.toByteArray(Charsets.US_ASCII)

@@ -8,20 +8,22 @@
  *  8  FRIEND [8, idx, count, dist lo, hi, bearing/2, age min, name]
  * 10  COURSE [10, friend course deg/2 or 255]
  * 11  WHERE  [11, "NAME|KIND"]
+ * 12  MEET   [12, dist lo, hi (65535 none), bearing/2, group name]  group meeting point
  * BLE events: 100 connected, 101 dropped, 106 data, 107 registered, 109 notify on, 110 notify failed, 112 connect failed.
  */
 var state = 0, reg = 0, conn, ext, conOn = 0, tick = 0, downAt = -1, retryAt = 0, WAIT = 99;
 var nav = { st: 0 }, tgt = '', where = '', msg = '', msgUntil = 0;
-var fr = null, frTick = -999, frCourse = -1, hdg = 0, err = '';
+var meet = null, fr = null, frTick = -999, frCourse = -1, hdg = 0, err = '';
 
 var str = function(a, i) { var s = ''; for (; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); } return s; };
 var parse = function(a) {
-  var t = a && a[0];
+  var t = a && a[0], i;
   if (t === 5 && a.length >= 7) nav = { st: a[1], m: a[2] | (a[3] << 8), b: a[4] * 2, n: a[5], lift: a[6], nx: str(a, 7) };
   else if (t === 6) tgt = str(a, 1);
   else if (t === 11) where = str(a, 1);
   else if (t === 7) { msg = str(a, 1); msgUntil = tick + 60; }
   else if (t === 8 && a.length >= 7) { frTick = tick; fr = a[2] ? { n: str(a, 7), m: a[3] | (a[4] << 8), b: a[5] * 2, age: a[6] } : null; }
+  else if (t === 12 && a.length >= 4) { i = a[1] | (a[2] << 8); meet = i === 65535 ? null : { m: i, b: a[3] * 2, n: str(a, 4) }; }
   else if (t === 10 && a.length >= 2) frCourse = a[1] === 255 ? -1 : a[1] * 2;
 };
 
@@ -51,6 +53,8 @@ var paint = function() {
     T('#onto', 'TO ' + tgt);
     T('#onnext', nav.st === 2 ? 'YOU ARE THERE' : (nav.lift ? 'LIFT ' : 'RUN ') + nav.nx);
     T('#ondist', nav.st === 2 ? ' ' : km(nav.m) + '  ' + ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(nav.b / 45) % 8]);
+  } else if (conOn && meet) {   // no route: the group's meeting point, direction as a clock (12 = ahead)
+    T('#onto', 'MEET ' + meet.n); T('#onnext', 'MEETING POINT'); T('#ondist', km(meet.m) + '  ' + clk(meet.b - hdg) + " O'CLOCK");
   } else { T('#onto', ' '); T('#onnext', 'NO ROUTE'); T('#ondist', ' '); }
   // friend page: ring = clock face, 12 = where the watch points; magenta = friend, red N = north
   var f = tick - frTick > 180 ? null : fr;   // keep the friend through short link drops

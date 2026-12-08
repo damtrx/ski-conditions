@@ -8,8 +8,9 @@ service cloud.firestore {
     }
     // Moderator = whoever created the group ("mod"); older groups: the first member (their creator).
     function modOf(g) { return g.get('mod', g.members[0]); }
+    function canModerate(g) { return request.auth.uid == modOf(g) || request.auth.uid in g.get('mods', []); }
     function isMod(code) {
-      return signedIn() && modOf(get(/databases/$(db)/documents/groups/$(code)).data) == request.auth.uid;
+      return signedIn() && canModerate(get(/databases/$(db)/documents/groups/$(code)).data);
     }
 
     // Your own list of groups (restored after a Google sign-in on another phone)
@@ -42,8 +43,8 @@ service cloud.firestore {
     }
 
     match /groups/{code} {
-      // Knowing the code is the invitation.
-      allow get: if signedIn();
+      // Members only (so the invite key stays secret); a missing doc may be checked (private chat not started yet).
+      allow get: if signedIn() && (resource == null || request.auth.uid in resource.data.members);
       // only groups you're in (the app asks for members array-contains you: private chats others started)
       allow list: if signedIn() && request.auth.uid in resource.data.members;
       allow create: if signedIn() && (
@@ -53,30 +54,34 @@ service cloud.firestore {
                       // private chat: exactly you and one other person
                       || (request.resource.data.dm == true && request.resource.data.members.size() == 2
                           && request.auth.uid in request.resource.data.members));
-      // Joining = adding yourself to members (nothing else may change); private chats can't be joined.
-      // Private chat: either person may accept or decline.
       allow update: if signedIn() && (
-                      (resource.data.get('dm', false) != true
-                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+                      // Joining with the invite link: add yourself, with the group's current invite key ("jk");
+                      // not when the group is invite-only. Private chats can't be joined.
+                      (resource.data.get('dm', false) != true && resource.data.get('closed', false) != true
+                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'jk'])
+                       && request.resource.data.get('jk', '') == resource.data.get('key', '')
                        && request.resource.data.members.toSet() == resource.data.members.toSet().union([request.auth.uid].toSet())
                        && request.resource.data.members.size() <= 50)
+                      // Private chat: either person may accept or decline.
                       || (resource.data.get('dm', false) == true && request.auth.uid in resource.data.members
                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accepted', 'declined']))
-                      // Moderator: add (direct invite) and remove (kick) people; "act" says who did it, for the notification.
-                      || (resource.data.get('dm', false) != true && modOf(resource.data) == request.auth.uid
-                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'mod', 'act', 'name'])
+                      // Moderators (owner + co-moderators): add/remove people, rename, invite-only, new invite key, meeting point.
+                      // Only the owner hands over ownership or picks co-moderators; co-moderators can't remove the owner.
+                      || (resource.data.get('dm', false) != true && canModerate(resource.data)
+                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'mod', 'mods', 'act', 'name', 'closed', 'key', 'meet'])
+                       && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['mod', 'mods']) || modOf(resource.data) == request.auth.uid)
                        && request.resource.data.name is string && request.resource.data.name.size() <= 40
-                       && request.resource.data.get('mod', request.auth.uid) == request.auth.uid
-                       && request.auth.uid in request.resource.data.members
+                       && modOf(request.resource.data) in request.resource.data.members
                        && request.resource.data.members.size() <= 50)
-                      // Leaving: take yourself out; a leaving moderator hands over to someone still in the group.
+                      // Leaving: take yourself out (also as co-moderator); a leaving owner hands over to someone still in the group.
                       || (resource.data.get('dm', false) != true
-                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'mod'])
+                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'mod', 'mods'])
                        && request.resource.data.members.toSet() == resource.data.members.toSet().difference([request.auth.uid].toSet())
+                       && request.resource.data.get('mods', []).toSet().hasOnly(resource.data.get('mods', []).toSet().difference([request.auth.uid].toSet()))
                        && (request.resource.data.get('mod', '') == resource.data.get('mod', '')
                            || (modOf(resource.data) == request.auth.uid && request.resource.data.mod in request.resource.data.members))));
 
-      // The moderator can delete the whole group (everyone gets a notification); private chats can't be deleted this way.
+      // The owner can delete the whole group (everyone gets a notification); private chats can't be deleted this way.
       allow delete: if signedIn() && resource.data.get('dm', false) != true && modOf(resource.data) == request.auth.uid;
 
       match /messages/{m} {

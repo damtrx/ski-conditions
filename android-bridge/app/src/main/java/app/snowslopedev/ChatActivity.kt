@@ -337,16 +337,31 @@ class ChatActivity : Activity() {
     private fun groupActions(code: String) {
         val dm = Chat.dmPeer(this, code) != null
         val title = Chat.cachedName(this, code)
-        fun build(isMod: Boolean) {
+        fun build(d: com.google.firebase.firestore.DocumentSnapshot?) {
+            val isMod = d != null && Chat.isMod(d); val isOwner = d != null && Chat.modOf(d) == Chat.uid()
+            val closed = d?.getBoolean("closed") == true; val meet = d?.get("meet") != null
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
             lateinit var dlg: android.app.Dialog
             fun action(icon: Int, t: String, sub: String?, tint: Int = Ui.PRIMARY, f: () -> Unit) = box.addView(Ui.row(this, t, sub, Ui.icon(this, icon, tint).apply { setPadding(px(8), px(8), px(8), px(8)) }).apply {
                 isClickable = true; setOnClickListener { dlg.dismiss(); f() } })
             if (!dm) {
-                action(R.drawable.ic_people, "Members", if (isMod) "You're the moderator" else null) { membersSheet(code) }
-                action(R.drawable.ic_share, "Invite / share", "Link or code $code") { share(code) }
-                if (isMod) action(R.drawable.ic_add, "Add people", "Search by name; they're added right away") { newMessage(addTo = code) }
-                if (isMod) action(R.drawable.ic_more, "Rename group", null) { renameDialog(code) }
+                action(R.drawable.ic_people, "Members", if (isOwner) "You're the moderator" else if (isMod) "You're a co-moderator" else null) { membersSheet(code) }
+                if (!closed || isMod) action(R.drawable.ic_share, "Invite / share", if (closed) "Invite-only: only moderators can add people" else "Link or code") { share(code) }
+                if (isMod) {
+                    action(R.drawable.ic_add, "Add people", "Search by name; they're added right away") { newMessage(addTo = code) }
+                    action(R.drawable.ic_more, "Rename group", null) { renameDialog(code) }
+                    action(if (closed) R.drawable.ic_eye else R.drawable.ic_eye_off, if (closed) "Let anyone with the link join" else "Make invite-only",
+                        if (closed) null else "The link stops working; only moderators can add people") {
+                        Chat.setClosed(code, !closed) { err -> toast(err?.let { "Couldn't change: $it" } ?: if (closed) "Anyone with the link can join" else "Invite-only") }
+                    }
+                    action(R.drawable.ic_share, "New invite link", "Links shared before stop working") {
+                        Chat.resetInvite(code) { t, err -> if (t == null) toast("Couldn't reset: $err") else { toast("New link ready"); shareToken(code, t) } }
+                    }
+                    action(R.drawable.ic_my_location, "Set meeting point", "Press and hold the map where to meet") {
+                        startActivity(Intent(this, MainActivity::class.java).putExtra("pickMeet", code).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                    }
+                    if (meet) action(R.drawable.ic_remove, "Remove meeting point", null) { Chat.clearMeet(code) { err -> toast(err?.let { "Couldn't remove: $it" } ?: "Meeting point removed") } }
+                }
             }
             val m = Chat.muted(this, code)
             action(if (m) R.drawable.ic_eye_off else R.drawable.ic_eye, if (m) "Turn notifications on" else "Mute notifications", null) {
@@ -355,7 +370,7 @@ class ChatActivity : Activity() {
             val v = Chat.visible(this, code)
             if (!dm) action(R.drawable.ic_my_location, if (v) "Hide from map and watch" else "Show on map and watch", null) { Chat.setVisible(this, code, !v); render() }
             action(R.drawable.ic_back, if (dm) "Delete chat" else "Leave group", null, Ui.DANGER) { confirmLeave(code) }
-            if (isMod && !dm) action(R.drawable.ic_remove, "Delete group for everyone", "Everyone is removed and notified", Ui.DANGER) {
+            if (isOwner && !dm) action(R.drawable.ic_remove, "Delete group for everyone", "Everyone is removed and notified", Ui.DANGER) {
                 AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete $title for everyone?")
                     .setMessage("All members are removed and get a notification. This can't be undone.")
                     .setPositiveButton("Delete") { _, _ -> Chat.deleteGroup(this, code) { err -> toast(err?.let { "Couldn't delete: $it" } ?: "$title deleted"); openCode = null; render() } }
@@ -363,9 +378,9 @@ class ChatActivity : Activity() {
             }
             dlg = Ui.sheet(this, title, ScrollView(this).apply { addView(box) }); dlg.show()
         }
-        if (dm) build(false)
+        if (dm) build(null)
         else com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("groups").document(code).get()
-            .addOnSuccessListener { d -> build(Chat.modOf(d) == Chat.uid()) }.addOnFailureListener { build(false) }
+            .addOnSuccessListener { d -> build(d) }.addOnFailureListener { build(null) }
     }
 
     private fun renameDialog(code: String) {
@@ -382,20 +397,33 @@ class ChatActivity : Activity() {
         val me = Chat.uid()
         com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("groups").document(code).get().addOnSuccessListener { d ->
             @Suppress("UNCHECKED_CAST") val members = (d.get("members") as? List<String>) ?: emptyList()
-            val mod = Chat.modOf(d); val iMod = mod != null && mod == me
-            Chat.names(code, members) { names ->
+            val owner = Chat.modOf(d); val co = Chat.coMods(d)
+            val iMod = Chat.isMod(d); val iOwner = owner != null && owner == me
+            Chat.names(code, members) { names -> Chat.positions(code) { pos ->
                 val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
                 lateinit var dlg: android.app.Dialog
                 fun action(icon: Int, t: String, sub: String, f: () -> Unit) = box.addView(Ui.row(this, t, sub, Ui.icon(this, icon, Ui.PRIMARY).apply { setPadding(px(8), px(8), px(8), px(8)) }).apply {
                     isClickable = true; setOnClickListener { dlg.dismiss(); f() } })
                 if (iMod) {
                     action(R.drawable.ic_add, "Add people", "Search by name; they're added right away") { newMessage(addTo = code) }
-                    action(R.drawable.ic_share, "Invite with a link", "Anyone with the link can join") { share(code) }
+                    action(R.drawable.ic_share, "Invite with a link", if (d.getBoolean("closed") == true) "Invite-only: the link doesn't work" else "Anyone with the link can join") { share(code) }
                 }
-                for (u in members.sortedBy { if (it == mod) 0 else 1 }) {
-                    val n = if (u == me) "You" else names[u] ?: "Skier"
-                    val row = Ui.row(this, n, if (u == mod) "Moderator" else null, Ui.avatar(this, names[u] ?: n, 40, u))
-                    if (iMod && u != me) row.addView(Ui.iconButton(this, R.drawable.ic_remove, Ui.DANGER) {
+                val now = System.currentTimeMillis()
+                // on the slopes now first, then the rest
+                val order = members.sortedWith(compareBy({ if (it == owner) 0 else if (it in co) 1 else 2 }, { -(pos[it]?.ts ?: 0L) }))
+                for (u in order) {
+                    val n = if (u == me) "You" else names[u] ?: pos[u]?.name ?: "Skier"
+                    val p = pos[u]
+                    val where = when {
+                        p == null -> null
+                        now - p.ts < 20 * 60_000L -> "🟢 On the slopes" + (if (p.on.isNotBlank()) " · ${p.on}" else "") + " · " + ago(now - p.ts)
+                        else -> "Last seen " + ago(now - p.ts)
+                    }
+                    val role = when (u) { owner -> "Moderator"; in co -> "Co-moderator"; else -> null }
+                    val row = Ui.row(this, n, listOfNotNull(role, where).joinToString(" · ").ifBlank { null }, Ui.avatar(this, names[u] ?: n, 40, u))
+                    // owner: tap someone to make them co-moderator or the new owner
+                    if (iOwner && u != me) { row.isClickable = true; row.setOnClickListener { dlg.dismiss(); memberActions(code, u, names[u] ?: n, u in co) } }
+                    if (iMod && u != me && u != owner) row.addView(Ui.iconButton(this, R.drawable.ic_remove, Ui.DANGER) {
                         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Remove ${names[u] ?: "this person"}?")
                             .setMessage("They leave ${Chat.cachedName(this, code)} and get a notification.")
                             .setPositiveButton("Remove") { _, _ -> Chat.kick(this, code, u) { err -> toast(err?.let { "Couldn't remove: $it" } ?: "Removed"); dlg.dismiss() } }
@@ -403,9 +431,30 @@ class ChatActivity : Activity() {
                     }.apply { setPadding(px(10), px(10), px(10), px(10)) }, LinearLayout.LayoutParams(px(44), px(44)))
                     box.addView(row)
                 }
+                if (iOwner && members.size > 1) box.addView(Ui.text(this, 12f, Ui.MUTED).apply { text = "Tap someone to make them co-moderator or hand the group over."; setPadding(px(24), px(8), px(24), 0) })
                 dlg = Ui.sheet(this, "Members · ${members.size}", ScrollView(this).apply { addView(box) }, tall = members.size > 5); dlg.show()
-            }
+            } }
         }.addOnFailureListener { toast("Couldn't load members: ${it.message}") }
+    }
+
+    private fun ago(ms: Long): String = when { ms < 120_000 -> "now"; ms < 3600_000 -> "${ms / 60_000} min ago"; ms < 86_400_000 -> "${ms / 3600_000} h ago"; else -> "${ms / 86_400_000} d ago" }
+
+    /** Owner only: co-moderator on/off, or hand the group over. */
+    private fun memberActions(code: String, who: String, name: String, isCo: Boolean) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
+        lateinit var dlg: android.app.Dialog
+        fun action(icon: Int, t: String, sub: String?, tint: Int = Ui.PRIMARY, f: () -> Unit) = box.addView(Ui.row(this, t, sub, Ui.icon(this, icon, tint).apply { setPadding(px(8), px(8), px(8), px(8)) }).apply {
+            isClickable = true; setOnClickListener { dlg.dismiss(); f() } })
+        action(R.drawable.ic_people, if (isCo) "Remove co-moderator" else "Make co-moderator", if (isCo) null else "They can add and remove people, set the meeting point and manage the invite link") {
+            Chat.setCoMod(code, who, !isCo) { err -> toast(err?.let { "Couldn't change: $it" } ?: if (isCo) "$name is no longer co-moderator" else "$name is co-moderator") }
+        }
+        action(R.drawable.ic_star, "Make $name the moderator", "You stay as co-moderator") {
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Hand the group over to $name?")
+                .setMessage("$name becomes the moderator. Only they can undo it.")
+                .setPositiveButton("Hand over") { _, _ -> Chat.makeOwner(code, who) { err -> toast(err?.let { "Couldn't hand over: $it" } ?: "$name is the moderator now") } }
+                .setNegativeButton("Cancel", null).show()
+        }
+        dlg = Ui.sheet(this, name, box); dlg.show()
     }
 
     /** Find someone by name and send a message request (they accept before you chat, like WhatsApp). */
@@ -488,7 +537,7 @@ class ChatActivity : Activity() {
                     4 -> pickPhoto(code)
                     5 -> membersSheet(code)
                     1 -> { Chat.setVisible(this, code, !Chat.visible(this, code)); render() }
-                    2 -> { (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("code", code)); toast("Code copied") }
+                    2 -> Chat.inviteToken(code) { t -> (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("code", t)); toast("Code copied") }
                     3 -> confirmLeave(code)
                 }
                 true
@@ -501,7 +550,7 @@ class ChatActivity : Activity() {
         val plus = Ui.iconButton(this, R.drawable.ic_add) { newMessage(addTo = code) }.apply { visibility = View.GONE }
         val minus = Ui.iconButton(this, R.drawable.ic_remove) { membersSheet(code) }.apply { visibility = View.GONE }
         if (!dm) com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("groups").document(code).get().addOnSuccessListener { d ->
-            if (Chat.modOf(d) == Chat.uid() && openCode == code) { plus.visibility = View.VISIBLE; minus.visibility = View.VISIBLE }
+            if (Chat.isMod(d) && openCode == code) { plus.visibility = View.VISIBLE; minus.visibility = View.VISIBLE }
         }
         val bar = if (dm) topBar(Chat.cachedName(this, code), "Private chat", true, more)
                   else topBar(Chat.cachedName(this, code), (if (vis) "On the map · " else "Hidden from map · ") + "code $code", true, plus, minus, invite, more)
@@ -650,10 +699,11 @@ class ChatActivity : Activity() {
             .setItems(lines.toTypedArray(), null).setPositiveButton("OK", null).show()
     }
 
-    private fun share(code: String) {
+    private fun share(code: String) = Chat.inviteToken(code) { t -> shareToken(code, t) }
+    private fun shareToken(code: String, t: String) {
         val i = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "Join my ski group \"${Chat.cachedName(this@ChatActivity, code)}\" in SnowSlope-DEV: $LINK$code\n(or Chats › ＋ › Join with a code › $code)")
+            putExtra(Intent.EXTRA_TEXT, "Join my ski group \"${Chat.cachedName(this@ChatActivity, code)}\" in SnowSlope-DEV: $LINK$t\n(or Chats › ＋ › Join with a code › $t)")
         }
         startActivity(Intent.createChooser(i, "Invite friends"))
     }

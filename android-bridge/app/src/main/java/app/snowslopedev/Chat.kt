@@ -153,6 +153,8 @@ object Chat {
                     if (prefs(ctx).getString("code", null) == c) prefs(ctx).edit().remove("code").apply()
                     syncMyGroups(ctx); changed()
                 }
+            }.addOnFailureListener { e ->   // members only can read a group: denied = you were removed
+                if (e.message?.contains("PERMISSION_DENIED") == true && dmPeer(ctx, c) == null && c in codes(ctx)) { removedFromGroup(ctx, c); changed() }
             }
         }
     }
@@ -169,10 +171,15 @@ object Chat {
 
     fun join(ctx: Context, code: String, done: (String?) -> Unit) = signIn(ctx) { uid ->
         if (uid == null) { done("Couldn't sign in. Check your internet."); return@signIn }
-        val c = code.trim().uppercase()
-        db().collection("groups").document(c).update("members", FieldValue.arrayUnion(uid))
-            .addOnSuccessListener { addGroup(ctx, c, null); groupName(ctx, c) {}; done(null) }
-            .addOnFailureListener { done(if (it.message?.contains("NOT_FOUND") == true) "No group with code $c" else it.message) }
+        // invite token = 6-letter group code + invite key (groups whose link was reset); plain codes still work for older groups
+        val t = code.trim().uppercase().filter { it.isLetterOrDigit() }
+        val c = t.take(6); val key = t.drop(6)
+        db().collection("groups").document(c).update(mapOf("members" to FieldValue.arrayUnion(uid), "jk" to key))
+            .addOnSuccessListener { addGroup(ctx, c, null); prefs(ctx).edit().remove("left_$c").apply(); groupName(ctx, c) {}; done(null) }
+            .addOnFailureListener { done(when {
+                it.message?.contains("NOT_FOUND") == true -> "No group with code $c"
+                it.message?.contains("PERMISSION_DENIED") == true -> "This invite doesn't work any more, or the group is invite-only. Ask its moderator to add you."
+                else -> it.message }) }
     }
 
     /** Newest message time you have seen in group [c]. */
@@ -191,7 +198,8 @@ object Chat {
             g.get().addOnSuccessListener { d ->
                 @Suppress("UNCHECKED_CAST") val m = (d.get("members") as? List<String>) ?: return@addOnSuccessListener
                 val upd = HashMap<String, Any>(); upd["members"] = FieldValue.arrayRemove(u)
-                if (modOf(d) == u) m.firstOrNull { it != u }?.let { upd["mod"] = it }
+                if (modOf(d) == u) (coMods(d).firstOrNull { it != u && it in m } ?: m.firstOrNull { it != u })?.let { upd["mod"] = it }
+                if (u in coMods(d)) upd["mods"] = FieldValue.arrayRemove(u)
                 g.update(upd)
             }
         }
@@ -201,6 +209,56 @@ object Chat {
     // ---- moderators: whoever created the group (older groups: the first member) ----
     fun modOf(d: com.google.firebase.firestore.DocumentSnapshot): String? {
         @Suppress("UNCHECKED_CAST") return d.getString("mod") ?: (d.get("members") as? List<String>)?.firstOrNull()
+    }
+    @Suppress("UNCHECKED_CAST")
+    fun coMods(d: com.google.firebase.firestore.DocumentSnapshot): List<String> = (d.get("mods") as? List<String>) ?: emptyList()
+    /** Owner or co-moderator. */
+    fun isMod(d: com.google.firebase.firestore.DocumentSnapshot, who: String? = uid()) = who != null && (modOf(d) == who || who in coMods(d))
+    private fun upd(c: String, m: Map<String, Any>, done: (String?) -> Unit) =
+        db().collection("groups").document(c).update(m).addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
+    /** Owner: make [who] a co-moderator, or not. */
+    fun setCoMod(c: String, who: String, on: Boolean, done: (String?) -> Unit) =
+        upd(c, mapOf("mods" to if (on) FieldValue.arrayUnion(who) else FieldValue.arrayRemove(who)), done)
+    /** Owner: hand the group over to [who] (you stay as co-moderator). */
+    fun makeOwner(c: String, who: String, done: (String?) -> Unit) {
+        val me = uid() ?: return done("Not signed in")
+        upd(c, mapOf("mod" to who, "mods" to FieldValue.arrayUnion(me)), done)
+    }
+    /** Only moderators can add people (the invite link stops working). */
+    fun setClosed(c: String, on: Boolean, done: (String?) -> Unit) = upd(c, mapOf("closed" to on), done)
+    /** New invite key: links shared before stop working. Returns the new invite token. */
+    fun resetInvite(c: String, done: (String?, String?) -> Unit) {
+        val k = (1..4).map { ABC.random() }.joinToString("")
+        upd(c, mapOf("key" to k)) { err -> done(if (err == null) c + k else null, err) }
+    }
+    /** Invite token for links: code + key (just the code for groups never reset). */
+    fun inviteToken(c: String, done: (String) -> Unit) {
+        db().collection("groups").document(c).get().addOnSuccessListener { d -> done(c + (d.getString("key") ?: "")) }.addOnFailureListener { done(c) }
+    }
+    /** Meeting point for the group: everyone sees it on the map and watch and gets a notification. */
+    fun setMeet(ctx: Context, c: String, lat: Double, lon: Double, note: String, done: (String?) -> Unit) =
+        upd(c, mapOf("meet" to mapOf("lat" to lat, "lon" to lon, "note" to note.take(60), "by" to myName(ctx), "uid" to (uid() ?: ""), "ts" to System.currentTimeMillis())), done)
+    fun clearMeet(c: String, done: (String?) -> Unit) = upd(c, mapOf("meet" to FieldValue.delete()), done)
+    data class Meet(val code: String, val group: String, val lat: Double, val lon: Double, val note: String, val by: String, val ts: Long)
+    /** Meeting points of the groups shown on the map. */
+    fun listenMeets(ctx: Context, cb: (List<Meet>) -> Unit): List<ListenerRegistration> {
+        val per = HashMap<String, Meet?>()
+        return visibleCodes(ctx).filter { dmPeer(ctx, it) == null }.map { c ->
+            db().collection("groups").document(c).addSnapshotListener { d, _ ->
+                if (d == null) return@addSnapshotListener
+                val m = d.get("meet") as? Map<*, *>
+                per[c] = if (m == null) null else Meet(c, d.getString("name") ?: cachedName(ctx, c), (m["lat"] as? Number)?.toDouble() ?: 0.0,
+                    (m["lon"] as? Number)?.toDouble() ?: 0.0, m["note"] as? String ?: "", m["by"] as? String ?: "", (m["ts"] as? Number)?.toLong() ?: 0)
+                cb(per.values.filterNotNull().filter { System.currentTimeMillis() - it.ts < 12 * 3600_000L })   // a meeting point lasts the day
+            }
+        }
+    }
+    /** Where each member was last seen (map positions), for the member list. */
+    fun positions(c: String, done: (Map<String, Friend>) -> Unit) {
+        db().collection("groups").document(c).collection("pos").get().addOnSuccessListener { s ->
+            done(s.documents.mapNotNull { d -> Friend(d.id, d.getString("name") ?: "?", d.getDouble("lat") ?: return@mapNotNull null,
+                d.getDouble("lon") ?: return@mapNotNull null, d.getLong("ts") ?: 0, d.getString("on") ?: "", d.getString("st") ?: "") }.associateBy { it.uid })
+        }.addOnFailureListener { done(emptyMap()) }
     }
     private fun act(ctx: Context) = mapOf("by" to myName(ctx), "ts" to System.currentTimeMillis())
     /** Moderator adds someone straight in (they get a notification). */
@@ -396,7 +454,8 @@ object Chat {
         var members: List<String> = emptyList(); var receipts: Map<String, Receipt> = emptyMap()
         val g = db().collection("groups").document(c)
         return listOf(
-            g.addSnapshotListener { d, _ -> @Suppress("UNCHECKED_CAST")
+            g.addSnapshotListener { d, e -> @Suppress("UNCHECKED_CAST")
+                if (e?.message?.contains("PERMISSION_DENIED") == true) { cb(listOf("-"), receipts); return@addSnapshotListener }   // removed from the group
                 members = (d?.get("members") as? List<String>) ?: return@addSnapshotListener; cb(members, receipts) },
             g.collection("reads").addSnapshotListener { s, _ ->
                 if (s == null) return@addSnapshotListener

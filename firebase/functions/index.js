@@ -45,12 +45,9 @@ exports.memberPush = functions.region("europe-west1").firestore
   .document("groups/{code}")
   .onUpdate(async (chg, ctx) => {
     const a = chg.before.data() || {}, b = chg.after.data() || {};
-    if (b.dm || !b.act || (a.act && a.act.ts === b.act.ts)) return;
-    const before = new Set(a.members || []), after = new Set(b.members || []);
-    const added = [...after].filter((u) => !before.has(u));
-    const removed = [...before].filter((u) => !after.has(u));
+    if (b.dm) return;
     const db = admin.firestore();
-    const send = async (uids, what) => {
+    const send = async (uids, what, extra) => {
       if (!uids.length) return;
       const docs = await db.getAll(...uids.map((u) => db.doc(`tokens/${u}`)));
       const tokens = [];
@@ -58,10 +55,22 @@ exports.memberPush = functions.region("europe-west1").firestore
       if (!tokens.length) return;
       await admin.messaging().sendEachForMulticast({
         tokens, android: { priority: "high", ttl: 24 * 3600 * 1000 },
-        data: { kind: "member", what, code: ctx.params.code, group: String(b.name || "").slice(0, 40), by: String(b.act.by || "").slice(0, 30) },
+        data: Object.assign({ kind: "member", what, code: ctx.params.code, group: String(b.name || "").slice(0, 40), by: String((b.act || {}).by || "").slice(0, 30) }, extra || {}),
       });
     };
-    await Promise.all([send(added, "added"), send(removed, "removed")]);
+    const jobs = [];
+    // new meeting point: everyone but whoever set it
+    if (b.meet && (!a.meet || a.meet.ts !== b.meet.ts)) {
+      jobs.push(send((b.members || []).filter((u) => u !== b.meet.uid), "meet",
+        { by: String(b.meet.by || "").slice(0, 30), note: String(b.meet.note || "").slice(0, 60) }));
+    }
+    // a moderator added or removed people ("act" changed)
+    if (b.act && !(a.act && a.act.ts === b.act.ts)) {
+      const before = new Set(a.members || []), after = new Set(b.members || []);
+      jobs.push(send([...after].filter((u) => !before.has(u)), "added"));
+      jobs.push(send([...before].filter((u) => !after.has(u)), "removed"));
+    }
+    await Promise.all(jobs);
   });
 
 // A moderator deleted a group: tell everyone else who was in it.
