@@ -95,8 +95,9 @@ var loadExt = function(ix) {
 // (relative to the watch heading; north-up when there is no heading).
 var friendsOut = function(input, output) {
   var out = [], i, f, h = input.hd, rel, hr, dist;
-  output.dbg = 'LINK ' + conOn + '  RX ' + rxN + '  FR ' + rx8 + '/' + frCount + '  ' + ((tick || 0) - frTick) + 'S';
-  if (!conOn || (tick || 0) - frTick > 60) { output.fr = ''; return; }
+  // never an empty string ('#' + link counters when nobody is near): empty outputs may not reach the template
+  var dbg = '#LINK ' + conOn + '  RX ' + rxN + '  FR ' + rx8 + '/' + frCount + '  ' + ((tick || 0) - frTick) + 'S';
+  if (!conOn || (tick || 0) - frTick > 60) { output.fr = dbg; return; }
   for (i = 0; i < fr.length; i++) {
     f = fr[i]; if (!f) continue;
     rel = f.b - ((h !== undefined && h !== null && !isNaN(h)) ? h * 180 / Math.PI : 0);
@@ -104,7 +105,7 @@ var friendsOut = function(input, output) {
     dist = f.m >= 1000 ? (Math.round(f.m / 100) / 10) + ' KM' : (Math.round(f.m / 10) * 10) + ' M';
     out.push(f.n + '|' + dist + '|' + hr + '|' + f.age);
   }
-  output.fr = out.join(';');
+  output.fr = out.length ? out.join(';') : dbg;
 };
 
 var writePhone = function(output) {
@@ -295,6 +296,7 @@ function evaluate(input, output) {
     navUpdate(phLat, phLon, output);
   }
   friendsOut(input, output);
+  if (tick % 2 === 0) output.upd = tick;   // the template refreshes on this one output
   // Phone link (SnowSlope-DEV)
   switch (state) {
     case 0: loadExt(1); connection = ext(ble); state = WAIT; break;

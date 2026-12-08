@@ -97,7 +97,7 @@
     var lastHr = 0;
     function showFriends() {   // page 3: clock ring, the nearest friend's direction lit
       g('fr', function(v) {
-        var L = v ? v.split(';') : [], f = L.length ? L[0].split('|') : null, hr = f ? parseInt(f[2], 10) : 0, i;
+        var none = !v || v.charAt(0) === '#', L = none ? [] : v.split(';'), f = L.length ? L[0].split('|') : null, hr = f ? parseInt(f[2], 10) : 0, i;
         if (lastHr !== hr) {
           if (lastHr) setStyle('#k' + lastHr, 'background-color', '#3A3F4A');
           if (hr) setStyle('#k' + hr, 'background-color', '#FF3CF0');
@@ -106,6 +106,7 @@
         setText('#fname', f ? f[0] : 'NO FRIENDS');
         setText('#fdist', f ? f[1] : '');
         setText('#fclock', f ? hr + ' O\'CLOCK' + (parseInt(f[3], 10) >= 2 ? '  ' + f[3] + ' MIN AGO' : '') : 'NOBODY SHARING');
+        setText('#fdbg', none ? (v ? v.substring(1) : 'NO DATA') : '');
         for (i = 1; 3 > i; i++) {
           var o = L.length > i ? L[i].split('|') : null;
           setText('#fo' + i, o ? o[0] + '  ' + o[1] + '  ' + o[2] + 'H' : '');
@@ -117,17 +118,8 @@
   onActivate="
     showName(); syncUi();
     subs.push($.subscribe('Zapp/{zapp_index}/Output/tgt', function() { syncUi(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/name', function() { showName(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/away', function() { showName(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/ph', function() { showName(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/lifts', function() { showName(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/temps', function() { showName(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/snow', function() { showName(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/navVer', function() { showMap(); showNav(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/liftNames', function() { showMap(); showNav(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/pnav', function() { showMap(); showNav(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/fr', function() { showFriends(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/dbg', function() { g('dbg', function(x) { setText('#fdbg', x || ''); }); }));
+    // one subscription (the watch may limit how many): main.js bumps upd every 2 s
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/upd', function() { showName(); showMap(); showNav(); showFriends(); }));
   "
   onDeactivate="
     var i; for (i = 0; subs.length > i; i++) { $.unsubscribe(subs[i]); } subs = [];
