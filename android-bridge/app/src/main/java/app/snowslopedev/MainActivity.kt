@@ -134,6 +134,7 @@ class MainActivity : Activity() {
     private lateinit var camBtn: View
     private lateinit var favBtn: android.widget.ImageView
     private lateinit var linkSwitch: android.widget.Switch
+    private lateinit var linkRow: LinearLayout   // watch status in the sheet; only while the link is on (switch is in ☰)
     private var camMarker: Marker? = null
     private var cond: Conditions? = null
     private var condLoading = false
@@ -249,10 +250,10 @@ class MainActivity : Activity() {
             isChecked = linkWanted()
             setOnCheckedChangeListener { _, on -> setLinkWanted(on) }
         }
-        val linkRow = LinearLayout(this).apply {
+        linkRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 20f); setPadding(px(16), px(10), px(12), px(10))
             addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; addView(linkPill); addView(linkBtn) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(linkSwitch)
+            addView(linkSwitch.apply { visibility = View.GONE })   // on/off lives in the ☰ menu
         }
         logText = text(11f, Color.rgb(150, 158, 170)).apply {
             typeface = Typeface.MONOSPACE; setPadding(0, px(6), 0, 0)
@@ -432,7 +433,11 @@ class MainActivity : Activity() {
                 showFriends()
                 if (BridgeService.running) { BridgeService.stop(this); BridgeService.start(this) }   // the watch link picks it up
             }() })
-        box.addView(actionRow(R.drawable.ic_more, "Watch link log", null) { go { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }() })
+        box.addView(actionRow(R.drawable.ic_watch, if (linkWanted()) "Disconnect watch" else "Connect to watch",
+            if (linkWanted()) "Suunto watch link is on" else "Off · watch icons are hidden") {
+            go { val on = !linkWanted(); if (linkSwitch.isChecked == on) setLinkWanted(on) else linkSwitch.isChecked = on; renderLink() }()
+        })
+        if (linkWanted()) box.addView(actionRow(R.drawable.ic_more, "Watch link log", null) { go { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }() })
         box.addView(actionRow(R.drawable.ic_share, "Check for updates", "Installed: $ver") { go { Updater.check(this, manual = true) }() })
         box.addView(actionRow(R.drawable.ic_eye, "About SnowSlope-DEV", null) { go { showAbout(ver) }() })
         dlg = Ui.sheet(this, "SnowSlope-DEV", android.widget.ScrollView(this).apply { addView(box) }, tall = true); dlg.show()
@@ -755,7 +760,7 @@ class MainActivity : Activity() {
             row.addView(small(R.drawable.ic_route) { dlg.dismiss(); routeToFriend(f) }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
             // watch: show this friend first on the watch (tap again for the nearest ones)
             val chosen = Chat.watchFriend(this) == f.uid
-            row.addView(small(R.drawable.ic_watch) {
+            if (linkWanted()) row.addView(small(R.drawable.ic_watch) {
                 Chat.setWatchFriend(this, if (chosen) null else f.uid); BridgeService.pushFriends(); dlg.dismiss()
                 toast(if (chosen) "Watch shows the nearest friends" else "Watch follows ${f.name}")
             }.apply { if (!chosen) alpha = 0.35f }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
@@ -1057,6 +1062,8 @@ class MainActivity : Activity() {
         }
         linkBtn.text = label + "  ·  tap for log"
         if (linkSwitch.isChecked != on && on) linkSwitch.isChecked = true
+        linkRow.visibility = if (linkWanted()) View.VISIBLE else View.GONE
+        if (!linkWanted()) logPanel.visibility = View.GONE
         logText.text = (listOf(lines.firstOrNull() ?: "") + lines.drop(1) + listOfNotNull(sn?.error?.let { "note: $it" }))
             .filter { it.isNotBlank() }.joinToString("\n").ifBlank { "No Bluetooth events yet" }
 
