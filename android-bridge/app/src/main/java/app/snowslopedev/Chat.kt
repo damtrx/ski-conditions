@@ -553,7 +553,7 @@ object Chat {
     /** Your position to every visible group (only while sharing is on). */
     fun postPosition(ctx: Context, lat: Double, lon: Double, on: String, st: String = "") {
         val u = uid() ?: return
-        if (!sharing(ctx)) return
+        if (!sharing(ctx) || !hasName(ctx)) return   // no nameless "Skier" dots on friends' maps
         val doc = mapOf("name" to myName(ctx), "lat" to lat, "lon" to lon, "ts" to System.currentTimeMillis(), "on" to on.take(40), "st" to st.take(60))
         for (c in visibleCodes(ctx)) db().collection("groups").document(c).collection("pos").document(u).set(doc)
     }
