@@ -172,9 +172,9 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
 
     private fun showFriends() {
         friendsRegs.forEach { it.remove() }
-        if (Chat.visibleCodes(this).isEmpty()) return
+        if (Chat.visibleCodes(this).isEmpty() && !Chat.testFriendOn(this)) return
         Chat.signIn(this) { uid ->
-            if (uid == null) return@signIn
+            if (uid == null && !Chat.testFriendOn(this)) return@signIn
             friendsRegs = Chat.listenFriends(this) { list -> friends = list; drawFriends() }
         }
     }

@@ -377,6 +377,14 @@ class MainActivity : Activity() {
         box.addView(actionRow(R.drawable.ic_near_me, if (showNorth()) "Hide north arrow" else "Show north arrow", null) {
             go { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }() })
         header("App")
+        box.addView(actionRow(R.drawable.ic_near_me, if (Chat.testFriendOn(this)) "Remove test friend" else "Test friend nearby",
+            "A fake person walking 300 m around you, to try the map and the watch") {
+            go {
+                if (Chat.testFriendOn(this)) { Chat.setTestFriend(this, null, null); toast("Test friend removed") }
+                else { val l = here ?: run { toast("Waiting for GPS"); return@go }; Chat.setTestFriend(this, l.latitude, l.longitude); toast("Test Buddy is walking around you") }
+                showFriends()
+                if (BridgeService.running) { BridgeService.stop(this); BridgeService.start(this) }   // the watch link picks it up
+            }() })
         box.addView(actionRow(R.drawable.ic_more, "Watch link log", null) { go { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }() })
         box.addView(actionRow(R.drawable.ic_share, "Check for updates", "Installed: $ver") { go { Updater.check(this, manual = true) }() })
         box.addView(actionRow(R.drawable.ic_eye, "About SnowSlope-DEV", null) { go { showAbout(ver) }() })
@@ -590,11 +598,11 @@ class MainActivity : Activity() {
     /** Friends of your group on the map (name, what they're on, how long ago). */
     private fun showFriends() {
         friendsRegs.forEach { it.remove() }; friendsRegs = emptyList()
-        if (Chat.visibleCodes(this).isEmpty()) { friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear(); friendList = emptyList(); renderFriendStrip(); return }
+        if (Chat.visibleCodes(this).isEmpty() && !Chat.testFriendOn(this)) { friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear(); friendList = emptyList(); renderFriendStrip(); return }
         Chat.signIn(this) { uid ->
-            if (uid == null) return@signIn
+            if (uid == null && !Chat.testFriendOn(this)) return@signIn
             friendsRegs = Chat.listenFriends(this) { list ->
-                friendList = list; renderFriendStrip(); updateCompass()
+                friendList = list; renderFriendStrip(); updateCompass(); followFriend(list)
                 drawFriendMarkers()
             }
         }
@@ -650,12 +658,13 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(20) })
         lateinit var dlg: android.app.Dialog
-        col.addView(Ui.button(this, "Message ${f.name}") {
+        if (f.uid != Chat.TEST_UID) col.addView(Ui.button(this, "Message ${f.name}") {
             Chat.openDm(this, f.uid, f.name) { c, err ->
                 if (c == null) toast("Couldn't open the chat: $err")
                 else { dlg.dismiss(); startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) }
             }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
+        col.addView(Ui.button(this, "Route to ${f.name}", 1) { dlg.dismiss(); routeToFriend(f) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
         col.addView(Ui.button(this, "Show on map", 1) { dlg.dismiss(); focusOn(f.lat, f.lon) })
         dlg = Ui.sheet(this, f.name, col); dlg.show()
     }
@@ -1321,7 +1330,24 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Friend we're routing to: follows them when they move to another lift or run. */
+    private var followUid: String? = null
+    private fun nearestElement(lat: Double, lon: Double): Element? = resort?.elements?.minByOrNull { distToLine(lat, lon, it) }
+    private fun routeToFriend(f: Chat.Friend) {
+        val e = nearestElement(f.lat, f.lon)
+        if (e == null || distToLine(f.lat, f.lon, e) > 400) { toast("${f.name} isn't on the mapped runs of this resort"); focusOn(f.lat, f.lon); return }
+        setTarget(e); followUid = f.uid
+        toast("Route to ${f.name}, near ${e.name.takeUnless { it == "LIFT" || it == "RUN" } ?: if (e.isLift) "a lift" else "a run"}")
+    }
+    /** Called with fresh friend positions: re-route when the followed friend is now nearer another lift or run. */
+    private fun followFriend(list: List<Chat.Friend>) {
+        val f = list.find { it.uid == followUid } ?: return
+        val e = nearestElement(f.lat, f.lon) ?: return
+        if (e !== target && distToLine(f.lat, f.lon, e) <= 400) { setTarget(e); followUid = f.uid }
+    }
+
     private fun setTarget(t: Element) {
+        followUid = null
         val l = here ?: run { toast("Waiting for GPS"); return }
         val g = graph ?: return
         target = t
@@ -1334,7 +1360,7 @@ class MainActivity : Activity() {
     }
 
     private fun clearTarget() {
-        target = null; route = null; lastRouteFrom = null
+        followUid = null; target = null; route = null; lastRouteFrom = null
         routeLine?.let { map.overlays.remove(it) }; routeLine = null
         approachLine?.let { map.overlays.remove(it) }; approachLine = null; approach = null; approachFrom = null; approachTo = null
         BridgeService.nav = null; BridgeService.pushNav()

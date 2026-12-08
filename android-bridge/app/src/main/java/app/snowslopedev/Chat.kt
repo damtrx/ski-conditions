@@ -322,9 +322,30 @@ object Chat {
     }
 
     /** Friends of all visible groups (someone in two groups counts once, newest position wins). */
+    // --- test friend: a fake person walking ~300 m around where you were when you turned it on (local only, nobody else sees it) ---
+    const val TEST_UID = "test-buddy"
+    fun testFriendOn(ctx: Context) = prefs(ctx).getBoolean("test_friend", false)
+    fun setTestFriend(ctx: Context, lat: Double?, lon: Double?) {
+        val e = prefs(ctx).edit()
+        if (lat == null || lon == null) e.putBoolean("test_friend", false) else e.putBoolean("test_friend", true).putFloat("tf_lat", lat.toFloat()).putFloat("tf_lon", lon.toFloat())
+        e.apply()
+    }
+    fun testFriend(ctx: Context): Friend? {
+        if (!testFriendOn(ctx)) return null
+        val p = prefs(ctx); val lat = p.getFloat("tf_lat", 0f).toDouble(); val lon = p.getFloat("tf_lon", 0f).toDouble()
+        val a = (System.currentTimeMillis() % 600_000L) / 600_000.0 * 2 * Math.PI     // one lap in 10 min
+        val dLat = 300.0 * Math.cos(a) / 111_320.0; val dLon = 300.0 * Math.sin(a) / (111_320.0 * Math.cos(Math.toRadians(lat)))
+        return Friend(TEST_UID, "Test Buddy", lat + dLat, lon + dLon, System.currentTimeMillis(), "", "Testing the watch")
+    }
+
     fun listenFriends(ctx: Context, onFriends: (List<Friend>) -> Unit): List<ListenerRegistration> {
         val per = HashMap<String, List<Friend>>()
-        return visibleCodes(ctx).map { c ->
+        fun emit() { onFriends(per.values.flatten().groupBy { it.uid }.map { (_, l) -> l.maxBy { it.ts } } + listOfNotNull(testFriend(ctx))) }
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        val tick = object : Runnable { override fun run() { if (testFriendOn(ctx)) { emit(); h.postDelayed(this, 15_000) } } }
+        if (testFriendOn(ctx)) h.post(tick)
+        val fake = ListenerRegistration { h.removeCallbacksAndMessages(null) }
+        return listOf(fake) + visibleCodes(ctx).map { c ->
             db().collection("groups").document(c).collection("pos").addSnapshotListener { s, _ ->
                 if (s == null) return@addSnapshotListener
                 val me = uid()
@@ -333,7 +354,7 @@ object Chat {
                     Friend(d.id, d.getString("name") ?: "?", d.getDouble("lat") ?: return@mapNotNull null,
                         d.getDouble("lon") ?: return@mapNotNull null, d.getLong("ts") ?: 0, d.getString("on") ?: "", d.getString("st") ?: "")
                 }
-                onFriends(per.values.flatten().groupBy { it.uid }.map { (_, l) -> l.maxBy { it.ts } })
+                emit()
             }
         }
     }

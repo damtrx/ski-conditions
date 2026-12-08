@@ -108,7 +108,7 @@ class BridgeService : Service() {
         super.onCreate()
         running = true; instance = this
         startedAt = System.currentTimeMillis()
-        if (Chat.codes(this).isNotEmpty()) Chat.signIn(this) { uid -> if (uid != null) friendRegs = Chat.listenFriends(this) { friends = it } }
+        if (Chat.codes(this).isNotEmpty() || Chat.testFriendOn(this)) Chat.signIn(this) { uid -> if (uid != null || Chat.testFriendOn(this)) friendRegs = Chat.listenFriends(this) { friends = it } }
         startMsgs()
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "SnowSlope-DEV", NotificationManager.IMPORTANCE_LOW))

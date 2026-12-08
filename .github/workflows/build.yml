@@ -58,4 +58,7 @@ jobs:
       - name: Deploy invite page + Firestore rules (Firebase)
         if: github.ref == 'refs/heads/main' && steps.fbauth.outcome == 'success'
         continue-on-error: true
-        run: cd firebase && npx -y firebase-tools@13 deploy --only hosting,firestore:rules --project snowslope-dev --non-interactive
+        run: |
+          cd firebase
+          npx -y firebase-tools@13 deploy --only hosting --project snowslope-dev --non-interactive || echo "::warning::Hosting deploy failed"
+          npx -y firebase-tools@13 deploy --only firestore:rules --project snowslope-dev --non-interactive || echo "::warning::Rules deploy failed: give the service account the Firebase Rules Admin role"
