@@ -3,7 +3,6 @@ package app.snowslopedev
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -569,14 +568,13 @@ class MainActivity : Activity() {
         val only = pickMeetFor?.takeIf { it in groups }
         fun ask(c: String) {
             val f = Ui.field(this, "Note (optional), e.g. Lunch at the hut")
-            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("📍 Meet here · ${Chat.cachedName(this, c)}")
-                .setView(FrameLayout(this).apply { setPadding(px(20), px(8), px(20), 0); addView(f) })
-                .setPositiveButton("Set") { _, _ ->
-                    pickMeetFor = null
-                    Chat.setMeet(this, c, p.latitude, p.longitude, f.text.toString().trim()) { err ->
-                        toast(if (err == null) "Meeting point set. Everyone gets a notification." else if (err.contains("PERMISSION")) "Only the group's moderators can set the meeting point" else "Couldn't set it: $err")
-                    }
-                }.setNegativeButton("Cancel") { _, _ -> pickMeetFor = null }.show()
+            Ui.ask(this, "📍 Meet here · ${Chat.cachedName(this, c)}", "Everyone in the group gets a notification and can get a route to it.", "Set", content = f,
+                onCancel = { pickMeetFor = null }) {
+                pickMeetFor = null
+                Chat.setMeet(this, c, p.latitude, p.longitude, f.text.toString().trim()) { err ->
+                    toast(if (err == null) "Meeting point set. Everyone gets a notification." else if (err.contains("PERMISSION")) "Only the group's moderators can set the meeting point" else "Couldn't set it: $err")
+                }; true
+            }
         }
         if (only != null) { ask(only); return }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
@@ -690,12 +688,9 @@ class MainActivity : Activity() {
             me?.status = myStatusLine(here); map.invalidate()
             here?.let { Chat.postPosition(this, it.latitude, it.longitude, current?.name ?: (resort?.resort?.name ?: ""), myStatusLine(it)) }
         }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Your status").setView(LinearLayout(this).apply {
-            setPadding(px(20), px(8), px(20), 0); addView(col, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        })
-            .setPositiveButton("Save") { _, _ -> Chat.setStatus(this, field.text.toString()); done() }
-            .setNeutralButton("Auto") { _, _ -> Chat.setStatus(this, ""); done() }
-            .setNegativeButton("Cancel", null).show()
+        Ui.ask(this, "Your status", null, "Save", content = col, neutral = "Auto", onNeutral = { Chat.setStatus(this, ""); done() }) {
+            Chat.setStatus(this, field.text.toString()); done(); true
+        }
     }
 
     // --- weather on the map ---

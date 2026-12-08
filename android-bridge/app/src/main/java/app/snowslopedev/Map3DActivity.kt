@@ -1,7 +1,6 @@
 package app.snowslopedev
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -207,12 +206,9 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
     private fun personCard(f: Chat.Friend) {
         mapView.mapboxMap.flyTo(CameraOptions.Builder().center(Point.fromLngLat(f.lon, f.lat)).zoom(maxOf(mapView.mapboxMap.cameraState.zoom, 16.0)).build(),
             MapAnimationOptions.mapAnimationOptions { duration(800) })
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(f.name)
-            .setMessage(listOf(f.st, f.on).filter { it.isNotBlank() }.joinToString("\n"))
-            .setPositiveButton("Message") { _, _ ->
-                Chat.openDm(this, f.uid, f.name) { c, err -> if (c == null) toast("Couldn't open the chat: $err") else startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) }
-            }
-            .setNegativeButton("Close", null).show()
+        Ui.ask(this, f.name, listOf(f.st, f.on).filter { it.isNotBlank() }.joinToString("\n"), "Message", cancel = "Close") {
+            Chat.openDm(this, f.uid, f.name) { c, err -> if (c == null) toast("Couldn't open the chat: $err") else startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) }; true
+        }
     }
 
     override fun onDestroy() { friendsRegs.forEach { it.remove() }; io.shutdownNow(); super.onDestroy() }

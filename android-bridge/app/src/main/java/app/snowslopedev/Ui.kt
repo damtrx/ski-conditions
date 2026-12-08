@@ -160,18 +160,53 @@ object Ui {
         return d
     }
 
-    /** Confirmation in the app's sheet style: message, then Cancel (tonal) and the action (filled, or red when [danger]). */
-    fun confirm(a: android.app.Activity, title: String, msg: String, action: String, danger: Boolean = false, f: () -> Unit): android.app.Dialog {
+    /**
+     * Every prompt in the app's sheet style: optional message, optional [content] (fields), then buttons:
+     * [neutral] (tonal, left), [cancel] (tonal) and [action] (filled, or red when [danger]).
+     * [f] returns false to keep the sheet open (e.g. an empty field).
+     */
+    fun ask(a: android.app.Activity, title: String, msg: String?, action: String, danger: Boolean = false, content: View? = null,
+            neutral: String? = null, onNeutral: () -> Unit = {}, cancel: String? = "Cancel", onCancel: () -> Unit = {}, f: () -> Boolean): android.app.Dialog {
         lateinit var d: android.app.Dialog
+        var done = false
         val box = android.widget.LinearLayout(a).apply {
             orientation = android.widget.LinearLayout.VERTICAL; setPadding(dp(a, 24), 0, dp(a, 24), dp(a, 20))
-            addView(text(a, 15f, MUTED).apply { text = msg; setLineSpacing(0f, 1.2f) })
+            if (!msg.isNullOrBlank()) addView(text(a, 15f, MUTED).apply { text = msg; setLineSpacing(0f, 1.2f); setPadding(0, 0, 0, if (content != null) dp(a, 14) else 0) })
+            if (content != null) addView(content, android.widget.LinearLayout.LayoutParams(-1, -2))
             addView(android.widget.LinearLayout(a).apply {
-                gravity = Gravity.END; setPadding(0, dp(a, 20), 0, 0)
-                addView(button(a, "Cancel", 1) { d.dismiss() })
-                addView(button(a, action, if (danger) 2 else 0) { d.dismiss(); f() },
-                    android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(a, 12) })
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL; setPadding(0, dp(a, 20), 0, 0)
+                if (neutral != null) {
+                    addView(button(a, neutral, 1) { done = true; d.dismiss(); onNeutral() })
+                    addView(View(a), android.widget.LinearLayout.LayoutParams(0, 1, 1f))
+                }
+                if (cancel != null) addView(button(a, cancel, 1) { d.dismiss() }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(a, 8) })
+                addView(button(a, action, if (danger) 2 else 0) { if (f()) { done = true; d.dismiss() } },
+                    android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(a, 8) })
             })
+        }
+        d = sheet(a, title, box)
+        d.setOnDismissListener { if (!done) onCancel() }
+        val field = content?.let { firstField(it) }
+        if (field != null) {
+            d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            field.requestFocus(); field.setSelection(field.text.length)
+        }
+        d.show(); return d
+    }
+    private fun firstField(v: View): EditText? = when (v) {
+        is EditText -> v
+        is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { firstField(v.getChildAt(it)) }
+        else -> null
+    }
+    /** Yes/no prompt: message, Cancel and the action. */
+    fun confirm(a: android.app.Activity, title: String, msg: String, action: String, danger: Boolean = false, f: () -> Unit) =
+        ask(a, title, msg, action, danger) { f(); true }
+    /** Menu as a sheet of rows (replaces popup menus). */
+    fun menu(a: android.app.Activity, title: String, items: List<Pair<String, () -> Unit>>): android.app.Dialog {
+        lateinit var d: android.app.Dialog
+        val box = android.widget.LinearLayout(a).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(a, 12))
+            for ((t, f) in items) addView(row(a, t, null).apply { minimumHeight = dp(a, 52); isClickable = true; setOnClickListener { d.dismiss(); f() } })
         }
         d = sheet(a, title, box); d.show(); return d
     }

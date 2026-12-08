@@ -1,7 +1,6 @@
 package app.snowslopedev
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -29,12 +28,12 @@ object CrashLog {
     fun showIfAny(a: Activity) {
         val f = file(a); if (!f.exists()) return
         val txt = f.readText(); f.delete()
-        AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("The app crashed last time")
-            .setMessage(txt.take(1500))
-            .setPositiveButton("Copy error") { _, _ ->
-                (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("crash", txt))
-                android.widget.Toast.makeText(a, "Copied. Paste it to Claude.", android.widget.Toast.LENGTH_LONG).show()
-            }
-            .setNegativeButton("Close", null).show()
+        val body = android.widget.ScrollView(a).apply {
+            addView(Ui.text(a, 12f, Ui.MUTED).apply { text = txt.take(1500); typeface = android.graphics.Typeface.MONOSPACE })
+        }
+        Ui.ask(a, "The app crashed last time", null, "Copy error", content = android.widget.FrameLayout(a).apply { addView(body, android.widget.FrameLayout.LayoutParams(-1, Ui.dp(a, 260))) }, cancel = "Close") {
+            (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("crash", txt))
+            android.widget.Toast.makeText(a, "Copied. Paste it to Claude.", android.widget.Toast.LENGTH_LONG).show(); true
+        }
     }
 }

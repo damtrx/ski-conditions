@@ -1,7 +1,6 @@
 package app.snowslopedev
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -38,14 +37,11 @@ object Updater {
                 val code = j.optLong("versionCode"); val name = j.optString("versionName")
                 if (code <= current(a)) { if (manual) toast(a, "You have the latest version"); return@runOnUiThread }
                 if (!manual && p.getLong("updSkip", 0) == code) return@runOnUiThread
-                AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Update to $name?")
-                    .setMessage(j.optString("notes").ifBlank { "A new version of SnowSlope-DEV is ready." } +
-                        "\n\nIt downloads (about ${j.optLong("size") / 1_000_000} MB) and installs over this one. Your groups and settings stay.")
-                    .setPositiveButton("Update") { _, _ -> download(a, BASE + j.optString("apk", "SnowSlope-DEV.apk"), name) }
-                    .setNegativeButton("Later", null)
-                    .setNeutralButton("Skip this version") { _, _ -> p.edit().putLong("updSkip", code).apply() }
-                    .show()
+                Ui.ask(a, "Update to $name?", j.optString("notes").ifBlank { "A new version of SnowSlope-DEV is ready." } +
+                        "\n\nIt downloads (about ${j.optLong("size") / 1_000_000} MB) and installs over this one. Your groups and settings stay.",
+                    "Update", cancel = "Later", neutral = "Skip", onNeutral = { p.edit().putLong("updSkip", code).apply() }) {
+                    download(a, BASE + j.optString("apk", "SnowSlope-DEV.apk"), name); true
+                }
             }
         }
     }

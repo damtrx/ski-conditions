@@ -1,7 +1,6 @@
 package app.snowslopedev
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -168,10 +167,8 @@ class ChatActivity : Activity() {
         gravity = Gravity.CENTER_VERTICAL; background = Ui.pressable(this@ChatActivity, Ui.SURFACE_HI, 20); setPadding(px(12), px(12), px(16), px(12))
         isClickable = true
         setOnClickListener { v ->
-            val pm = android.widget.PopupMenu(this@ChatActivity, v)
-            pm.menu.add(0, 1, 0, "Change name"); pm.menu.add(0, 2, 1, if (Avatars.hasMine(this@ChatActivity)) "Change photo" else "Add photo")
-            pm.setOnMenuItemClickListener { if (it.itemId == 1) renameDialog() else pickPhoto(); true }
-            pm.show()
+            Ui.menu(this@ChatActivity, "You", listOf("Change name" to { renameDialog() },
+                (if (Avatars.hasMine(this@ChatActivity)) "Change photo" else "Add photo") to { pickPhoto() }))
         }
         val av = Ui.avatar(this@ChatActivity, Chat.myName(this@ChatActivity), 52, Chat.uid())
         if (Chat.uid() == null) Avatars.mine(this@ChatActivity)?.let { Ui.showPhoto(av, it) }
@@ -194,14 +191,10 @@ class ChatActivity : Activity() {
     private var photoFor: String? = null
     private fun renameDialog() {
         val f = Ui.field(this, "Your name", Chat.myName(this).takeIf { it != "Skier" } ?: "").apply { filters = arrayOf(android.text.InputFilter.LengthFilter(30)) }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Your name")
-            .setMessage("Friends see it on the map, next to your messages, and when they search for you.")
-            .setView(FrameLayout(this).apply { setPadding(px(20), px(8), px(20), 0); addView(f) })
-            .setPositiveButton("Save") { _, _ ->
-                val n = f.text.toString().trim()
-                if (n.isEmpty()) toast("Enter a name") else { Chat.setName(this, n); toast("You're now $n"); render() }
-            }
-            .setNegativeButton("Cancel", null).show()
+        Ui.ask(this, "Your name", "Friends see it on the map, next to your messages, and when they search for you.", "Save", content = f) {
+            val n = f.text.toString().trim()
+            if (n.isEmpty()) { toast("Enter a name"); false } else { Chat.setName(this, n); toast("You're now $n"); render(); true }
+        }
     }
 
     private fun pickPhoto(group: String? = null) {
@@ -242,10 +235,7 @@ class ChatActivity : Activity() {
     private fun renderGroups() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(12), px(12), px(12)) }
         val add = Ui.iconButton(this, R.drawable.ic_add) { v ->
-            val pm = android.widget.PopupMenu(this, v)
-            pm.menu.add(0, 3, 0, "New message"); pm.menu.add(0, 1, 1, "New group"); pm.menu.add(0, 2, 2, "Join with a code")
-            pm.setOnMenuItemClickListener { when (it.itemId) { 3 -> newMessage(); 1 -> newGroupDialog(); else -> joinDialog() }; true }
-            pm.show()
+            Ui.menu(this, "New", listOf("New message" to { newMessage() }, "New group" to { newGroupDialog() }, "Join with a code" to { joinDialog() }))
         }
         val share = Chat.sharing(this)
         root.addView(LinearLayout(this).apply {
@@ -384,11 +374,10 @@ class ChatActivity : Activity() {
 
     private fun renameDialog(code: String) {
         val f = Ui.field(this, "Group name").apply { setText(Chat.cachedName(this@ChatActivity, code)) }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Rename group").setView(FrameLayout(this).apply { setPadding(px(20), px(8), px(20), 0); addView(f) })
-            .setPositiveButton("Save") { _, _ ->
-                val n = f.text.toString().trim(); if (n.isEmpty()) return@setPositiveButton
-                Chat.rename(this, code, n) { err -> if (err != null) toast("Couldn't rename: $err") else render() }
-            }.setNegativeButton("Cancel", null).show()
+        Ui.ask(this, "Rename group", null, "Save", content = f) {
+            val n = f.text.toString().trim()
+            if (n.isEmpty()) false else { Chat.rename(this, code, n) { err -> if (err != null) toast("Couldn't rename: $err") else render() }; true }
+        }
     }
 
     /** Who's in the group. The moderator (creator) can add people, share the invite link and remove people. */
@@ -501,18 +490,16 @@ class ChatActivity : Activity() {
 
     private fun newGroupDialog() {
         val f = Ui.field(this, "Group name, e.g. Bansko crew")
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("New group").setView(FrameLayout(this).apply { setPadding(px(20), px(8), px(20), 0); addView(f) })
-            .setPositiveButton("Create") { _, _ ->
-                Chat.create(this, f.text.toString().ifBlank { "Ski group" }) { c, err -> if (c == null) toast("Couldn't create: $err") else { openCode = c; render(); share(c) } }
-            }.setNegativeButton("Cancel", null).show()
+        Ui.ask(this, "New group", "You become its moderator and can invite people with a link.", "Create", content = f) {
+            Chat.create(this, f.text.toString().ifBlank { "Ski group" }) { c, err -> if (c == null) toast("Couldn't create: $err") else { openCode = c; render(); share(c) } }; true
+        }
     }
     private fun joinDialog() {
         val f = Ui.field(this, "6-letter code").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Join a group").setView(FrameLayout(this).apply { setPadding(px(20), px(8), px(20), 0); addView(f) })
-            .setPositiveButton("Join") { _, _ ->
-                val c = f.text.toString().trim().uppercase()
-                Chat.join(this, c) { err -> if (err != null) toast(err) else { openCode = c; render() } }
-            }.setNegativeButton("Cancel", null).show()
+        Ui.ask(this, "Join a group", "Paste the code from the invite.", "Join", content = f) {
+            val c = f.text.toString().trim().uppercase()
+            if (c.isEmpty()) false else { Chat.join(this, c) { err -> if (err != null) toast(err) else { openCode = c.take(6); render() } }; true }
+        }
     }
 
     // ---------------------------------------------------------------- one group's chat
@@ -520,25 +507,14 @@ class ChatActivity : Activity() {
         Chat.open(this, code); Chat.markSeen(this, code)
         val vis = Chat.visible(this, code)
         val more = Ui.iconButton(this, R.drawable.ic_more) { v ->
-            val pm = android.widget.PopupMenu(this, v)
-            pm.menu.add(0, 1, 0, if (Chat.visible(this, code)) "Hide from map and watch" else "Show on map and watch")
-            pm.menu.add(0, 2, 1, "Copy code $code")
-            pm.menu.add(0, 3, 2, "Leave group")
-            if (Chat.dmPeer(this, code) == null) pm.menu.add(0, 4, 3, "Change group photo")
-            if (Chat.dmPeer(this, code) == null) pm.menu.add(0, 5, 0, "Members")
-            if (Chat.dmPeer(this, code) != null) pm.menu.add(0, 6, 4, "Remove friend")
-            pm.setOnMenuItemClickListener {
-                when (it.itemId) {
-                    4 -> pickPhoto(code)
-                    5 -> membersSheet(code)
-                    6 -> Chat.dmPeer(this, code)?.let { peer -> confirmRemoveFriend(peer, Chat.cachedName(this, code)) }
-                    1 -> { Chat.setVisible(this, code, !Chat.visible(this, code)); render() }
-                    2 -> Chat.inviteToken(code) { t -> (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("code", t)); toast("Code copied") }
-                    3 -> confirmLeave(code)
-                }
-                true
-            }
-            pm.show()
+            val dmMenu = Chat.dmPeer(this, code) != null
+            Ui.menu(this, Chat.cachedName(this, code), listOfNotNull(
+                if (!dmMenu) "Members" to { membersSheet(code) } else null,
+                (if (Chat.visible(this, code)) "Hide from map and watch" else "Show on map and watch") to { Chat.setVisible(this, code, !Chat.visible(this, code)); render() },
+                "Copy code" to { Chat.inviteToken(code) { t -> (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("code", t)); toast("Code copied") } },
+                if (!dmMenu) "Change group photo" to { pickPhoto(code) } else null,
+                (if (dmMenu) "Delete chat" else "Leave group") to { confirmLeave(code) },
+                if (dmMenu) "Remove friend" to { Chat.dmPeer(this, code)?.let { peer -> confirmRemoveFriend(peer, Chat.cachedName(this, code)) }; Unit } else null))
         }
         val invite = Ui.iconButton(this, R.drawable.ic_share) { share(code) }
         val dm = Chat.dmPeer(this, code) != null
@@ -580,10 +556,9 @@ class ChatActivity : Activity() {
                 addView(Ui.text(this@ChatActivity, 14f, Ui.ON).apply { text = "$peerName isn't in any of your groups and wants to message you."; gravity = Gravity.CENTER }, lp(12))
                 addView(LinearLayout(this@ChatActivity).apply {
                     addView(Ui.button(this@ChatActivity, "Decline", 2) {
-                        AlertDialog.Builder(this@ChatActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Decline $peerName?")
-                            .setMessage("The chat is removed and $peerName can't send you more messages here.")
-                            .setPositiveButton("Decline") { _, _ -> Chat.declineDm(this@ChatActivity, code) { openCode = null; render() } }
-                            .setNegativeButton("Cancel", null).show()
+                        Ui.confirm(this@ChatActivity, "Decline $peerName?", "The chat is removed and $peerName can't send you more messages here.", "Decline", danger = true) {
+                            Chat.declineDm(this@ChatActivity, code) { openCode = null; render() }
+                        }
                     }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
                     addView(Ui.button(this@ChatActivity, "Accept") { Chat.acceptDm(this@ChatActivity, code) { err -> if (err != null) toast(err) else render() } },
                         LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -702,8 +677,9 @@ class ChatActivity : Activity() {
             val st = when { r == null -> "not yet"; r.read >= m.ts -> "✓✓ read"; r.got >= m.ts -> "✓✓ delivered"; else -> "✓ not yet" }
             "${r?.name ?: "Friend"}  ·  $st"
         }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Message info")
-            .setItems(lines.toTypedArray(), null).setPositiveButton("OK", null).show()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16))
+            for (l in lines) addView(Ui.row(this@ChatActivity, l.substringBefore("  ·  "), l.substringAfter("  ·  "))) }
+        Ui.sheet(this, "Message info", ScrollView(this).apply { addView(box) }).show()
     }
 
     private fun share(code: String) = Chat.inviteToken(code) { t -> shareToken(code, t) }
