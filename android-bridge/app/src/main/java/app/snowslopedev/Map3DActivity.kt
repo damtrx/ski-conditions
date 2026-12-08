@@ -32,6 +32,8 @@ import com.mapbox.maps.extension.style.layers.generated.symbolLayer
 import com.mapbox.maps.extension.style.layers.properties.generated.IconAnchor
 import com.mapbox.maps.extension.style.layers.properties.generated.LineCap
 import com.mapbox.maps.extension.style.layers.properties.generated.LineJoin
+import com.mapbox.maps.extension.style.layers.properties.generated.SymbolPlacement
+import com.mapbox.maps.extension.style.layers.properties.generated.TextPitchAlignment
 import com.mapbox.maps.extension.style.sources.addSource
 import com.mapbox.maps.extension.style.sources.generated.GeoJsonSource
 import com.mapbox.maps.extension.style.sources.generated.geoJsonSource
@@ -123,6 +125,16 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
                 filter(Expression.eq(Expression.get("lift"), Expression.literal(false)))
                 lineColor(Expression.get("color")); lineWidth(3.6); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
             })
+            // names along runs and lifts (placed by Mapbox so they don't overlap; runs in their colour, lifts dark)
+            style.addLayer(symbolLayer("ski-names", "ski") {
+                filter(Expression.neq(Expression.get("name"), Expression.literal("")))
+                minZoom(12.5)
+                symbolPlacement(SymbolPlacement.LINE); symbolSpacing(260.0)
+                textField(Expression.get("name")); textFont(listOf("DIN Pro Medium", "Arial Unicode MS Regular"))
+                textSize(Expression.interpolate { linear(); zoom(); stop { literal(13.0); literal(11.0) }; stop { literal(17.0); literal(14.0) } })
+                textColor(Expression.get("color")); textHaloColor(Color.WHITE); textHaloWidth(1.8); textHaloBlur(0.3)
+                textMaxAngle(35.0); textLetterSpacing(0.02); textPitchAlignment(TextPitchAlignment.VIEWPORT)
+            })
             // friends: one prerendered pin image each (bubble + photo + name)
             style.addSource(geoJsonSource("friends") { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
             style.addLayer(symbolLayer("friends", "friends") {
@@ -162,7 +174,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             val m = try { SkiData.load(this, r, false) } catch (e: Exception) { null } ?: return@execute
             val fc = FeatureCollection.fromFeatures(m.elements.map { e ->
                 Feature.fromGeometry(LineString.fromLngLats(e.lat.indices.map { Point.fromLngLat(e.lon[it], e.lat[it]) })).apply {
-                    addBooleanProperty("lift", e.isLift); addStringProperty("color", colour(e)); addStringProperty("name", e.name)
+                    addBooleanProperty("lift", e.isLift); addStringProperty("color", colour(e)); addStringProperty("name", e.name.trim())
                 }
             })
             runOnUiThread { styleReady?.getSourceAs<GeoJsonSource>("ski")?.featureCollection(fc) }
