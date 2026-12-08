@@ -290,19 +290,6 @@ var T = function(id, v) { v = '' + v; if (shown[id] !== v && uiLeft > 0) { uiLef
 var S = function(id, p, v) { var k = id + p; v = '' + v; if (styled[k] !== v && uiLeft > 0) { uiLeft--; styled[k] = v; setStyle(id, p, v); } };
 var paint = function(output) {
   var p, q, f, L, i, hr, km = function(m) { return m >= 1000 ? (Math.round(m / 100) / 10) + ' KM' : m + ' M'; };
-  T('#rname', output.name || 'SKI CONDITIONS');
-  T('#away', output.away || ' ');
-  T('#lifts', output.lifts || '--'); T('#runs', output.runs || '--');
-  T('#snow', output.snow || '--'); T('#nsnow', output.nsnow || '--');
-  T('#ph', output.ph || ' ');
-  p = (output.temps || '').split('|');
-  if (p.length > 1) { T('#ttop', p[0]); T('#tbase', p[1]); T('#wind', p[2] ? 'WIND TOP ' + p[2] + ' KM/H' : ' '); }
-  // phone temperatures, else the watch's own forecast (NOW / IN 3H)
-  i = p.length > 1;
-  T('#ltop', i ? 'TOP \u00B0C' : 'NOW \u00B0C'); T('#lbase', i ? 'BASE \u00B0C' : 'IN 3H \u00B0C');
-  S('#ttop', 'left', i ? '8%' : '2000px'); S('#tbase', 'left', i ? '50%' : '2000px'); S('#wind', 'left', i ? '20%' : '2000px');
-  S('#wnow', 'left', i ? '2000px' : '8%'); S('#w3h', 'left', i ? '2000px' : '50%'); S('#wtype', 'left', i ? '2000px' : '20%');
-  S('#ph', 'color', output.link === 3 ? '#FF3CF0' : output.link === 2 ? '#00D7FF' : (output.link === 1 ? '#FFD400' : '#888888'));
   p = (output.cur || '|').split('|');
   T('#oncur', ' '); T('#oncurm', p[0] || ' ');
   T('#onkind', p[1] || ' ');

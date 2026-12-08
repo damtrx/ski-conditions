@@ -3,16 +3,15 @@
 <uiView
   onLoad="
     var subs = [];
-    var page = 0, PAGES = 4;
+    var page = 1;   // pages 1..3 (the conditions page 0 was dropped: the phone app shows conditions)
     // Hide by moving off screen: on the watch, setting visibility back to visible did not show elements.
     // All texts are written by main.js; this template only pages (kept small: the watch has little memory).
     function vis(id, on, x) { setStyle(id, 'left', on ? (x || '0px') : '2000px'); }
     function showPage() {
       var i;
-      for (i = 0; PAGES > i; i++) { vis('#p' + i, page === i); }
-      vis('#ph', page === 0, '20%');
+      for (i = 1; 4 > i; i++) { vis('#p' + i, page === i); }
     }
-    function nextPage() { page = (page + 1) % PAGES; showPage(); }
+    function nextPage() { page = page % 3 + 1; showPage(); }
   "
   onActivate="
     showPage();
@@ -30,39 +29,8 @@
   ">
   <div id="suuntoplus">
 
-    <!-- PAGE 0: conditions. Phone (SnowSlope-DEV) values when linked, else map counts + watch forecast -->
-    <div id="p0" style="top:0px;left:0px;width:100%;height:100%;">
-      <div id="rname" class="sp-t-m" style="top:4%;left:12%;width:76%;height:8%;text-align:center;color:#00D7FF;">SKI CONDITIONS</div>
-      <div id="away" class="sp-t-s" style="top:12%;left:18%;width:64%;height:6%;text-align:center;color:#888888;">-</div>
-      <div id="lliftl" class="sp-t-s" style="top:18.5%;left:8%;width:42%;height:6%;text-align:center;color:#888888;">LIFTS</div>
-      <div id="lrunl" class="sp-t-s" style="top:18.5%;left:50%;width:42%;height:6%;text-align:center;color:#888888;">RUNS</div>
-      <div id="lifts" class="sp-t-l" style="top:23.5%;left:8%;width:42%;height:14%;text-align:center;">--</div>
-      <div id="runs" class="sp-t-l" style="top:23.5%;left:50%;width:42%;height:14%;text-align:center;">--</div>
-      <div style="top:37%;left:8%;width:84%;height:2px;background-color:rgba(0,215,255,0.5);"></div>
-      <div class="sp-t-s" style="top:38%;left:8%;width:42%;height:7%;text-align:center;color:#888888;">SNOW CM</div>
-      <div class="sp-t-s" style="top:38%;left:50%;width:42%;height:7%;text-align:center;color:#888888;">NEW 24H</div>
-      <div id="snow" class="sp-t-l" style="top:43%;left:8%;width:42%;height:14%;text-align:center;">--</div>
-      <div id="nsnow" class="sp-t-l" style="top:43%;left:50%;width:42%;height:14%;text-align:center;">--</div>
-      <div style="top:56.5%;left:8%;width:84%;height:2px;background-color:rgba(0,215,255,0.5);"></div>
-      <div id="ltop" class="sp-t-s" style="top:57.5%;left:8%;width:42%;height:6%;text-align:center;color:#888888;">TOP °C</div>
-      <div id="lbase" class="sp-t-s" style="top:57.5%;left:50%;width:42%;height:6%;text-align:center;color:#888888;">BASE °C</div>
-      <div id="ttop" class="sp-t-l" style="top:62.5%;left:8%;width:42%;height:14%;text-align:center;">--</div>
-      <div id="tbase" class="sp-t-l" style="top:62.5%;left:50%;width:42%;height:14%;text-align:center;">--</div>
-      <!-- watch forecast, shown in the same slots when the phone has no weather -->
-      <div id="wnow" class="sp-t-l" style="top:62.5%;left:2000px;width:42%;height:14%;text-align:center;">
-        <eval input="/Weather/Future/0.temp" outputFormat="Temperature_Fourdigits" default="--" />
-      </div>
-      <div id="w3h" class="sp-t-l" style="top:62.5%;left:2000px;width:42%;height:14%;text-align:center;">
-        <eval input="/Weather/Future/3.temp" outputFormat="Temperature_Fourdigits" default="--" />
-      </div>
-      <div id="wind" class="sp-t-s" style="top:75%;left:20%;width:60%;height:7%;text-align:center;color:#00D7FF;">-</div>
-      <div id="wtype" class="sp-t-s" style="top:75%;left:2000px;width:60%;height:7%;text-align:center;color:#00D7FF;">
-        <eval input="/Weather/Future/0.weatherType" outputFormat="keyValue 0=CLEAR|1=FEW CLOUDS|2=CLOUDY|3=OVERCAST|4=SHOWERS|5=RAIN|6=THUNDER|7=SNOW|8=FOG" default="" />
-      </div>
-    </div>
-
     <!-- PAGE 1: where you are, big, and the next step -->
-    <div id="p1" style="top:0px;left:2000px;width:100%;height:100%;">
+    <div id="p1" style="top:0px;left:0px;width:100%;height:100%;">
       <div class="sp-t-s" style="top:9%;left:20%;width:60%;height:7%;text-align:center;color:#888888;">YOU ARE ON</div>
       <div id="oncur" class="sp-t-l" style="top:16%;left:4%;width:92%;height:13%;text-align:center;">-</div>
       <div id="oncurm" class="sp-t-m" style="top:18%;left:4%;width:92%;height:10%;text-align:center;">WAITING FOR GPS</div>
@@ -109,9 +77,6 @@
       <div id="knorth" class="sp-t-s" style="top:2%;left:47%;width:6%;height:8%;text-align:center;color:#00D7FF;">N</div>
       <div id="fdbg" class="sp-t-s" style="top:63%;left:10%;width:80%;height:7%;text-align:center;color:#AAAAAA;"> </div>
     </div>
-
-    <!-- Phone (SnowSlope-DEV) line: snow / link state, on the conditions page -->
-    <div id="ph" class="sp-t-s" style="top:82%;left:20%;width:60%;height:9%;text-align:center;color:#888888;">NO PHONE</div>
 
     <!-- Tap: next page (on the route page: next lift) -->
     <div style="top:0px;left:0px;width:100%;height:100%;" onTap="if (page === 2) { $.put('/Zapp/{zapp_index}/Event', 5, null, 'int32'); } else { nextPage(); }"></div>
