@@ -20,7 +20,7 @@
     <application
         android:label="SnowSlope-DEV"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/Theme.SnowSlope"
         android:usesCleartextTraffic="false">
         <activity android:name=".ForecastActivity" android:exported="false" />
         <activity android:name=".GraphsActivity" android:exported="false" />

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 dark theme; colour roles match the palette in Ui.kt -->
+    <style name="Theme.SnowSlope" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#60A5FA</item>
+        <item name="colorOnPrimary">#08162C</item>
+        <item name="colorPrimaryContainer">#1C365C</item>
+        <item name="colorOnPrimaryContainer">#D6E6FF</item>
+        <item name="colorSecondary">#9AA3B2</item>
+        <item name="colorSecondaryContainer">#272D38</item>
+        <item name="colorOnSecondaryContainer">#E8ECF3</item>
+        <item name="colorTertiary">#FF4FD8</item>
+        <item name="colorError">#FF8A80</item>
+        <item name="colorOnError">#3B0A0F</item>
+        <item name="colorErrorContainer">#4A1E22</item>
+        <item name="colorOnErrorContainer">#FFDAD6</item>
+        <item name="android:colorBackground">#0D1015</item>
+        <item name="colorOnBackground">#E8ECF3</item>
+        <item name="colorSurface">#14181F</item>
+        <item name="colorOnSurface">#E8ECF3</item>
+        <item name="colorOnSurfaceVariant">#9AA3B2</item>
+        <item name="colorOutline">#343B48</item>
+        <item name="colorOutlineVariant">#272D38</item>
+        <item name="colorSurfaceContainerLowest">#0D1015</item>
+        <item name="colorSurfaceContainerLow">#14181F</item>
+        <item name="colorSurfaceContainer">#1D222B</item>
+        <item name="colorSurfaceContainerHigh">#1D222B</item>
+        <item name="colorSurfaceContainerHighest">#272D38</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.SnowSlope.BottomSheet</item>
+    </style>
+    <style name="ThemeOverlay.SnowSlope.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="enableEdgeToEdge">true</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+    </style>
+</resources>

@@ -50,16 +50,28 @@ object Ui {
     /** Section label: small, spaced, muted. */
     fun label(c: Context, t: String) = text(c, 11f, MUTED, 600).apply { text = t.uppercase(); letterSpacing = 0.1f }
 
-    /** Filled (primary), tonal (secondary) and danger buttons, 48 dp tall, fully rounded. */
-    fun button(c: Context, t: String, kind: Int = 0, f: () -> Unit) = text(c, 15f, when (kind) { 0 -> Color.rgb(8, 22, 44); 2 -> DANGER; else -> ON }, 600).apply {
-        text = t; gravity = Gravity.CENTER; minHeight = dp(c, 48)
-        setPadding(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 12))
-        background = pressable(c, when (kind) { 0 -> PRIMARY; 2 -> DANGER_C; else -> SURFACE_TOP }, 24)
-        isClickable = true; setOnClickListener { f() }
+    /** Material 3 buttons: 0 filled (primary), 1 tonal, 2 danger (error container), 3 text. 40 dp, fully rounded, optional icon. */
+    fun button(c: Context, t: String, kind: Int = 0, icon: Int? = null, f: () -> Unit) = com.google.android.material.button.MaterialButton(c).apply {
+        text = t; isAllCaps = false; textSize = 14f; typeface = weight(500); letterSpacing = 0.01f
+        insetTop = 0; insetBottom = 0; minHeight = dp(c, 40); minimumHeight = dp(c, 40); cornerRadius = dp(c, 20)
+        setPadding(dp(c, if (icon != null) 16 else 24), 0, dp(c, 24), 0)
+        val (bg, fg) = when (kind) { 0 -> PRIMARY to Color.rgb(8, 22, 44); 2 -> DANGER_C to DANGER; 3 -> Color.TRANSPARENT to PRIMARY; else -> SURFACE_TOP to ON }
+        backgroundTintList = ColorStateList.valueOf(bg); setTextColor(fg)
+        rippleColor = ColorStateList.valueOf(Color.argb(40, Color.red(fg), Color.green(fg), Color.blue(fg)))
+        elevation = 0f; stateListAnimator = null
+        if (icon != null) { setIconResource(icon); iconTint = ColorStateList.valueOf(fg); iconSize = dp(c, 18); iconPadding = dp(c, 8) }
+        setOnClickListener { f() }
+    }
+    /** Material 3 switch. */
+    fun switch(c: Context, on: Boolean, f: ((Boolean) -> Unit)? = null) = com.google.android.material.materialswitch.MaterialSwitch(c).apply {
+        isChecked = on; if (f != null) setOnCheckedChangeListener { _, v -> f(v) }
     }
     fun field(c: Context, hint: String, value: String = "") = EditText(c).apply {
         this.hint = hint; setText(value); setTextColor(ON); setHintTextColor(MUTED); textSize = 16f
-        background = shape(c, SURFACE_HI, 16, OUTLINE); setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14)); setSingleLine()
+        val idle = shape(c, Color.TRANSPARENT, 4, OUTLINE)
+        val focus = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = dp(c, 4).toFloat(); setStroke(dp(c, 2), PRIMARY) }
+        background = android.graphics.drawable.StateListDrawable().apply { addState(intArrayOf(android.R.attr.state_focused), focus); addState(intArrayOf(), idle) }
+        setPadding(dp(c, 16), dp(c, 16), dp(c, 16), dp(c, 16)); setSingleLine(); highlightColor = PRIMARY_C
     }
     /** Round avatar with an initial, colour picked from the name. */
     /** Round avatar: the user's photo when [uid] has one (loaded in the background), else the initial on a colour. */
@@ -135,28 +147,22 @@ object Ui {
      * Returns the dialog; [tall] = 85 % of the screen (lists), else wraps its content.
      */
     fun sheet(a: android.app.Activity, title: String, content: View, tall: Boolean = false): android.app.Dialog {
-        val d = android.app.Dialog(a, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+        val d = com.google.android.material.bottomsheet.BottomSheetDialog(a)
         val box = android.widget.LinearLayout(a).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(SURFACE); val r = dp(a, 28).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            }
-            setPadding(0, dp(a, 10), 0, 0)
-            addView(View(a).apply { background = shape(a, OUTLINE, 3) },
-                android.widget.LinearLayout.LayoutParams(dp(a, 32), dp(a, 4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(a, 14) })
-            addView(text(a, 22f, ON, 500).apply { text = title; setPadding(dp(a, 24), 0, dp(a, 24), dp(a, 12)) })
+            addView(com.google.android.material.bottomsheet.BottomSheetDragHandleView(a))
+            addView(text(a, 22f, ON, 400).apply { text = title; setPadding(dp(a, 24), 0, dp(a, 24), dp(a, 16)) })
             addView(content, android.widget.LinearLayout.LayoutParams(-1, if (tall) 0 else -2, 1f))
         }
-        insets(box, top = false, bottom = true)
-        d.setContentView(box)
-        d.window?.apply {
-            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            setGravity(Gravity.BOTTOM)
-            setLayout(-1, if (tall) (a.resources.displayMetrics.heightPixels * 0.85).toInt() else -2)
-            setDimAmount(0.5f)
-            attributes = attributes.apply { windowAnimations = android.R.style.Animation_InputMethod }
-            if (Build.VERSION.SDK_INT >= 30) setDecorFitsSystemWindows(false)
+        // keyboard: lift the content above it (the sheet itself already pads for the navigation bar)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(box) { v, ins ->
+            val ime = ins.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom
+            val nav = ins.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom
+            v.setPadding(0, 0, 0, maxOf(0, ime - nav)); ins
         }
+        val h = (a.resources.displayMetrics.heightPixels * 0.85).toInt()
+        d.setContentView(box, android.view.ViewGroup.LayoutParams(-1, if (tall) h else -2))
+        d.behavior.apply { skipCollapsed = true; state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED; if (!tall) maxHeight = h }
         return d
     }
 
@@ -176,10 +182,10 @@ object Ui {
             addView(android.widget.LinearLayout(a).apply {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL; setPadding(0, dp(a, 20), 0, 0)
                 if (neutral != null) {
-                    addView(button(a, neutral, 1) { done = true; d.dismiss(); onNeutral() })
+                    addView(button(a, neutral, 3) { done = true; d.dismiss(); onNeutral() })
                     addView(View(a), android.widget.LinearLayout.LayoutParams(0, 1, 1f))
                 }
-                if (cancel != null) addView(button(a, cancel, 1) { d.dismiss() }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(a, 8) })
+                if (cancel != null) addView(button(a, cancel, 3) { d.dismiss() }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(a, 8) })
                 addView(button(a, action, if (danger) 2 else 0) { if (f()) { done = true; d.dismiss() } },
                     android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(a, 8) })
             })

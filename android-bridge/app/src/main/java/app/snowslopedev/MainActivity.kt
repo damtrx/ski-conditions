@@ -142,7 +142,7 @@ class MainActivity : Activity() {
     private var lastPosAt: Location? = null
     private lateinit var camBtn: View
     private lateinit var favBtn: android.widget.ImageView
-    private lateinit var linkSwitch: android.widget.Switch
+    private lateinit var linkSwitch: com.google.android.material.materialswitch.MaterialSwitch
     private lateinit var linkRow: LinearLayout   // watch status in the sheet; only while the link is on (switch is in ☰)
     private var camMarker: Marker? = null
     private var cond: Conditions? = null
@@ -257,10 +257,7 @@ class MainActivity : Activity() {
         // Bottom sheet: watch link, conditions, actions
         linkPill = text(15f, Color.WHITE, bold = true).apply { setOnClickListener { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE } }
         linkBtn = text(12f, MUTED)   // status line under the title
-        linkSwitch = android.widget.Switch(this).apply {
-            isChecked = linkWanted()
-            setOnCheckedChangeListener { _, on -> setLinkWanted(on) }
-        }
+        linkSwitch = Ui.switch(this, linkWanted()) { on -> setLinkWanted(on) }
         linkRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 20f); setPadding(px(16), px(10), px(12), px(10))
             addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; addView(linkPill); addView(linkBtn) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -313,7 +310,7 @@ class MainActivity : Activity() {
             })
             addView(hint)
             // the resort's own website (from OpenStreetMap) or a web search for it
-            addView(Ui.button(this@MainActivity, "🌐  Resort website", 1) { openWebsite() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4); bottomMargin = px(4) })
+            addView(Ui.button(this@MainActivity, "Resort website", 1, R.drawable.ic_web) { openWebsite() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4); bottomMargin = px(4) })
         }
         val sheet = object : LinearLayout(this) {
             // Drag the drawer: down folds the conditions away, up opens them (taps still reach the tiles)
@@ -447,7 +444,7 @@ class MainActivity : Activity() {
                 if (BridgeService.running) { BridgeService.stop(this); BridgeService.start(this) }   // the watch link picks it up
             }() })
         // watch link: a switch (tap the row or the switch)
-        val sw = android.widget.Switch(this).apply { isChecked = linkWanted(); isClickable = false; isFocusable = false }
+        val sw = Ui.switch(this, linkWanted()).apply { isClickable = false; isFocusable = false }
         box.addView((actionRow(R.drawable.ic_watch, "Suunto watch", if (linkWanted()) "Connected to the watch app" else "Off · watch icons are hidden") {
             val on = !linkWanted(); sw.isChecked = on
             if (linkSwitch.isChecked == on) setLinkWanted(on) else linkSwitch.isChecked = on
@@ -1319,16 +1316,9 @@ class MainActivity : Activity() {
     private fun px(v: Int) = (v * dp).toInt()
     private fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r * dp }
     private fun text(size: Float, colour: Int, bold: Boolean = false) = Ui.text(this, size, colour, if (bold) 600 else 400)
-    /** Rounded action button (Material 3 filled): optional leading icon, 40 dp tall. */
-    private fun pill(t: String, bg: Int, icon: Int? = null, f: () -> Unit) = Ui.text(this, 15f, if (bg == ACCENT) Color.rgb(8, 22, 44) else Color.WHITE, 600).apply {
-        val fg = currentTextColor
-        text = t; gravity = Gravity.CENTER; background = Ui.pressable(this@MainActivity, bg, 20)
-        minHeight = px(40); setPadding(px(if (icon != null) 14 else 18), px(8), px(18), px(8))
-        if (icon != null) {
-            val d = androidx.core.content.ContextCompat.getDrawable(this@MainActivity, icon)!!.mutate()
-            d.setTint(fg); d.setBounds(0, 0, px(20), px(20)); setCompoundDrawables(d, null, null, null); compoundDrawablePadding = px(8)
-        }
-        isClickable = true; setOnClickListener { f() }
+    /** Material 3 filled button with an icon (Navigate, Exit). */
+    private fun pill(t: String, bg: Int, icon: Int? = null, f: () -> Unit) = Ui.button(this, t, if (bg == Ui.DANGER) 2 else 0, icon, f).apply {
+        if (bg == Ui.DANGER) { backgroundTintList = android.content.res.ColorStateList.valueOf(Ui.DANGER); setTextColor(Color.rgb(59, 10, 15)); iconTint = android.content.res.ColorStateList.valueOf(Color.rgb(59, 10, 15)) }
     }
     private fun iconBtn(t: String, f: (View) -> Unit) = Ui.text(this, 20f, Ui.ON).apply {
         text = t; gravity = Gravity.CENTER

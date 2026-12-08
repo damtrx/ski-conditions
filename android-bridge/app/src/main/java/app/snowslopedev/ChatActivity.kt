@@ -253,7 +253,7 @@ class ChatActivity : Activity() {
                 addView(Ui.text(this@ChatActivity, 14f, Ui.ON, 600).apply { text = "Share my location" })
                 addView(Ui.text(this@ChatActivity, 12f, Ui.MUTED).apply { text = "With the groups you show on the map"; setPadding(0, px(2), 0, 0) })
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(android.widget.Switch(this@ChatActivity).apply { isChecked = share; setOnCheckedChangeListener { _, on -> Chat.setSharing(this@ChatActivity, on) } })
+            addView(Ui.switch(this@ChatActivity, share) { on -> Chat.setSharing(this@ChatActivity, on) })
         }, lp(12))
         if (Chat.googleEmail() == null) accountRow()?.let { list.addView(it, lp(12)) }
         val me = Chat.uid()
@@ -476,7 +476,7 @@ class ChatActivity : Activity() {
         val findMe = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(8), px(16), px(8))
             addView(Ui.text(this@ChatActivity, 13f, Ui.MUTED).apply { text = "Others can find me as “${Chat.myName(this@ChatActivity)}”" }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(android.widget.Switch(this@ChatActivity).apply { isChecked = Chat.findable(this@ChatActivity); setOnCheckedChangeListener { _, on -> Chat.setFindable(this@ChatActivity, on) } })
+            addView(Ui.switch(this@ChatActivity, Chat.findable(this@ChatActivity)) { on -> Chat.setFindable(this@ChatActivity, on) })
         }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
