@@ -45,6 +45,10 @@
         setText('#onkind', p[1] || '');
         setStyle('#onkind', 'color', KC[p[1]] || '#888888');
         setText('#navcur', p[0]); setText('#navkind', p[1] || '');
+        // no resort: say so here too, the lift list may never arrive
+        if (p[0] === 'NO RESORT' || p[0] === 'WAITING FOR GPS') {
+          g('pnav', function(pn) { if (!pn) { setText('#onto', ''); setText('#onnext', 'NO LIFTS HERE'); setText('#ondist', ''); } });
+        }
       });
       g('pnav', function(pn) {
         if (pn) {
@@ -120,7 +124,7 @@
     subs.push($.subscribe('Zapp/{zapp_index}/Output/temps', function() { showName(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/snow', function() { showName(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/navVer', function() { showMap(); showNav(); }));
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/liftNames', function() { showNav(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/liftNames', function() { showMap(); showNav(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/pnav', function() { showMap(); showNav(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/fr', function() { showFriends(); }));
   "
@@ -169,7 +173,7 @@
       <div style="top:41%;left:8%;width:84%;height:2px;background-color:rgba(0,215,255,0.5);"></div>
       <div id="onto" class="sp-t-s" style="top:44%;left:10%;width:80%;height:7%;text-align:center;color:#888888;"></div>
       <div class="sp-t-s" style="top:52%;left:20%;width:60%;height:7%;text-align:center;color:#888888;">NEXT</div>
-      <div id="onnext" class="sp-t-m" style="top:59%;left:6%;width:88%;height:10%;text-align:center;color:#00D7FF;"></div>
+      <div id="onnext" class="sp-t-m" style="top:59%;left:6%;width:88%;height:10%;text-align:center;color:#00D7FF;">NO LIFTS HERE</div>
       <div id="ondist" class="sp-t-l" style="top:70%;left:10%;width:80%;height:13%;text-align:center;color:#FFD400;"></div>
     </div>
 
