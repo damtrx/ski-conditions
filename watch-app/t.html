@@ -29,7 +29,7 @@
       for (i = 0; PAGES > i; i++) {
         vis('#p' + i, page === i);
       }
-      vis('#ph', page === 0, '15%');
+      vis('#ph', page === 0, '25%');
       showName();
       showMap(); showNav(); showFriends();
     }
@@ -40,7 +40,8 @@
         var p = (s || '|').split('|');
         // long names in the smaller font so they fit on the round screen
         var big = 12 > p[0].length;
-        setText(big ? '#oncur' : '#oncurm', p[0]); setText(big ? '#oncurm' : '#oncur', '');
+        setText('#oncur', p[0]); setText('#oncurm', p[0]);
+        vis('#oncur', big, '4%'); vis('#oncurm', !big, '4%');
         setText('#onkind', p[1] || '');
         setStyle('#onkind', 'color', KC[p[1]] || '#888888');
         setText('#navcur', p[0]); setText('#navkind', p[1] || '');

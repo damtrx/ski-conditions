@@ -179,8 +179,8 @@ class MainActivity : Activity() {
             override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean { wx.refresh(); renderWx(); return false }
         }, 600))
         map.addMapListener(object : org.osmdroid.events.MapListener {   // edge arrows follow every pan/zoom
-            override fun onScroll(e: org.osmdroid.events.ScrollEvent?): Boolean { if (::arrows.isInitialized) arrows.invalidate(); return false }
-            override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean { if (::arrows.isInitialized) arrows.invalidate(); return false }
+            override fun onScroll(e: org.osmdroid.events.ScrollEvent?): Boolean { if (::arrows.isInitialized) arrows.invalidate(); stripSoon(); return false }
+            override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean { if (::arrows.isInitialized) arrows.invalidate(); stripSoon(); return false }
         })
         wx.listener = { renderWx() }
         buildWxPanel()
@@ -590,11 +590,17 @@ class MainActivity : Activity() {
         wxValue.text = wx.describe(GeoPoint(c.latitude, c.longitude))?.let { "Map centre: $it" } ?: if (wx.isLoading) "Loading weather…" else ""
     }
 
+    private val stripTask = Runnable { if (friendList.isNotEmpty()) renderFriendStrip() }
+    private fun stripSoon() { main.removeCallbacks(stripTask); main.postDelayed(stripTask, 300) }
+
     /** Nearest friends as chips: arrow (turned by the compass, so it points the way to go), name, distance. */
     private fun renderFriendStrip() {
         lastStripAt = System.currentTimeMillis()
         val l = here
-        val near = if (l == null) emptyList() else Chat.nearest(friendList, l.latitude, l.longitude).take(3)
+        // only friends you can't see on the map right now (the pin already shows the others)
+        val bb = map.boundingBox
+        val near = if (l == null) emptyList() else Chat.nearest(friendList, l.latitude, l.longitude)
+            .filter { !bb.contains(it.f.lat, it.f.lon) }.take(3)
         if (near.isEmpty()) { friendStrip.visibility = View.GONE; return }
         friendStrip.visibility = View.VISIBLE
         while (friendStrip.childCount > near.size) friendStrip.removeViewAt(friendStrip.childCount - 1)

@@ -44,7 +44,7 @@ class FriendArrows(c: Context, private val map: MapView, private val onTap: (Cha
             if (now - f.ts > 6 * 3600_000L) continue
             map.projection.toPixels(GeoPoint(f.lat, f.lon), pt)
             val x = pt.x.toFloat(); val y = pt.y.toFloat()
-            if (x in 0f..w && y in insetTop..(h - insetBottom)) continue          // visible on the map: the pin shows them
+            if (x in -10 * d..w + 10 * d && y in -10 * d..h + 10 * d) continue    // on screen (even under the top card): the pin shows them
             // where the line from the centre to the friend leaves the inner rectangle
             val dx = x - cx; val dy = y - cy
             val t = minOf(if (dx != 0f) ((if (dx > 0) right else left) - cx) / dx else Float.MAX_VALUE,
