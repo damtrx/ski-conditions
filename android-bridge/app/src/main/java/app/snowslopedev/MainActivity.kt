@@ -294,7 +294,7 @@ class MainActivity : Activity() {
             Ui.insets(this, top = false, bottom = true)
             addView(navBtn(R.drawable.ic_route, "Route") { pickLift() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chat, "Chat", chatBadge, main = true) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn(R.drawable.ic_snow, "14 days") { openForecast() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_chart, "Graphs") { openForecast(graphs = true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
         setExpanded(expanded())
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
@@ -895,15 +895,15 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun openForecast() {
+    private fun openForecast(graphs: Boolean = false) {
         val m = resort ?: run { toast("Pick a resort first"); return }
         val known = cond?.info?.takeIf { it.resort == m.resort && it.topEle != null }
-        if (known == null) { io.execute { val i = infoFromMap(m); main.post { startForecast(m, i) } }; return }
-        startForecast(m, known)
+        if (known == null) { io.execute { val i = infoFromMap(m); main.post { startForecast(m, i, graphs) } }; return }
+        startForecast(m, known, graphs)
     }
 
-    private fun startForecast(m: ResortMap, i: ResortInfo) {
-        startActivity(Intent(this, ForecastActivity::class.java).apply {
+    private fun startForecast(m: ResortMap, i: ResortInfo, graphs: Boolean = false) {
+        startActivity(Intent(this, if (graphs) GraphsActivity::class.java else ForecastActivity::class.java).apply {
             putExtra("name", m.resort.name)
             putExtra("topLat", i.topLat); putExtra("topLon", i.topLon); putExtra("baseLat", i.baseLat); putExtra("baseLon", i.baseLon)
             i.topEle?.let { putExtra("topEle", it) }; i.baseEle?.let { putExtra("baseEle", it) }
