@@ -13,7 +13,7 @@ jobs:
         with: { gradle-version: '8.7' }
       - run: gradle :app:assembleDebug
         working-directory: android-bridge
-        env: { MAPBOX_TOKEN: '${{ vars.MAPBOX_TOKEN }}' }
+        env: { MAPBOX_TOKEN: '${{ secrets.MAPBOX_TOKEN || vars.MAPBOX_TOKEN }}' }
       - run: cp android-bridge/app/build/outputs/apk/debug/app-debug.apk SnowSlope-DEV.apk
       - uses: actions/upload-artifact@v4
         with: { name: SnowSlope-DEV-apk, path: SnowSlope-DEV.apk }
@@ -33,7 +33,7 @@ jobs:
           gh release edit latest --title "SnowSlope-DEV latest build" --notes "SnowSlope-DEV, built from ${GITHUB_SHA::7}"
       - name: Deploy invite page + Firestore rules (Firebase)
         if: github.ref == 'refs/heads/main'
-        env: { SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        env: { SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT || vars.FIREBASE_SERVICE_ACCOUNT }}' }
         run: |
           if [ -z "$SA" ]; then echo "::warning::FIREBASE_SERVICE_ACCOUNT secret not set: invite page and rules not deployed"; exit 0; fi
           echo "$SA" > "$RUNNER_TEMP/sa.json"
