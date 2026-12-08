@@ -23,6 +23,14 @@ jobs:
           git add android-bridge/app/src/main/assets tools/osm-cache
           git diff --cached --quiet || git commit -m "Ski data from OpenSkiMap"
           git pull --rebase origin main && git push
+      - name: Publish world piste maps to the world-data branch
+        run: |
+          cd world-out
+          git init -q -b world-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "World piste maps from OpenSkiMap"
+          git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" world-data
       - name: Start the next job
         env: { GH_TOKEN: '${{ github.token }}' }
         run: gh workflow run maps.yml --ref main

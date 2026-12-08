@@ -114,7 +114,11 @@ object SkiData {
 
     private fun loadBundled(r: Resort): ResortMap {
         val id = r.osmType.removePrefix("bundled:")
-        val o = JSONObject(ctxApp!!.assets.open("resorts/$id.json").bufferedReader().use { it.readText() })
+        return parseCompact(r, JSONObject(ctxApp!!.assets.open("resorts/$id.json").bufferedReader().use { it.readText() }))
+    }
+
+    /** Our own compact format {r:[[name,kind,[lat,lon,...],meta?]], l:[...]} (bundled assets and the world-data branch). */
+    private fun parseCompact(r: Resort, o: JSONObject): ResortMap {
         val list = ArrayList<Element>()
         for ((key, lift) in listOf("l" to true, "r" to false)) {
             val a = o.getJSONArray(key)
@@ -151,11 +155,26 @@ object SkiData {
         return out.distinctBy { it.first.name }.sortedBy { it.second }
     }
 
+    /** Piste maps for resorts outside the bundle, built by CI from OpenSkiMap (branch world-data). */
+    private const val WORLD_URL = "https://raw.githubusercontent.com/damtrx/ski-conditions/world-data/"
+    private val OVERPASS_MIRRORS = listOf(OVERPASS, "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter")
+
     /** Runs and lifts within 6 km of the resort centre. Cached on the phone so it works without signal. */
     fun load(ctx: Context, r: Resort, allowNetwork: Boolean = true): ResortMap? {
         ctxApp = ctx.applicationContext
         if (r.osmType.startsWith("bundled:")) { remember(ctx, r); return loadBundled(r) }
         val f = File(ctx.filesDir, "resort-${r.osmType}-${r.osmId}.json")
+        // world resorts: our prebuilt file first (fast, reliable), Overpass only as a fallback
+        if (r.osmType.startsWith("world:")) {
+            if (!f.exists() && allowNetwork) try {
+                val t = Http.get(WORLD_URL + r.osmType.removePrefix("world:") + ".json")
+                if (t.trimStart().startsWith("{\"r\"")) f.writeText(t)
+            } catch (_: Exception) {}
+            if (f.exists()) {
+                val o = JSONObject(f.readText())
+                if (o.has("r")) { remember(ctx, r); return parseCompact(r, o) }
+            }
+        }
         val txt = if (allowNetwork) try {
             val q = """
                 [out:json][timeout:90];
@@ -163,7 +182,12 @@ object SkiData {
                  way["aerialway"](around:6000,${r.lat},${r.lon}););
                 out tags geom;
             """.trimIndent()
-            Http.post(OVERPASS, "data=" + URLEncoder.encode(q, "UTF-8")).also { f.writeText(it) }
+            var last: Exception? = null; var got: String? = null
+            for (u in OVERPASS_MIRRORS) {
+                got = try { Http.post(u, "data=" + URLEncoder.encode(q, "UTF-8")) } catch (e: Exception) { last = e; null }
+                if (got != null && got.trimStart().startsWith("{")) break else got = null
+            }
+            (got ?: throw (last ?: Exception("No map data"))).also { f.writeText(it) }
         } catch (e: Exception) { if (f.exists()) f.readText() else throw e }
         else if (f.exists()) f.readText() else return null
         val els = JSONObject(txt).getJSONArray("elements")

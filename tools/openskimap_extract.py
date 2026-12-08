@@ -95,7 +95,7 @@ def main():
             if isinstance(w, str) and w.startswith("http"): web = w; break
         if cc not in COUNTRIES:
             world[p["id"]] = {"id": p["id"], "name": ascii_name((p.get("name") or "").split(",")[0].split(";")[0]),
-                              "lat": round(lat, 4), "lon": round(lon, 4), "country": cc, "runs": 0, "lifts": 0, "web": web}
+                              "lat": round(lat, 4), "lon": round(lon, 4), "country": cc, "runs": 0, "lifts": 0, "web": web, "r": [], "l": []}
             continue
         keep[p["id"]] = {"id": p["id"], "name": ascii_name((p.get("name") or "SKI AREA").split(",")[0].split(";")[0]), "lat": round(lat, 5),
                          "lon": round(lon, 5), "country": cc, "r": [], "l": [], "web": web}
@@ -105,11 +105,11 @@ def main():
             p = f["properties"]
             if key == "r" and "downhill" not in (p.get("uses") or []):
                 continue
-            for i in area_ids(p):
-                if i in world:
-                    world[i]["runs" if key == "r" else "lifts"] += 1
+            wids = [i for i in area_ids(p) if i in world]
+            for i in wids:
+                world[i]["runs" if key == "r" else "lifts"] += 1
             ids = [i for i in area_ids(p) if i in keep]
-            if not ids:
+            if not ids and not wids:
                 continue
             name = ascii_name(p.get("name") or p.get("ref") or "")
             sub = p.get("difficulty") or "" if key == "r" else p.get("liftType") or ""
@@ -130,6 +130,8 @@ def main():
                 ele = [round(c[2]) for c in ln] if all(len(c) > 2 and c[2] is not None for c in ln) else None
                 for i in ids:
                     keep[i][key].append([name, sub, flat, ele, meta])
+                for i in wids:
+                    world[i][key].append([name, sub, flat, ele, meta])
     out = os.path.join(ROOT, "android-bridge", "app", "src", "main", "assets", "resorts")
     os.makedirs(out, exist_ok=True)
     index = []
@@ -163,6 +165,13 @@ def main():
         json.dump([[re.sub(r"[^A-Za-z0-9]", "", w["id"])[:40], w["name"], w["lat"], w["lon"], w["country"], w["runs"], w["lifts"]] + ([w["web"]] if w.get("web") else []) for w in wl],
                   f, separators=(",", ":"))
     print("world index", len(wl), flush=True)
+    # Piste maps for the rest of the world: one file each, published to the world-data branch (the app downloads on first open)
+    wout = os.path.join(ROOT, "world-out"); os.makedirs(wout, exist_ok=True)
+    for w in wl:
+        safe = re.sub(r"[^A-Za-z0-9]", "", w["id"])[:40]
+        with open(os.path.join(wout, safe + ".json"), "w") as f:
+            json.dump({"r": [x[:3] + ([x[4]] if x[4] else []) for x in w["r"]], "l": [x[:3] + ([x[4]] if x[4] else []) for x in w["l"]]}, f, separators=(",", ":"))
+    print("world maps", len(wl), "bytes", sum(os.path.getsize(os.path.join(wout, f)) for f in os.listdir(wout)), flush=True)
     with open(os.path.join(out, "index.json"), "w") as f:
         json.dump(index, f, indent=0)
     total = sum(os.path.getsize(os.path.join(out, f)) for f in os.listdir(out))
