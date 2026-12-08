@@ -71,8 +71,24 @@ object Chat {
             filters = arrayOf(android.text.InputFilter.LengthFilter(30))
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
         }
-        Ui.ask(a, "👋 What's your name?", (why ?: "Welcome to SnowSlope-DEV!") + " Friends see your name next to your messages, on the map and on their watch, and can find you by it.",
-            "Save", content = f, cancel = "Later") {
+        val box = android.widget.LinearLayout(a).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(Ui.text(a, 15f, Ui.MUTED).apply { text = why ?: "Welcome to SnowSlope-DEV! Pick the name your friends will see."; setLineSpacing(0f, 1.2f); setPadding(0, 0, 0, Ui.dp(a, 12)) })
+            for ((icon, t) in listOf(
+                "🔎" to "Friends can find you and send you a message request",
+                "💬" to "Your messages and meeting points show who sent them",
+                "🗺️" to "Your dot on their map and watch carries your name",
+                "👥" to "Group moderators know who they're adding")) {
+                addView(android.widget.LinearLayout(a).apply {
+                    setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4))
+                    addView(Ui.text(a, 16f).apply { text = icon; setPadding(0, 0, Ui.dp(a, 12), 0) })
+                    addView(Ui.text(a, 14f, Ui.ON).apply { text = t; setLineSpacing(0f, 1.15f) }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+                })
+            }
+            addView(Ui.text(a, 12f, Ui.MUTED).apply { text = "Until you set it, your location isn't shared and nobody can find you. You can change it any time in Chats."; setLineSpacing(0f, 1.15f); setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 14)) })
+            addView(f)
+        }
+        Ui.ask(a, "👋 What's your name?", null, "Save", content = box, cancel = "Later") {
             val n = f.text.toString().trim()
             if (n.isEmpty() || n.equals("Skier", true)) { android.widget.Toast.makeText(a, "Enter your name", android.widget.Toast.LENGTH_SHORT).show(); false }
             else { setName(a, n); android.widget.Toast.makeText(a, "Hi $n!", android.widget.Toast.LENGTH_SHORT).show(); then(); true }

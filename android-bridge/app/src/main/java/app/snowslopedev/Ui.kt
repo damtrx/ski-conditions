@@ -190,14 +190,33 @@ object Ui {
                     android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(a, 8) })
             })
         }
-        d = sheet(a, title, box)
-        d.setOnDismissListener { if (!done) onCancel() }
         val field = content?.let { firstField(it) }
+        // typing: a centred dialog that stays above the keyboard; otherwise a bottom sheet
+        d = if (field != null) dialog(a, title, box) else sheet(a, title, box)
+        d.setOnDismissListener { if (!done) onCancel() }
         if (field != null) {
             d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             field.requestFocus(); field.setSelection(field.text.length)
         }
         d.show(); return d
+    }
+    /** Material 3 basic dialog: centred, 28 dp corners, headline, then [content]; moves up when the keyboard opens. */
+    fun dialog(a: android.app.Activity, title: String, content: View): android.app.Dialog {
+        val d = android.app.Dialog(a, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+        val box = android.widget.LinearLayout(a).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            background = shape(a, SURFACE_HI, 28); setPadding(0, dp(a, 24), 0, 0)
+            addView(text(a, 24f, ON, 400).apply { text = title; setPadding(dp(a, 24), 0, dp(a, 24), dp(a, 16)) })
+            addView(content, android.widget.LinearLayout.LayoutParams(-1, -2))
+        }
+        d.setContentView(android.widget.ScrollView(a).apply { addView(box); isFillViewport = false })
+        d.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            val w = minOf(a.resources.displayMetrics.widthPixels - dp(a, 48), dp(a, 560))
+            setLayout(w, -2); setGravity(Gravity.CENTER); setDimAmount(0.6f)
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        return d
     }
     private fun firstField(v: View): EditText? = when (v) {
         is EditText -> v
