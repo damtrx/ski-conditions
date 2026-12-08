@@ -35,8 +35,26 @@ jobs:
         id: fbauth
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
-        uses: google-github-actions/auth@v2
-        with: { credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        env: { SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: |
+          # tolerate copy/paste damage (BOM, non-breaking spaces, smart quotes); never print the key itself
+          python3 - <<'PY'
+          import json, os, sys
+          raw = os.environ.get("SA", "")
+          if not raw.strip(): sys.exit("FIREBASE_SERVICE_ACCOUNT secret is empty")
+          t = raw.lstrip("\ufeff").replace("\u00a0", " ").replace("\u201c", '"').replace("\u201d", '"').replace("\u2028", "\n")
+          try:
+              k = json.loads(t)
+          except json.JSONDecodeError as e:
+              c = t[e.pos] if e.pos < len(t) else "end"
+              sys.exit(f"Key is not valid JSON at line {e.lineno} col {e.colno}: {e.msg}; character there is U+{ord(c):04X}" if c != "end" else f"Key JSON ends early: {e.msg}")
+          for f in ("type", "project_id", "private_key", "client_email"):
+              if f not in k: sys.exit("Key JSON is missing " + f)
+          p = os.path.join(os.environ["RUNNER_TEMP"], "sa.json")
+          open(p, "w").write(json.dumps(k))
+          open(os.environ["GITHUB_ENV"], "a").write("GOOGLE_APPLICATION_CREDENTIALS=" + p + "\n")
+          print("Service account:", k["client_email"].split("@")[0], "project", k["project_id"])
+          PY
       - name: Deploy invite page + Firestore rules (Firebase)
         if: github.ref == 'refs/heads/main' && steps.fbauth.outcome == 'success'
         continue-on-error: true
