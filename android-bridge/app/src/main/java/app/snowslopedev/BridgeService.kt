@@ -199,8 +199,16 @@ class BridgeService : Service() {
             distanceM(loc.latitude, loc.longitude, i.resort.lat, i.resort.lon), weatherAt)
     }
 
+    private var statusLogAt = 0L
     private fun sendNow() {
         if (ble.watchCount() == 0) return
+        val now = System.currentTimeMillis()
+        if (now - statusLogAt > 60_000) {   // once a minute: what the watch is getting (helps when something is missing)
+            statusLogAt = now
+            val near = here?.let { l -> Chat.nearest(friends, l.latitude, l.longitude).size }
+            ble.note("to watch: GPS " + (if (here == null) "none" else "ok") + ", resort " + (info?.resort?.name ?: "none") +
+                ", friends " + (near ?: "?") + " of " + friends.size)
+        }
         sendFriends(); sendNav()                 // these don't need a resort
         val c = current() ?: return
         ble.sendChanged(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis()),
