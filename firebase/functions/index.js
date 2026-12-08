@@ -59,11 +59,7 @@ exports.memberPush = functions.region("europe-west1").firestore
       });
     };
     const jobs = [];
-    // new meeting point: everyone but whoever set it
-    if (b.meet && (!a.meet || a.meet.ts !== b.meet.ts)) {
-      jobs.push(send((b.members || []).filter((u) => u !== b.meet.uid), "meet",
-        { by: String(b.meet.by || "").slice(0, 30), note: String(b.meet.note || "").slice(0, 60) }));
-    }
+    // (a new meeting point is announced by its chat message; chatPush notifies)
     // a moderator added or removed people ("act" changed)
     if (b.act && !(a.act && a.act.ts === b.act.ts)) {
       const before = new Set(a.members || []), after = new Set(b.members || []);
