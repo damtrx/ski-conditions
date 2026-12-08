@@ -242,7 +242,16 @@ class MainActivity : Activity() {
             addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; addView(linkPill); addView(linkBtn) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(linkSwitch)
         }
-        logText = text(11f, Color.rgb(150, 158, 170)).apply { typeface = Typeface.MONOSPACE; setPadding(0, px(6), 0, 0) }
+        logText = text(11f, Color.rgb(150, 158, 170)).apply {
+            typeface = Typeface.MONOSPACE; setPadding(0, px(6), 0, 0)
+            // tap the log to copy it all (easier than screenshots)
+            setOnClickListener {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("SnowSlope-DEV watch log",
+                    "SnowSlope-DEV ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" + text))
+                Toast.makeText(this@MainActivity, "Watch log copied", Toast.LENGTH_SHORT).show()
+            }
+        }
         val logBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; addView(logText) }
         logPanel = logBox
         val labels = listOf("LIFTS", "RUNS", "SNOW", "TOP", "BASE", "NEW SNOW")
