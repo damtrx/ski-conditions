@@ -211,7 +211,7 @@ class MainActivity : Activity() {
         title = text(19f, Color.WHITE, bold = true).apply { text = "Finding you…  ▾"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         where = text(14f, MUTED).apply { maxLines = 2 }
         routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { chooseMode() } }
-        navBtn = pill("▶  Navigate", ACCENT) { startNav() }.apply { visibility = View.GONE }
+        navBtn = pill("Navigate", ACCENT, R.drawable.ic_navigation) { startNav() }.apply { visibility = View.GONE }
         val menuBtn = Ui.iconButton(this, R.drawable.ic_menu) { v -> openMenu(v) }
         camBtn = Ui.iconButton(this, R.drawable.ic_cam) { openWebcams() }.apply { visibility = View.GONE }
         favBtn = Ui.iconButton(this, R.drawable.ic_star_border, Ui.MUTED) {
@@ -221,7 +221,7 @@ class MainActivity : Activity() {
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, px(6), 0)
             addView(title); addView(where); addView(routeText)
-            addView(navBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(6) })
+            addView(navBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(8) })
             setOnClickListener { pickResort() }
         }
         topCard = LinearLayout(this).apply {
@@ -1318,8 +1318,15 @@ class MainActivity : Activity() {
     private fun px(v: Int) = (v * dp).toInt()
     private fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r * dp }
     private fun text(size: Float, colour: Int, bold: Boolean = false) = Ui.text(this, size, colour, if (bold) 600 else 400)
-    private fun pill(t: String, bg: Int, f: () -> Unit) = Ui.text(this, 15f, if (bg == ACCENT) Color.rgb(8, 22, 44) else Ui.ON, 600).apply {
-        text = t; gravity = Gravity.CENTER; background = Ui.pressable(this@MainActivity, bg, 24)
+    /** Rounded action button (Material 3 filled): optional leading icon, 40 dp tall. */
+    private fun pill(t: String, bg: Int, icon: Int? = null, f: () -> Unit) = Ui.text(this, 15f, if (bg == ACCENT) Color.rgb(8, 22, 44) else Color.WHITE, 600).apply {
+        val fg = currentTextColor
+        text = t; gravity = Gravity.CENTER; background = Ui.pressable(this@MainActivity, bg, 20)
+        minHeight = px(40); setPadding(px(if (icon != null) 14 else 18), px(8), px(18), px(8))
+        if (icon != null) {
+            val d = androidx.core.content.ContextCompat.getDrawable(this@MainActivity, icon)!!.mutate()
+            d.setTint(fg); d.setBounds(0, 0, px(20), px(20)); setCompoundDrawables(d, null, null, null); compoundDrawablePadding = px(8)
+        }
         isClickable = true; setOnClickListener { f() }
     }
     private fun iconBtn(t: String, f: (View) -> Unit) = Ui.text(this, 20f, Ui.ON).apply {
@@ -1682,7 +1689,7 @@ class MainActivity : Activity() {
         navText = text(16f, Color.WHITE).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         navRest = text(13f, MUTED)
         navVoice = text(20f, Color.WHITE).apply { setPadding(px(10), px(6), px(10), px(6)); setOnClickListener { Nav.setVoice(this@MainActivity, !Nav.voiceOn(this@MainActivity)); renderVoice() } }
-        val exit = pill("Exit", Ui.DANGER) { stopNav(true) }
+        val exit = pill("Exit", Ui.DANGER, R.drawable.ic_close) { stopNav(true) }
         navBanner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = round(Color.rgb(20, 83, 45), 24f); elevation = px(8).toFloat()
             setPadding(px(14), px(12), px(12), px(10)); visibility = View.GONE
