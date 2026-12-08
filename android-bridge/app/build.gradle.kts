@@ -12,8 +12,8 @@ android {
         applicationId = "app.snowslopedev"   // matches the Firebase app (google-services.json)
         minSdk = 26
         targetSdk = 34
-        versionCode = 113
-        versionName = "0.3.56"
+        versionCode = 114
+        versionName = "0.3.57"
         // Mapbox ships native code per CPU; phones are ARM, so leave out the x86 emulator builds (smaller APK)
         // Mapbox public token comes from the CI variable MAPBOX_TOKEN (never committed: the repo is public)
         buildConfigField("String", "MAPBOX_TOKEN", "\"" + (System.getenv("MAPBOX_TOKEN") ?: "") + "\"")

@@ -62,6 +62,22 @@ object Chat {
 
     fun myName(ctx: Context): String = prefs(ctx).getString("name", null) ?: "Skier"
     fun setName(ctx: Context, n: String) { prefs(ctx).edit().putString("name", n.trim().take(30)).apply(); publishMe(ctx) }
+    /** The user has typed a real name (the "Skier" placeholder doesn't count). */
+    fun hasName(ctx: Context) = prefs(ctx).getString("name", null)?.trim()?.let { it.isNotEmpty() && it != "Skier" } == true
+    /** Asks for the name (sheet) and then runs [then]; runs it at once when the name is already set. */
+    fun needName(a: android.app.Activity, why: String? = null, then: () -> Unit = {}) {
+        if (hasName(a)) { then(); return }
+        val f = Ui.field(a, "Your name, e.g. Maria").apply {
+            filters = arrayOf(android.text.InputFilter.LengthFilter(30))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        }
+        Ui.ask(a, "👋 What's your name?", (why ?: "Welcome to SnowSlope-DEV!") + " Friends see your name next to your messages, on the map and on their watch, and can find you by it.",
+            "Save", content = f, cancel = "Later") {
+            val n = f.text.toString().trim()
+            if (n.isEmpty() || n.equals("Skier", true)) { android.widget.Toast.makeText(a, "Enter your name", android.widget.Toast.LENGTH_SHORT).show(); false }
+            else { setName(a, n); android.widget.Toast.makeText(a, "Hi $n!", android.widget.Toast.LENGTH_SHORT).show(); then(); true }
+        }
+    }
 
     // ---- people directory: find someone by name and send a message request ----
     data class Person(val uid: String, val name: String)
@@ -71,7 +87,7 @@ object Chat {
         val u = uid() ?: return
         val ref = try { db().collection("people").document(u) } catch (e: Exception) { return }
         val n = myName(ctx)
-        if (!findable(ctx) || n == "Skier") { ref.delete(); return }
+        if (!findable(ctx) || !hasName(ctx)) { ref.delete(); return }
         ref.set(mapOf("name" to n, "q" to Translit.toAscii(n).lowercase(), "ts" to System.currentTimeMillis()))
     }
     /** Set by the app (removed friends), so search can leave them out. */
@@ -622,7 +638,7 @@ object Chat {
                     val g = GoogleIdTokenCredential.createFrom(c.data)
                     val cred = GoogleAuthProvider.getCredential(g.idToken, null)
                     val auth = FirebaseAuth.getInstance()
-                    if (myName(a) == "Skier") g.givenName?.let { setName(a, it) } ?: g.displayName?.let { setName(a, it) }
+                    if (!hasName(a)) g.givenName?.let { setName(a, it) } ?: g.displayName?.let { setName(a, it) }
                     val pic = g.profilePictureUri?.toString()
                     // switched to an existing Google account: re-join this phone's groups, then bring back that account's groups
                     val after: (String?) -> Unit = { err ->

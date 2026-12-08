@@ -45,6 +45,7 @@ class MainActivity : Activity() {
         val BG = Ui.BG; val CARD = Ui.SURFACE; val TILE = Ui.SURFACE_HI
         val MUTED = Ui.MUTED; val ACCENT = Ui.PRIMARY
         @Volatile var visible = false
+        private var askedName = false
     }
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -639,6 +640,8 @@ class MainActivity : Activity() {
         BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
         visible = true; showFriends(); listenChat()
         Avatars.attach(this); Avatars.watchGroups(this, Chat.codes(this))
+        // greet: ask for a name once per app start until there is one (after a moment, so the map shows first)
+        if (!askedName && !Chat.hasName(this)) { askedName = true; main.postDelayed({ if (visible && !isFinishing && !Chat.hasName(this)) Chat.needName(this) }, 1500) }
         Chat.showShareTips(this)
         wx.paused = false; map.invalidate()
         main.removeCallbacks(minuteTick); main.postDelayed(minuteTick, 60_000)
@@ -830,7 +833,7 @@ class MainActivity : Activity() {
                 toast(if (chosen) "Watch shows the nearest friends" else "Watch follows ${f.name}")
             }.apply { if (!chosen) alpha = 0.35f }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
             if (f.uid != Chat.TEST_UID) row.addView(small(R.drawable.ic_chat) {
-                Chat.openDm(this, f.uid, f.name) { c, err -> if (c == null) toast("Couldn't open the chat: $err") else { dlg.dismiss(); startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) } }
+                if (!Chat.hasName(this)) Chat.needName(this, "Set your name first.") else Chat.openDm(this, f.uid, f.name) { c, err -> if (c == null) toast("Couldn't open the chat: $err") else { dlg.dismiss(); startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) } }
             }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
             box.addView(row)
         }
@@ -911,7 +914,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(20) })
         lateinit var dlg: android.app.Dialog
         if (f.uid != Chat.TEST_UID) col.addView(Ui.button(this, "Message ${f.name}") {
-            Chat.openDm(this, f.uid, f.name) { c, err ->
+            if (!Chat.hasName(this)) Chat.needName(this, "Set your name first.") else Chat.openDm(this, f.uid, f.name) { c, err ->
                 if (c == null) toast("Couldn't open the chat: $err")
                 else { dlg.dismiss(); startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) }
             }

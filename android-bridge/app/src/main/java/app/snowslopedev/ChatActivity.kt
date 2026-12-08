@@ -83,7 +83,7 @@ class ChatActivity : Activity() {
     private fun handleLink() {
         val c = linkCode ?: return
         if (c in Chat.codes(this)) { linkCode = null; openCode = c; render(); return }
-        if (Chat.myName(this) != "Skier") joinLink(c) else render()
+        if (Chat.hasName(this)) joinLink(c) else render()
     }
 
     private fun joinLink(c: String) = Chat.join(this, c) { err ->
@@ -134,7 +134,7 @@ class ChatActivity : Activity() {
             addView(ScrollView(this@ChatActivity).apply { addView(col); clipToPadding = false; Ui.insets(this, false, true) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         root.addView(page)
-        val name = Ui.field(this, "Your name", if (Chat.myName(this) == "Skier") "" else Chat.myName(this))
+        val name = Ui.field(this, "Your name", if (Chat.hasName(this)) Chat.myName(this) else "")
         fun saveName(): Boolean { val n = name.text.toString().trim(); if (n.isEmpty()) { toast("Enter your name"); return false }; Chat.setName(this, n); return true }
         col.addView(Ui.text(this, 15f, Ui.MUTED).apply {
             text = if (linkCode != null) "Enter your name to join group $linkCode. Friends see it next to your messages and on the map."
@@ -191,7 +191,7 @@ class ChatActivity : Activity() {
     /** Photo picker target: null = my photo, else a group code. */
     private var photoFor: String? = null
     private fun renameDialog() {
-        val f = Ui.field(this, "Your name", Chat.myName(this).takeIf { it != "Skier" } ?: "").apply { filters = arrayOf(android.text.InputFilter.LengthFilter(30)) }
+        val f = Ui.field(this, "Your name", if (Chat.hasName(this)) Chat.myName(this) else "").apply { filters = arrayOf(android.text.InputFilter.LengthFilter(30)) }
         Ui.ask(this, "Your name", "Friends see it on the map, next to your messages, and when they search for you.", "Save", content = f) {
             val n = f.text.toString().trim()
             if (n.isEmpty()) { toast("Enter a name"); false } else { Chat.setName(this, n); toast("You're now $n"); render(); true }
@@ -401,7 +401,7 @@ class ChatActivity : Activity() {
                 // on the slopes now first, then the rest
                 val order = members.sortedWith(compareBy({ if (it == owner) 0 else if (it in co) 1 else 2 }, { -(pos[it]?.ts ?: 0L) }))
                 for (u in order) {
-                    val n = if (u == me) "You" else names[u] ?: pos[u]?.name ?: "Skier"
+                    val n = if (u == me) "You" else names[u] ?: pos[u]?.name ?: "No name yet"
                     val p = pos[u]
                     val where = when {
                         p == null -> null
@@ -442,6 +442,7 @@ class ChatActivity : Activity() {
 
     /** Find someone by name and send a message request (they accept before you chat, like WhatsApp). */
     private fun newMessage(addTo: String? = null) {
+        if (!Chat.hasName(this)) { Chat.needName(this, "Set your name first.") { newMessage(addTo) }; return }
         Chat.removed(this)   // leaves removed friends out of the search
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val field = Ui.field(this, "Search people by name")
@@ -490,12 +491,14 @@ class ChatActivity : Activity() {
     }
 
     private fun newGroupDialog() {
+        if (!Chat.hasName(this)) { Chat.needName(this, "Set your name first.") { newGroupDialog() }; return }
         val f = Ui.field(this, "Group name, e.g. Bansko crew")
         Ui.ask(this, "New group", "You become its moderator and can invite people with a link.", "Create", content = f) {
             Chat.create(this, f.text.toString().ifBlank { "Ski group" }) { c, err -> if (c == null) toast("Couldn't create: $err") else { openCode = c; render(); share(c) } }; true
         }
     }
     private fun joinDialog() {
+        if (!Chat.hasName(this)) { Chat.needName(this, "Set your name first.") { joinDialog() }; return }
         val f = Ui.field(this, "6-letter code").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }
         Ui.ask(this, "Join a group", "Paste the code from the invite.", "Join", content = f) {
             val c = f.text.toString().trim().uppercase()
@@ -542,7 +545,7 @@ class ChatActivity : Activity() {
         }
         val sendNow = {
             val t = input.text.toString().trim()
-            if (t.isNotEmpty()) { input.setText(""); Chat.send(this, code, t) { err -> if (err != null) toast("Not sent: $err") } }
+            if (t.isNotEmpty()) Chat.needName(this, "Set your name before your first message.") { input.setText(""); Chat.send(this, code, t) { err -> if (err != null) toast("Not sent: $err") } }
         }
         val send = Ui.icon(this, R.drawable.ic_send, Color.rgb(8, 22, 44)).apply {
             background = Ui.pressable(this@ChatActivity, Ui.PRIMARY, 24)
