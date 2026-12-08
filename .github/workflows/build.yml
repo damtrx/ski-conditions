@@ -63,4 +63,4 @@ jobs:
           npx -y firebase-tools@13 deploy --only hosting --project snowslope-dev --non-interactive || echo "::warning::Hosting deploy failed"
           npx -y firebase-tools@13 deploy --only firestore:rules --project snowslope-dev --non-interactive || echo "::warning::Rules deploy failed: give the service account the Firebase Rules Admin role"
           (cd functions && npm install --omit=dev --no-audit --no-fund)
-          npx -y firebase-tools@13 deploy --only functions --project snowslope-dev --non-interactive --force || echo "::warning::Functions deploy failed (Blaze plan and service account roles needed)"
+          npx -y firebase-tools@latest deploy --only functions --project snowslope-dev --non-interactive --force || echo "::warning::Functions deploy failed (Blaze plan and service account roles needed)"

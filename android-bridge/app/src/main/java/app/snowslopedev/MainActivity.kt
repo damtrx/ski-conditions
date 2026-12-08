@@ -93,6 +93,7 @@ class MainActivity : Activity() {
     private var msgRegs: List<com.google.firebase.firestore.ListenerRegistration> = emptyList()
     private var lastToastTs = 0L
     private lateinit var chatBadge: TextView
+    private lateinit var arrows: FriendArrows
     private lateinit var condBody: LinearLayout
     private lateinit var condSummary: TextView
     private lateinit var condArrow: TextView
@@ -176,6 +177,10 @@ class MainActivity : Activity() {
             override fun onScroll(e: org.osmdroid.events.ScrollEvent?): Boolean { wx.refresh(); renderWx(); return false }
             override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean { wx.refresh(); renderWx(); return false }
         }, 600))
+        map.addMapListener(object : org.osmdroid.events.MapListener {   // edge arrows follow every pan/zoom
+            override fun onScroll(e: org.osmdroid.events.ScrollEvent?): Boolean { if (::arrows.isInitialized) arrows.invalidate(); return false }
+            override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean { if (::arrows.isInitialized) arrows.invalidate(); return false }
+        })
         wx.listener = { renderWx() }
         buildWxPanel()
 
@@ -317,6 +322,8 @@ class MainActivity : Activity() {
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
         val mapArea = FrameLayout(this).apply {
             addView(this@MainActivity.map as View, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            arrows = FriendArrows(this@MainActivity, this@MainActivity.map) { f -> focusOn(f.lat, f.lon); personSheet(f) }.apply { insetTop = px(150).toFloat(); insetBottom = px(40).toFloat() }
+            addView(arrows, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             // dark fade behind the status bar, so its icons stay readable over a light map
             addView(View(this@MainActivity).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(170, 0, 0, 0), Color.TRANSPARENT))
@@ -375,6 +382,7 @@ class MainActivity : Activity() {
         box.addView(actionRow(R.drawable.ic_cam, "Webcams", if (camUrl == null) "None found for this resort" else null, camUrl != null) { go { openWebcams() }() })
         box.addView(actionRow(R.drawable.ic_web, "Resort website", null, resort != null) { go { openWebsite() }() })
         header("Friends")
+        box.addView(actionRow(R.drawable.ic_near_me, "Friends on the map", friendList.size.let { if (it == 0) "Nobody sharing right now" else "$it sharing their position" }) { go { friendsSheet() }() })
         box.addView(actionRow(R.drawable.ic_chat, "Friends & chat", null) { go { startActivity(Intent(this, ChatActivity::class.java)) }() })
         box.addView(actionRow(R.drawable.ic_send, "Your status bubble", Chat.myStatus(this).ifBlank { "Auto" }) { go { editStatus() }() })
         box.addView(actionRow(R.drawable.ic_chat, "Always-on message listener", if (MessageService.enabled(this)) "On · backup if push notifications don't arrive" else "Off · push notifications are used") {
@@ -603,6 +611,33 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Everyone sharing their position: look at them on the map, route to them, or message them. */
+    private fun friendsSheet() {
+        val l = here; val now = System.currentTimeMillis()
+        val list = friendList.sortedBy { f -> l?.let { val r = FloatArray(1); Location.distanceBetween(it.latitude, it.longitude, f.lat, f.lon, r); r[0] } ?: 0f }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
+        lateinit var dlg: android.app.Dialog
+        if (list.isEmpty()) box.addView(Ui.text(this, 14f, MUTED).apply {
+            text = "Nobody in your groups is sharing their position right now. Friends show up here when they have the app open with map sharing on."
+            setPadding(px(24), 0, px(24), px(16)); setLineSpacing(0f, 1.2f) })
+        for (f in list) {
+            val d = l?.let { val r = FloatArray(1); Location.distanceBetween(it.latitude, it.longitude, f.lat, f.lon, r); r[0] }
+            val sub = listOfNotNull(d?.let { if (it >= 1000) "%.1f km".format(it / 1000) else "${(it / 10).toInt() * 10} m" }, f.on.ifBlank { null }, ago(now - f.ts)).joinToString(" · ")
+            val row = Ui.row(this, f.name, sub, Ui.avatar(this, f.name, 40, f.uid))
+            row.isClickable = true; row.setOnClickListener { dlg.dismiss(); focusOn(f.lat, f.lon) }
+            fun small(icon: Int, cb: () -> Unit) = Ui.icon(this, icon, Ui.PRIMARY).apply {
+                setPadding(px(10), px(10), px(10), px(10)); background = Ui.pressable(this@MainActivity, Ui.SURFACE_TOP, 20); isClickable = true; setOnClickListener { cb() }
+            }
+            row.addView(small(R.drawable.ic_my_location) { dlg.dismiss(); focusOn(f.lat, f.lon) }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
+            row.addView(small(R.drawable.ic_route) { dlg.dismiss(); routeToFriend(f) }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
+            if (f.uid != Chat.TEST_UID) row.addView(small(R.drawable.ic_chat) {
+                Chat.openDm(this, f.uid, f.name) { c, err -> if (c == null) toast("Couldn't open the chat: $err") else { dlg.dismiss(); startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) } }
+            }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
+            box.addView(row)
+        }
+        dlg = Ui.sheet(this, "Friends on the map", android.widget.ScrollView(this).apply { addView(box) }, tall = list.size > 4); dlg.show()
+    }
+
     /** Friends of your group on the map (name, what they're on, how long ago). */
     private fun showFriends() {
         friendsRegs.forEach { it.remove() }; friendsRegs = emptyList()
@@ -610,7 +645,7 @@ class MainActivity : Activity() {
         Chat.signIn(this) { uid ->
             if (uid == null && !Chat.testFriendOn(this)) return@signIn
             friendsRegs = Chat.listenFriends(this) { list ->
-                friendList = list; renderFriendStrip(); updateCompass(); followFriend(list)
+                friendList = list; renderFriendStrip(); updateCompass(); followFriend(list); arrows.friends = list
                 drawFriendMarkers()
             }
         }
@@ -725,7 +760,7 @@ class MainActivity : Activity() {
     }
 
     private fun onLocation(l: Location) {
-        here = l
+        here = l; if (::arrows.isInitialized) arrows.me = GeoPoint(l.latitude, l.longitude)
         if (friendList.isNotEmpty()) renderFriendStrip()
         val p = GeoPoint(l.latitude, l.longitude)
         val m = me ?: MyLocation(dp).also { map.overlays.add(it); me = it; it.onTap = { editStatus() } }
