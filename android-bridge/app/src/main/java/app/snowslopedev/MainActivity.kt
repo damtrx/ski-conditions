@@ -196,6 +196,10 @@ class MainActivity : Activity() {
         val fabs = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(northBtn)
+            addView(fab(R.drawable.ic_terrain) {
+                if (MapStyles.token(this@MainActivity) == null) tokenDialog { startActivity(Intent(this@MainActivity, Map3DActivity::class.java)) }
+                else startActivity(Intent(this@MainActivity, Map3DActivity::class.java))
+            })
             addView(fab(R.drawable.ic_layers) { if (wx.layer == null) setWxLayer(WeatherLayer.Layer.WIND) else setWxLayer(null) })
             addView(fab(R.drawable.ic_my_location) { here?.let { focusOn(it.latitude, it.longitude) } ?: toast("Waiting for GPS") })
             addView(fab(R.drawable.ic_fit) { fitResort() })

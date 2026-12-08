@@ -22,6 +22,7 @@
         android:usesCleartextTraffic="false">
         <activity android:name=".ForecastActivity" android:exported="false" />
         <activity android:name=".GraphsActivity" android:exported="false" />
+        <activity android:name=".Map3DActivity" android:exported="false" />
         <activity android:name=".ChatActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
             <!-- Invite links: https://snowslope-dev.web.app/j/CODE (page forwards to the app) and snowslope://join/CODE -->
             <intent-filter>

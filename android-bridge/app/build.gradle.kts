@@ -12,8 +12,12 @@ android {
         applicationId = "app.snowslopedev"   // matches the Firebase app (google-services.json)
         minSdk = 26
         targetSdk = 34
-        versionCode = 56
-        versionName = "0.3.8"
+        versionCode = 57
+        versionName = "0.3.9"
+        // Mapbox ships native code per CPU; phones are ARM, so leave out the x86 emulator builds (smaller APK)
+        // Mapbox public token comes from the CI variable MAPBOX_TOKEN (never committed: the repo is public)
+        buildConfigField("String", "MAPBOX_TOKEN", "\"" + (System.getenv("MAPBOX_TOKEN") ?: "") + "\"")
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     // One fixed key, so updates install over each other and Firebase/Google sign-in know the app (SHA-1 in Firebase).
     signingConfigs {
@@ -29,6 +33,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    buildFeatures { buildConfig = true }
 }
 
 dependencies {

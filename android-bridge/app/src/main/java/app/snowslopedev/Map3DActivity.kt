@@ -1,0 +1,219 @@
+package app.snowslopedev
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.Toast
+import com.google.firebase.firestore.ListenerRegistration
+import com.mapbox.common.MapboxOptions
+import com.mapbox.geojson.Feature
+import com.mapbox.geojson.FeatureCollection
+import com.mapbox.geojson.LineString
+import com.mapbox.geojson.Point
+import com.mapbox.maps.CameraOptions
+import com.mapbox.maps.MapView
+import com.mapbox.maps.RenderedQueryGeometry
+import com.mapbox.maps.RenderedQueryOptions
+import com.mapbox.maps.ScreenCoordinate
+import com.mapbox.maps.Style
+import com.mapbox.maps.extension.style.expressions.generated.Expression
+import com.mapbox.maps.extension.style.layers.addLayer
+import com.mapbox.maps.extension.style.layers.generated.lineLayer
+import com.mapbox.maps.extension.style.layers.generated.symbolLayer
+import com.mapbox.maps.extension.style.layers.properties.generated.IconAnchor
+import com.mapbox.maps.extension.style.layers.properties.generated.LineCap
+import com.mapbox.maps.extension.style.layers.properties.generated.LineJoin
+import com.mapbox.maps.extension.style.sources.addSource
+import com.mapbox.maps.extension.style.sources.generated.GeoJsonSource
+import com.mapbox.maps.extension.style.sources.generated.geoJsonSource
+import com.mapbox.maps.extension.style.sources.generated.rasterDemSource
+import com.mapbox.maps.extension.style.sources.getSourceAs
+import com.mapbox.maps.extension.style.terrain.generated.terrain
+import com.mapbox.maps.extension.style.terrain.generated.setTerrain
+import com.mapbox.maps.plugin.animation.MapAnimationOptions
+import com.mapbox.maps.plugin.animation.flyTo
+import com.mapbox.maps.plugin.gestures.addOnMapClickListener
+import com.mapbox.maps.plugin.locationcomponent.createDefault2DPuck
+import com.mapbox.maps.plugin.locationcomponent.location
+import java.util.concurrent.Executors
+
+/**
+ * The Mapbox map: Outdoors style with 3D terrain, pistes and lifts, you (blue dot with accuracy ring and heading),
+ * friends with photo, name and status bubble. Needs the user's public Mapbox token (☰ › Map style › Mapbox token).
+ */
+class Map3DActivity : Activity() {
+    private lateinit var mapView: MapView
+    private val io = Executors.newSingleThreadExecutor()
+    private var friendsRegs: List<ListenerRegistration> = emptyList()
+    private var friends: List<Chat.Friend> = emptyList()
+    private var styleReady: Style? = null
+    private var tilted = true
+    private fun px(v: Int) = Ui.dp(this, v)
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val token = MapStyles.token(this)
+        if (token == null) { toast("Add your Mapbox token first: ☰ › Map style › Mapbox token"); finish(); return }
+        MapboxOptions.accessToken = token
+        Ui.edgeToEdge(this)
+        mapView = MapView(this)
+        val root = FrameLayout(this).apply { setBackgroundColor(Ui.BG) }
+        root.addView(mapView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        // top: back + title; right: 2D/3D, my location
+        val bar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; background = Ui.shape(this@Map3DActivity, Ui.SURFACE_HI, 28); elevation = px(6).toFloat()
+            setPadding(px(4), px(4), px(16), px(4))
+            addView(Ui.iconButton(this@Map3DActivity, R.drawable.ic_back) { finish() })
+            addView(Ui.text(this@Map3DActivity, 17f, Ui.ON, 600).apply { text = SkiData.lastResort(this@Map3DActivity)?.name ?: "3D map" })
+        }
+        root.addView(FrameLayout(this).apply {
+            Ui.insets(this, top = true, bottom = false)
+            addView(bar, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(px(12), px(8), px(12), 0) })
+        }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
+        fun fab(t: String, f: () -> Unit) = Ui.text(this, 15f, Ui.ON, 700).apply {
+            text = t; gravity = Gravity.CENTER; background = Ui.pressable(this@Map3DActivity, Ui.SURFACE_HI, 16); elevation = px(6).toFloat()
+            isClickable = true; setOnClickListener { f() }
+        }
+        val fabs = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            Ui.insets(this, top = false, bottom = true)
+            addView(fab("2D") {}.also { b -> b.setOnClickListener { tilted = !tilted; (b as android.widget.TextView).text = if (tilted) "2D" else "3D"
+                mapView.mapboxMap.flyTo(CameraOptions.Builder().pitch(if (tilted) 62.0 else 0.0).build(), MapAnimationOptions.mapAnimationOptions { duration(700) }) } },
+                LinearLayout.LayoutParams(px(52), px(52)).apply { bottomMargin = px(10) })
+            addView(Ui.icon(this@Map3DActivity, R.drawable.ic_my_location).apply {
+                background = Ui.pressable(this@Map3DActivity, Ui.SURFACE_HI, 16); elevation = px(6).toFloat(); isClickable = true
+                setOnClickListener { centreOnMe() }
+            }, LinearLayout.LayoutParams(px(52), px(52)))
+        }
+        root.addView(fabs, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, px(14), px(28)) })
+        setContentView(root)
+
+        // start over the resort, tilted
+        val r = SkiData.lastResort(this)
+        mapView.mapboxMap.setCamera(CameraOptions.Builder().center(Point.fromLngLat(r?.lon ?: 23.45, r?.lat ?: 41.8))
+            .zoom(13.2).pitch(62.0).bearing(-15.0).build())
+
+        mapView.mapboxMap.loadStyle(Style.OUTDOORS) { style ->
+            styleReady = style
+            // 3D terrain
+            style.addSource(rasterDemSource("dem") { url("mapbox://mapbox.mapbox-terrain-dem-v1"); tileSize(514) })
+            style.setTerrain(terrain("dem") { exaggeration(1.4) })
+            // pistes + lifts
+            style.addSource(geoJsonSource("ski") { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
+            style.addLayer(lineLayer("lifts", "ski") {
+                filter(Expression.eq(Expression.get("lift"), Expression.literal(true)))
+                lineColor(Color.rgb(25, 25, 30)); lineWidth(2.2); lineDasharray(listOf(2.0, 1.0))
+            })
+            style.addLayer(lineLayer("runs-case", "ski") {
+                filter(Expression.eq(Expression.get("lift"), Expression.literal(false)))
+                lineColor(Color.WHITE); lineWidth(6.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
+            })
+            style.addLayer(lineLayer("runs", "ski") {
+                filter(Expression.eq(Expression.get("lift"), Expression.literal(false)))
+                lineColor(Expression.get("color")); lineWidth(3.6); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
+            })
+            // friends: one prerendered pin image each (bubble + photo + name)
+            style.addSource(geoJsonSource("friends") { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
+            style.addLayer(symbolLayer("friends", "friends") {
+                iconImage(Expression.get("icon")); iconAllowOverlap(true); iconIgnorePlacement(true); iconAnchor(IconAnchor.CENTER)
+            })
+            loadPistes()
+            showFriends()
+        }
+        // you: blue dot, accuracy ring, heading
+        mapView.location.updateSettings {
+            enabled = true; locationPuck = createDefault2DPuck(withBearing = true); puckBearingEnabled = true; showAccuracyRing = true
+        }
+        mapView.mapboxMap.addOnMapClickListener { p ->
+            val sc = mapView.mapboxMap.pixelForCoordinate(p)
+            mapView.mapboxMap.queryRenderedFeatures(RenderedQueryGeometry(ScreenCoordinate(sc.x, sc.y)), RenderedQueryOptions(listOf("friends"), null)) { res ->
+                val uid = res.value?.firstOrNull()?.queriedFeature?.feature?.getStringProperty("uid") ?: return@queryRenderedFeatures
+                friends.find { it.uid == uid }?.let { runOnUiThread { personCard(it) } }
+            }
+            false
+        }
+    }
+
+    private fun centreOnMe() {
+        val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+        val l = try { lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) ?: lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER) } catch (e: SecurityException) { null }
+        if (l == null) { toast("Waiting for GPS"); return }
+        mapView.mapboxMap.flyTo(CameraOptions.Builder().center(Point.fromLngLat(l.longitude, l.latitude)).zoom(16.0).build(), MapAnimationOptions.mapAnimationOptions { duration(900) })
+    }
+
+    private fun colour(e: Element): String = if (e.isLift) "#19191e" else when (e.kind) {
+        "novice" -> "#00a854"; "easy" -> "#145aff"; "intermediate" -> "#eb1e2d"; "advanced", "expert" -> "#0f0f12"; "freeride" -> "#ff8200"; else -> "#6e6e78"
+    }
+
+    private fun loadPistes() {
+        val r = SkiData.lastResort(this) ?: return
+        io.execute {
+            val m = try { SkiData.load(this, r, false) } catch (e: Exception) { null } ?: return@execute
+            val fc = FeatureCollection.fromFeatures(m.elements.map { e ->
+                Feature.fromGeometry(LineString.fromLngLats(e.lat.indices.map { Point.fromLngLat(e.lon[it], e.lat[it]) })).apply {
+                    addBooleanProperty("lift", e.isLift); addStringProperty("color", colour(e)); addStringProperty("name", e.name)
+                }
+            })
+            runOnUiThread { styleReady?.getSourceAs<GeoJsonSource>("ski")?.featureCollection(fc) }
+        }
+    }
+
+    private fun showFriends() {
+        friendsRegs.forEach { it.remove() }
+        if (Chat.visibleCodes(this).isEmpty()) return
+        Chat.signIn(this) { uid ->
+            if (uid == null) return@signIn
+            friendsRegs = Chat.listenFriends(this) { list -> friends = list; drawFriends() }
+        }
+    }
+
+    /** Pin bitmap with the dot exactly in the middle, so it sits on the friend's position. */
+    private fun centred(b: Bitmap, cy: Float): Bitmap {
+        val half = maxOf(cy, b.height - cy); val out = Bitmap.createBitmap(b.width, (half * 2).toInt(), Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(b, 0f, half - cy, null); return out
+    }
+
+    private fun drawFriends() {
+        val style = styleReady ?: return
+        val now = System.currentTimeMillis(); val d = resources.displayMetrics.density
+        val feats = ArrayList<Feature>()
+        for (f in friends) {
+            if (now - f.ts > 6 * 3600_000L) continue
+            val m = (now - f.ts) / 60000
+            val ago = when { m < 2 -> "just now"; m < 60 -> "$m min ago"; else -> "${m / 60} h ${m % 60} min ago" }
+            fun put(photo: Bitmap?) {
+                val (b, _, ay) = MapPins.friend(f.name, f.st, photo, d, ago = ago, stale = now - f.ts > 10 * 60_000L)
+                style.addImage("pin_" + f.uid, centred(b, ay * b.height))
+            }
+            val ph = Avatars.cached(f.uid); put(ph)
+            if (ph == null) Avatars.get(this, f.uid) { b -> if (b != null) put(b) }
+            feats += Feature.fromGeometry(Point.fromLngLat(f.lon, f.lat)).apply { addStringProperty("icon", "pin_" + f.uid); addStringProperty("uid", f.uid) }
+        }
+        style.getSourceAs<GeoJsonSource>("friends")?.featureCollection(FeatureCollection.fromFeatures(feats))
+    }
+
+    private fun personCard(f: Chat.Friend) {
+        mapView.mapboxMap.flyTo(CameraOptions.Builder().center(Point.fromLngLat(f.lon, f.lat)).zoom(maxOf(mapView.mapboxMap.cameraState.zoom, 16.0)).build(),
+            MapAnimationOptions.mapAnimationOptions { duration(800) })
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(f.name)
+            .setMessage(listOf(f.st, f.on).filter { it.isNotBlank() }.joinToString("\n"))
+            .setPositiveButton("Message") { _, _ ->
+                Chat.openDm(this, f.uid, f.name) { c, err -> if (c == null) toast("Couldn't open the chat: $err") else startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) }
+            }
+            .setNegativeButton("Close", null).show()
+    }
+
+    override fun onDestroy() { friendsRegs.forEach { it.remove() }; io.shutdownNow(); super.onDestroy() }
+}
