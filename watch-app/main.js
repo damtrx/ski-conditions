@@ -28,7 +28,7 @@ var opt8 = function(v) { return v === 255 ? undefined : v; };
 var opt16 = function(v) { return v === 65535 ? undefined : v; };
 var tC = function(v) { return v === 255 ? undefined : v - 100; };
 
-var hdg = 0, hdSrc = 'NONE', evHd = -1, hdRaw;
+var hdg = 0, hdSrc = 'NONE', evHd = -1, hdRaw, errText = '';
 var rxN = 0, rx8 = 0, phLat, phLon, gpsTick = -999;   // phone position (type 9), last own GPS fix
 var i32 = function(a, i) { return a[i] | (a[i + 1] << 8) | (a[i + 2] << 16) | (a[i + 3] << 24); };   // packets received, friend packets received (shown on the friends page)
 var parsePacket = function(a) {
@@ -83,7 +83,7 @@ var ble = function(charId, eventId, data) {
     case 112: state = 7; break;   // connect failed: try again shortly
     case 109: state = 6; break;
     case 110: state = 11; break;   // enabling notifications failed: try again shortly
-    case 106: parsePacket(data); break;
+    case 106: try { parsePacket(data); } catch (e) { errText = 'RX ' + e; } break;
   }
 };
 
@@ -324,7 +324,7 @@ var paint = function(output) {
   setText('#fdist', q ? q[1] : ' ');
   i = q ? parseInt(q[3], 10) : 0;   // age in minutes (254 = 4 h or more)
   setText('#fclock', q ? hr + " O'CLOCK" + (i >= 254 ? '  4H+ AGO' : i >= 60 ? '  ' + Math.floor(i / 60) + 'H AGO' : i >= 2 ? '  ' + i + ' MIN AGO' : '') : 'NOBODY SHARING');
-  setText('#fdbg', ' ');
+  setText('#fdbg', errText ? ('' + errText).substring(0, 28) : ' ');
   // one friend only (the picked one, else the nearest)
 };
 
@@ -341,7 +341,8 @@ function evaluate(input, output) {
     frTick = tick; friendsOut(input, output);
     return;
   }
-  // Watch GPS: latitude/longitude are degrees * 1e7
+  // Watch GPS: latitude/longitude are degrees * 1e7. Every step in try: one error must not freeze the screen or the link.
+  try {
   g = input.geo;
   if (g && g.latitude !== undefined && (g.latitude !== 0 || g.longitude !== 0) && tick % 2 === 0) {
     lat = g.latitude / 1e7; lon = g.longitude / 1e7; gpsTick = tick;
@@ -355,14 +356,10 @@ function evaluate(input, output) {
     lastLat = phLat; lastLon = phLon;
     navUpdate(phLat, phLon, output);
   }
-  friendsOut(input, output);
+  } catch (e) { errText = 'NAV ' + e; }
+  try { friendsOut(input, output); } catch (e) { errText = 'FR ' + e; }
   if (tick % 2 === 0) {
-    try { paint(output); } catch (e) { }
-    output.upd = tick;
-    // everything the screen needs in one string: on the watch the template only gets values through $.subscribe
-    // (its $.get on our outputs returned nothing), and the tick at the end makes it change every time
-    output.all = [output.name, output.cur, output.away, output.ph, output.lifts, output.runs, output.snow, output.nsnow,
-      output.temps, output.link, output.tgt, output.pnav, output.fr, output.liftNames, output.hops, output.liftDist, tick].join('~');
+    try { paint(output); } catch (e) { errText = 'UI ' + e; }
   }
   // Phone link (SnowSlope-DEV)
   switch (state) {

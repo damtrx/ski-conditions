@@ -42,6 +42,7 @@ class BridgeService : Service() {
         @Volatile var instance: BridgeService? = null
         /** Push the route to the watch right away (called by the app when it changes). */
         fun pushNav() { instance?.let { s -> s.main.post { s.sendNav() } } }
+        fun pushFriends() { instance?.let { s -> s.main.post { s.lastFriendCount = -1; s.sendFriends() } } }
         fun start(ctx: Context) {
             val i = Intent(ctx, BridgeService::class.java)
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
@@ -218,8 +219,8 @@ class BridgeService : Service() {
     }
 
     /** Up to 3 nearest friends (seen in the last 30 min) with distance and bearing from you. */
-    private var lastFriendCount = -1
-    private fun sendFriends() {
+    internal var lastFriendCount = -1
+    internal fun sendFriends() {
         val loc = here ?: return
         if (ble.watchCount() == 0) return
         val all = Chat.nearest(friends, loc.latitude, loc.longitude)

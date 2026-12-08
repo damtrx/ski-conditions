@@ -670,7 +670,7 @@ class MainActivity : Activity() {
             // watch: show this friend first on the watch (tap again for the nearest ones)
             val chosen = Chat.watchFriend(this) == f.uid
             row.addView(small(R.drawable.ic_watch) {
-                Chat.setWatchFriend(this, if (chosen) null else f.uid); dlg.dismiss()
+                Chat.setWatchFriend(this, if (chosen) null else f.uid); BridgeService.pushFriends(); dlg.dismiss()
                 toast(if (chosen) "Watch shows the nearest friends" else "Watch follows ${f.name}")
             }.apply { if (!chosen) alpha = 0.35f }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
             if (f.uid != Chat.TEST_UID) row.addView(small(R.drawable.ic_chat) {
