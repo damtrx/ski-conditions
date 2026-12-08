@@ -4,18 +4,24 @@ import os, sys
 import firebase_admin
 from firebase_admin import auth, firestore
 
-name = os.environ["NAME"].strip().lower()
+import re
+norm = lambda v: re.sub(r"[^a-z0-9]", "", (v or "").lower())
+name = norm(os.environ["NAME"])
+# The repo is public, so its logs are too: print no other people's names, group names or emails.
+hits = {}
 go = os.environ.get("CONFIRM", "") == "DELETE"
 firebase_admin.initialize_app(options={"projectId": "snowslope-dev"})
 db = firestore.client()
 
 uids = set()
-for d in db.collection("people").stream():
-    if (d.to_dict().get("name") or "").strip().lower() == name: uids.add(d.id)
-for d in db.collection("users").stream():
-    if (d.to_dict().get("name") or "").strip().lower() == name: uids.add(d.id)
+total = 0
+for col in ("people", "users"):
+    for d in db.collection(col).stream():
+        total += 1
+        if name in norm(d.to_dict().get("name")): uids.add(d.id)
 for u in auth.list_users().iterate_all():
-    if (u.display_name or "").strip().lower() == name: uids.add(u.uid)
+    if name in norm(u.display_name) or (u.email and name in norm(u.email.split("@")[0])): uids.add(u.uid)
+print(f"Looked through {total} profile documents and all sign-in accounts")
 if not uids: sys.exit(f"Nobody named '{name}' found")
 print(("DELETING" if go else "DRY RUN (nothing deleted)") + f": {len(uids)} account(s) named '{name}'")
 
@@ -28,7 +34,7 @@ for uid in uids:
     tag = uid[:6]
     try: email = auth.get_user(uid).email or "anonymous"
     except Exception: email = "no Auth user"
-    print(f"- {tag}… ({'Google' if '@' in email else email})")
+    print(f"- {tag}… ({'Google sign-in' if '@' in email else email})")
     for col in ("users", "tokens", "avatars", "people"):
         r = db.collection(col).document(uid)
         if r.get().exists: print(f"    {col}/{tag}…"); wipe(r)
@@ -36,10 +42,10 @@ for uid in uids:
         data = g.to_dict(); members = data.get("members", [])
         if data.get("dm") or len(members) <= 1:
             n = sum(1 for _ in g.reference.collection("messages").stream())
-            print(f"    group '{data.get('name') or 'private chat'}' deleted ({n} messages)"); wipe(g.reference)
+            print(f"    {'private chat' if data.get('dm') else 'group only they are in'} deleted ({n} messages)"); wipe(g.reference)
         else:
             mine = [m for m in g.reference.collection("messages").where("uid", "==", uid).stream()]
-            print(f"    group '{data.get('name')}': leave, remove {len(mine)} of their messages, position, read marks")
+            print(f"    shared group ({len(members)} members): leave, remove {len(mine)} of their messages, position, read marks")
             if go:
                 for m in mine: m.reference.delete()
                 g.reference.collection("pos").document(uid).delete()
