@@ -39,6 +39,9 @@ class BridgeService : Service() {
         /** Route packets from the app (types 5 and 6); null = no route. */
         @Volatile var nav: List<ByteArray>? = null
         @Volatile var navChanged = false
+        /** Where you are (type 11), worked out by the app's map screen; null = not known. */
+        @Volatile var where: ByteArray? = null
+        fun pushWhere() { instance?.let { s -> s.main.post { s.sendWhere() } } }
         @Volatile var instance: BridgeService? = null
         /** Push the route to the watch right away (called by the app when it changes). */
         fun pushNav() { instance?.let { s -> s.main.post { s.sendNav() } } }
@@ -212,7 +215,7 @@ class BridgeService : Service() {
         }
         here?.let { ble.sendChanged(listOf(Packets.position(it.latitude, it.longitude))) }   // watch falls back to it without GPS
         ble.send(listOf(byteArrayOf(0)))         // keep-alive every 5 s: an idle link was being dropped by the watch
-        sendFriends(); sendNav()                 // these don't need a resort
+        sendFriends(); sendNav(); sendWhere()    // these don't need a resort
         val c = current() ?: return
         ble.sendChanged(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis()),
             avalanchePacket(aval)))
@@ -246,6 +249,11 @@ class BridgeService : Service() {
     }
     private val trail = HashMap<String, DoubleArray>()
     private val course = HashMap<String, Float>()
+
+    internal fun sendWhere() {
+        if (!::ble.isInitialized || ble.watchCount() == 0) return
+        where?.let { ble.sendChanged(listOf(it)) }
+    }
 
     internal fun sendNav() {
         if (!::ble.isInitialized || ble.watchCount() == 0) return

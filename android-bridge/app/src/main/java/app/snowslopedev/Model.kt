@@ -110,6 +110,13 @@ object Packets {
         return ByteArray(1 + ascii.length) { if (it == 0) 6 else ascii[it - 1].code.toByte() }
     }
 
+    /** Type 11 WHERE: [11, ascii "NAME|KIND" (19)] where you are now (the phone works it out; the watch only shows it). */
+    fun where(name: String, kind: String): ByteArray {
+        val k = Translit.toAscii(kind).uppercase().take(8)
+        val ascii = (Translit.toAscii(name).uppercase().take(18 - k.length) + "|" + k).take(19)
+        return byteArrayOf(11) + ascii.toByteArray(Charsets.US_ASCII)
+    }
+
     fun name(name: String): ByteArray {
         val ascii = Translit.toAscii(name).uppercase().take(19)
         return byteArrayOf(2) + ascii.toByteArray(Charsets.US_ASCII)

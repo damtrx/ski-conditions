@@ -1236,6 +1236,12 @@ class MainActivity : Activity() {
         val far = distanceM(l.latitude, l.longitude, m.resort.lat, m.resort.lon)
         current = SkiData.locate(m, l.latitude, l.longitude, current)
         val cur = current
+        val w = when {
+            cur != null -> Packets.where(cur.name, if (cur.isLift) "LIFT" else cur.kind.ifBlank { "RUN" })
+            far > 5000 -> Packets.where(m.resort.name, "%.0f KM".format(far / 1000))
+            else -> Packets.where("OFF PISTE", "")
+        }
+        if (!w.contentEquals(BridgeService.where)) { BridgeService.where = w; BridgeService.pushWhere() }
         where.text = when {
             cur != null -> SpannableStringBuilder("●  ").apply {
                 setSpan(ForegroundColorSpan(colour(cur)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

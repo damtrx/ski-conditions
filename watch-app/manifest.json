@@ -1,8 +1,8 @@
 {
   "name": "Ski Conditions",
-  "version": "2.1",
+  "version": "3.0",
   "author": "Master",
-  "description": "Ski map, your run, way to any lift, friends nearby; lifts and snow from the SnowSlope-DEV phone app.",
+  "description": "Where you are, route to a lift and your friend, from the SnowSlope-DEV phone app.",
   "type": "device",
   "usage": "workout",
   "modificationTime": 1796637600,
@@ -14,69 +14,6 @@
   "out": [
     {
       "name": "con"
-    },
-    {
-      "name": "fr"
-    },
-    {
-      "name": "pnav"
-    },
-    {
-      "name": "name"
-    },
-    {
-      "name": "cur"
-    },
-    {
-      "name": "away"
-    },
-    {
-      "name": "ph"
-    },
-    {
-      "name": "lifts"
-    },
-    {
-      "name": "runs"
-    },
-    {
-      "name": "snow"
-    },
-    {
-      "name": "nsnow"
-    },
-    {
-      "name": "temps"
-    },
-    {
-      "name": "link"
-    },
-    {
-      "name": "tgt"
-    },
-    {
-      "name": "navVer"
-    },
-    {
-      "name": "liftNames"
-    },
-    {
-      "name": "hops"
-    },
-    {
-      "name": "liftDist"
-    }
-  ],
-  "in": [
-    {
-      "name": "geo",
-      "source": "/Fusion/Location/GeoCoordinates",
-      "type": "subscribe"
-    },
-    {
-      "name": "hd",
-      "source": "/Fusion/Compass/Heading",
-      "type": "subscribe"
     }
   ]
 }
