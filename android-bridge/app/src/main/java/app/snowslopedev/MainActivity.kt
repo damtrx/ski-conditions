@@ -657,6 +657,9 @@ class MainActivity : Activity() {
         if (list.isEmpty()) box.addView(Ui.text(this, 14f, MUTED).apply {
             text = "Nobody in your groups is sharing their position right now. Friends show up here when they have the app open with map sharing on."
             setPadding(px(24), 0, px(24), px(16)); setLineSpacing(0f, 1.2f) })
+        box.addView(actionRow(R.drawable.ic_people, "Find friends", "Search people by name and send a request") {
+            dlg.dismiss(); startActivity(Intent(this, ChatActivity::class.java).putExtra("find", true))
+        })
         for (f in list) {
             val d = l?.let { val r = FloatArray(1); Location.distanceBetween(it.latitude, it.longitude, f.lat, f.lon, r); r[0] }
             val sub = listOfNotNull(d?.let { if (it >= 1000) "%.1f km".format(it / 1000) else "${(it / 10).toInt() * 10} m" }, f.on.ifBlank { null }, ago(now - f.ts)).joinToString(" · ")

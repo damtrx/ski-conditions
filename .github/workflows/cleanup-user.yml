@@ -1,0 +1,21 @@
+name: Clean up a user (Firebase)
+on:
+  workflow_dispatch:
+    inputs:
+      name: { description: 'Display name of the account', required: true }
+      confirm: { description: 'Type DELETE to really delete (anything else = dry run)', required: false, default: 'no' }
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install firebase-admin==6.5.0
+      - name: Service account
+        env: { SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: |
+          python3 -c "import json,os; k=json.loads(os.environ['SA'].lstrip('﻿')); open(os.environ['RUNNER_TEMP']+'/sa.json','w').write(json.dumps(k))"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - run: python tools/cleanup_user.py
+        env: { NAME: '${{ inputs.name }}', CONFIRM: '${{ inputs.confirm }}' }

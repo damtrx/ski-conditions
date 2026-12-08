@@ -60,6 +60,7 @@ class ChatActivity : Activity() {
         setContentView(root)
         linkCode = codeFrom(intent)
         openCode = intent.getStringExtra("group")?.takeIf { it in Chat.codes(this) }
+        if (intent.getBooleanExtra("find", false)) root.post { newMessage() }   // "Find friends" from the map's Friends sheet
         Chat.signIn(this) { uid ->
             if (uid == null) toast("Couldn't sign in. Check your internet.")
             Chat.restoreGroups(this) { render(); handleLink() }
@@ -70,6 +71,7 @@ class ChatActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra("group")?.takeIf { it in Chat.codes(this) }?.let { openCode = it; render() }
+        if (intent.getBooleanExtra("find", false)) newMessage()
         codeFrom(intent)?.let { linkCode = it; render(); handleLink() }
     }
 
