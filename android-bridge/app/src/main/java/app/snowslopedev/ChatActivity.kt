@@ -651,25 +651,83 @@ class ChatActivity : Activity() {
                         }
                         meta = if (others.size > 1 && !m.pending && read in 1 until others.size) "$meta  read by $read/${others.size}  $tick" else "$meta  $tick"
                         metaCol = col
-                        setOnLongClickListener { showReceipts(m, others); true }
                     }
+                    // long-press any message: react (and, on yours, who has read it)
+                    if (m.id.isNotEmpty() && !m.pending) setOnLongClickListener { reactSheet(code, m, if (mine) others else null); true }
                     addView(Ui.text(this@ChatActivity, 11f, metaCol, 500).apply { text = meta; gravity = Gravity.END; setPadding(0, px(3), 0, 0) },
                         LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }
-                if (mine) list.addView(bubble, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    setMargins(px(56), px(if (grouped) 2 else 6), 0, 0); gravity = Gravity.END
-                }) else list.addView(LinearLayout(this).apply {
-                    gravity = Gravity.TOP
-                    // photo on the first message of a run, a gap the same width on the rest
-                    addView(if (grouped) View(this@ChatActivity) else Ui.avatar(this@ChatActivity, m.name, 32, m.uid),
-                        LinearLayout.LayoutParams(px(32), px(32)).apply { marginEnd = px(8) })
-                    addView(bubble, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-                }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    setMargins(0, px(if (grouped) 2 else 6), px(48), 0); gravity = Gravity.START
-                })
+                val chips = reactionChips(code, m)
+                if (mine) {
+                    list.addView(bubble, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                        setMargins(px(56), px(if (grouped) 2 else 6), 0, 0); gravity = Gravity.END
+                    })
+                    chips?.let { list.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = -px(6); marginEnd = px(8) }) }
+                } else {
+                    list.addView(LinearLayout(this).apply {
+                        gravity = Gravity.TOP
+                        // photo on the first message of a run, a gap the same width on the rest
+                        addView(if (grouped) View(this@ChatActivity) else Ui.avatar(this@ChatActivity, m.name, 32, m.uid),
+                            LinearLayout.LayoutParams(px(32), px(32)).apply { marginEnd = px(8) })
+                        addView(bubble, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                    }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                        setMargins(0, px(if (grouped) 2 else 6), px(48), 0); gravity = Gravity.START
+                    })
+                    chips?.let { list.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.START; topMargin = -px(6); marginStart = px(48) }) }
+                }
                 prev = m
             }
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    /** Reactions under a message: one pill per emoji with its count; mine is highlighted. Tap = who reacted. */
+    private fun reactionChips(code: String, m: Chat.Msg): View? {
+        if (m.reactions.isEmpty()) return null
+        val me = Chat.uid()
+        val counts = m.reactions.values.groupingBy { it }.eachCount().toList().sortedBy { (e, _) -> Chat.REACTIONS.indexOf(e).let { if (it < 0) 99 else it } }
+        return LinearLayout(this).apply {
+            for ((e, n) in counts) {
+                val mineR = m.reactions[me] == e
+                addView(Ui.text(this@ChatActivity, 13f, Ui.ON, 500).apply {
+                    text = if (n > 1) "$e $n" else e; gravity = Gravity.CENTER
+                    background = Ui.pressable(this@ChatActivity, if (mineR) Ui.PRIMARY_C else Ui.SURFACE_TOP, 14, if (mineR) Ui.PRIMARY else Ui.BG)
+                    setPadding(px(8), px(3), px(8), px(3)); isClickable = true
+                    setOnClickListener { whoReacted(code, m) }
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(4) })
+            }
+        }
+    }
+    /** Long-press a message: the reaction bar, plus "Who has read it" on your own messages. */
+    private fun reactSheet(code: String, m: Chat.Msg, receiptsFor: List<String>?) {
+        lateinit var dlg: android.app.Dialog
+        val mineNow = m.reactions[Chat.uid()]
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
+        box.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER; setPadding(px(16), 0, px(16), px(12))
+            for (e in Chat.REACTIONS) addView(Ui.text(this@ChatActivity, 30f).apply {
+                text = e; gravity = Gravity.CENTER
+                background = Ui.pressable(this@ChatActivity, if (e == mineNow) Ui.PRIMARY_C else Color.TRANSPARENT, 28)
+                isClickable = true
+                setOnClickListener {
+                    dlg.dismiss()
+                    Chat.react(code, m.id, if (e == mineNow) null else e) { err -> if (err != null) toast("Couldn't react: $err") }
+                }
+            }, LinearLayout.LayoutParams(px(56), px(56)).apply { setMargins(px(3), 0, px(3), 0) })
+        })
+        if (mineNow != null) box.addView(Ui.row(this, "Remove my reaction", null).apply { isClickable = true; setOnClickListener { dlg.dismiss(); Chat.react(code, m.id, null) } })
+        if (m.reactions.isNotEmpty()) box.addView(Ui.row(this, "Who reacted", m.reactions.size.toString() + (if (m.reactions.size == 1) " person" else " people")).apply { isClickable = true; setOnClickListener { dlg.dismiss(); whoReacted(code, m) } })
+        if (receiptsFor != null) box.addView(Ui.row(this, "Message info", "Who has received and read it").apply { isClickable = true; setOnClickListener { dlg.dismiss(); showReceipts(m, receiptsFor) } })
+        box.addView(Ui.row(this, "Copy text", null).apply { isClickable = true; setOnClickListener {
+            dlg.dismiss(); (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("message", m.text)); toast("Copied") } })
+        dlg = Ui.sheet(this, "React", box); dlg.show()
+    }
+    private fun whoReacted(code: String, m: Chat.Msg) {
+        Chat.names(code, m.reactions.keys.toList()) { names ->
+            val me = Chat.uid()
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16))
+                for ((u, e) in m.reactions) addView(Ui.row(this@ChatActivity, if (u == me) "You" else names[u] ?: "Friend", null, Ui.avatar(this@ChatActivity, names[u] ?: "?", 40, u), e)) }
+            Ui.sheet(this, "Reactions", ScrollView(this).apply { addView(box) }).show()
         }
     }
 

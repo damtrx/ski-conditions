@@ -92,6 +92,12 @@ service cloud.firestore {
                       && get(/databases/$(db)/documents/groups/$(code)).data.get('declined', null) == null
                       && request.resource.data.text is string && request.resource.data.text.size() <= 500
                       && request.resource.data.name is string && request.resource.data.name.size() <= 30;
+        // reactions: members change only their own entry in r (r.<uid> = one short emoji)
+        allow update: if isMember(code)
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r'])
+                      && request.resource.data.r.diff(resource.data.get('r', {})).affectedKeys().hasOnly([request.auth.uid])
+                      && (!(request.auth.uid in request.resource.data.r)
+                          || (request.resource.data.r[request.auth.uid] is string && request.resource.data.r[request.auth.uid].size() <= 8));
       }
       // Read receipts: newest message time each member received (got) and read (read)
       match /reads/{uid} {

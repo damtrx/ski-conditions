@@ -26,7 +26,16 @@ import com.google.firebase.firestore.Query
  */
 object Chat {
     data class Msg(val uid: String, val name: String, val text: String, val ts: Long, val pending: Boolean = false,
-                   val meetLat: Double? = null, val meetLon: Double? = null)
+                   val meetLat: Double? = null, val meetLon: Double? = null, val id: String = "", val reactions: Map<String, String> = emptyMap())
+    /** The reactions offered on messages (one per person per message; tap again to take it back). */
+    val REACTIONS = listOf("👍", "🤘", "☃️", "🌋", "🐠")
+    /** Set (or with null remove) my reaction on a message. */
+    fun react(c: String, msgId: String, emoji: String?, done: (String?) -> Unit = {}) {
+        val u = uid() ?: return done("Not signed in")
+        db().collection("groups").document(c).collection("messages").document(msgId)
+            .update("r.$u", emoji ?: FieldValue.delete())
+            .addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
+    }
     /** Per member: newest message time their phone received (got) and read on the chat screen (read). */
     data class Receipt(val name: String, val got: Long, val read: Long)
     data class Friend(val uid: String, val name: String, val lat: Double, val lon: Double, val ts: Long, val on: String, val st: String = "")
@@ -522,7 +531,8 @@ object Chat {
                 val list = s.documents.mapNotNull { d ->
                     val mt = d.get("meet") as? Map<*, *>
                     Msg(d.getString("uid") ?: return@mapNotNull null, d.getString("name") ?: "?", d.getString("text") ?: "",
-                        d.getLong("ts") ?: 0, d.metadata.hasPendingWrites(), (mt?.get("lat") as? Number)?.toDouble(), (mt?.get("lon") as? Number)?.toDouble())
+                        d.getLong("ts") ?: 0, d.metadata.hasPendingWrites(), (mt?.get("lat") as? Number)?.toDouble(), (mt?.get("lon") as? Number)?.toDouble(),
+                        d.id, (d.get("r") as? Map<*, *>)?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }?.toMap() ?: emptyMap())
                 }.reversed()
                 if (!s.metadata.isFromCache) markGot(ctx, c, list.filter { it.uid != uid() }.maxOfOrNull { it.ts } ?: 0)
                 onMsgs(list)
