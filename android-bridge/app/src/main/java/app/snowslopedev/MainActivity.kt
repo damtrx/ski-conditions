@@ -149,12 +149,8 @@ class MainActivity : Activity() {
         Ui.edgeToEdge(this)
 
         map = MapView(this).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            // Calm the OSM map down (mostly grey, a bit lighter) so the coloured pistes stand out. No API key needed.
-            overlayManager.tilesOverlay.setColorFilter(android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply {
-                setSaturation(0.2f)
-                postConcat(android.graphics.ColorMatrix(floatArrayOf(0.85f, 0f, 0f, 0f, 38f, 0f, 0.85f, 0f, 0f, 38f, 0f, 0f, 0.85f, 0f, 38f, 0f, 0f, 0f, 1f, 0f)))
-            }))
+            // base map: grey OSM, or a Mapbox style when the user added a Mapbox token (☰ › Map style)
+            MapStyles.apply(this@MainActivity, this)
             isTilesScaledToDpi = true
             setMultiTouchControls(true)
             // two-finger rotate
@@ -364,6 +360,7 @@ class MainActivity : Activity() {
         pm.menu.add(0, 4, 3, "Watch link log")
         pm.menu.add(0, 9, 4, if (showNorth()) "Hide north arrow" else "Show north arrow")
         pm.menu.add(0, 11, 0, "Your status bubble")
+        pm.menu.add(0, 13, 3, "Map style")
         pm.menu.add(0, 10, 4, "Check for updates")
         pm.menu.add(0, 5, 4, "About SnowSlope-DEV")
         pm.setOnMenuItemClickListener { item ->
@@ -372,6 +369,7 @@ class MainActivity : Activity() {
                 10 -> Updater.check(this, manual = true)
                 11 -> editStatus()
                 12 -> openWebsite()
+                13 -> pickMapStyle()
                 9 -> { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }
                 4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SnowSlope-DEV " + packageManager.getPackageInfo(packageName, 0).versionName)
@@ -1051,6 +1049,28 @@ class MainActivity : Activity() {
         val on = SkiData.isFav(this, r)
         favBtn.setImageResource(if (on) R.drawable.ic_star else R.drawable.ic_star_border)
         favBtn.imageTintList = android.content.res.ColorStateList.valueOf(if (on) Color.rgb(250, 204, 21) else Ui.MUTED)
+    }
+
+    private fun pickMapStyle() {
+        val cur = MapStyles.current(this)
+        val rows = MapStyles.ALL.map { st -> st.title to (if (st.id == cur.id) "Selected" else if (st.mapbox != null && MapStyles.token(this) == null) "Needs a Mapbox token" else "") }
+        choose("Map style", rows + ("Mapbox token…" to (if (MapStyles.token(this) != null) "Set · tap to change" else "Paste your public token (pk.…)"))) { i ->
+            if (i == MapStyles.ALL.size) { tokenDialog(); return@choose }
+            val st = MapStyles.ALL[i]
+            if (st.mapbox != null && MapStyles.token(this) == null) { tokenDialog { MapStyles.setCurrent(this, st.id); MapStyles.apply(this, map) }; return@choose }
+            MapStyles.setCurrent(this, st.id); MapStyles.apply(this, map)
+        }
+    }
+    private fun tokenDialog(then: () -> Unit = {}) {
+        val f = Ui.field(this, "pk.eyJ…", MapStyles.token(this) ?: "")
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Mapbox token")
+            .setMessage("Create a free account at mapbox.com, copy your default public token (starts with pk.) and paste it here. It stays on this phone.")
+            .setView(FrameLayout(this).apply { setPadding(px(20), px(8), px(20), 0); addView(f) })
+            .setPositiveButton("Save") { _, _ ->
+                val t = f.text.toString().trim()
+                if (!t.startsWith("pk.")) toast("That doesn't look like a public token (pk.…)") else { MapStyles.setToken(this, t); toast("Mapbox token saved"); then() }
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun openWebsite() {
