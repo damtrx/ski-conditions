@@ -141,6 +141,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LiftRadar.cacheDir = cacheDir
         Configuration.getInstance().userAgentValue = "SnowSlope-DEV/0.3 (personal ski map)"
         Configuration.getInstance().osmdroidBasePath = File(filesDir, "osmdroid")
         Configuration.getInstance().osmdroidTileCache = File(cacheDir, "tiles")
@@ -374,7 +375,7 @@ class MainActivity : Activity() {
                 9 -> { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }
                 4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SnowSlope-DEV " + packageManager.getPackageInfo(packageName, 0).versionName)
-                    .setMessage("Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap. Weather: Open-Meteo. Lift status and webcams: skiresort.info.")
+                    .setMessage("Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap. Weather: Open-Meteo. Lift status: the resorts' own sites, LiftRadar (liftradar.eu, CC BY 4.0), Liftie and skiresort.info. Webcams: skiresort.info.")
                     .setPositiveButton("OK", null).show()
             }
             true
@@ -1185,14 +1186,14 @@ class MainActivity : Activity() {
     /** Official names ("Cabin", "Banderitsa 1") vs OpenStreetMap names ("BANSKO - BANDERISHKA POLYANA"): exact, then contained, then by type. */
     private fun matchStatus(e: Element, per: Map<String, String>): Int? {
         val n = normName(e.name)
-        fun v(s: String) = if (s == "open") 1 else 0
-        per.entries.firstOrNull { normName(it.key) == n }?.let { return v(it.value) }
+        fun v(s: String): Int? = when (s) { "open" -> 1; "unknown", "" -> null; else -> 0 }   // "preparation" counts as closed
+        per.entries.firstOrNull { normName(it.key) == n }?.let { return v(it.value) ?: -1 }
         // OSM often has "A, B" or "X - Y": try every part
         val parts = e.name.split(",", " - ", "/").map { normName(it) }.filter { it.length >= 4 }
-        per.entries.firstOrNull { o -> val k = normName(o.key); k.length >= 4 && parts.any { it == k || it.startsWith(k) || k.startsWith(it) } }?.let { return v(it.value) }
-        per.entries.firstOrNull { o -> val k = normName(o.key); k.length >= 5 && (n.contains(k) || k.contains(n)) }?.let { return v(it.value) }
+        per.entries.firstOrNull { o -> val k = normName(o.key); k.length >= 4 && parts.any { it == k || it.startsWith(k) || k.startsWith(it) } }?.let { return v(it.value) ?: -1 }
+        per.entries.firstOrNull { o -> val k = normName(o.key); k.length >= 5 && (n.contains(k) || k.contains(n)) }?.let { return v(it.value) ?: -1 }
         // the only gondola / cabin
-        if (e.isLift && e.kind == "gondola") per.entries.firstOrNull { normName(it.key) in setOf("cabin", "gondola", "kabinkov", "kabina") }?.let { return v(it.value) }
+        if (e.isLift && e.kind == "gondola") per.entries.firstOrNull { normName(it.key) in setOf("cabin", "gondola", "kabinkov", "kabina") }?.let { return v(it.value) ?: -1 }
         return null
     }
 

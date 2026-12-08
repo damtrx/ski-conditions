@@ -311,8 +311,69 @@ object OfficialSites : StatusProvider {
     }
 }
 
-/** Official site first (per lift), then Liftie, then skiresort.info (counts only). */
-val statusProviders: List<StatusProvider> = listOf(OfficialSites, Liftie, SkiresortInfo)
+/**
+ * LiftRadar (liftradar.eu, CC BY 4.0): open lifts/slopes and snow for resorts in AD AT BG CH CZ DE ES FI FR IT NO PL SI SK,
+ * gathered from the resorts' own reports ~3 times a day; per-lift status where the source lists lifts.
+ * The index is read at most once an hour (their request) and cached.
+ */
+object LiftRadar : StatusProvider {
+    private const val BASE = "https://liftradar.eu/json/"
+    var cacheDir: java.io.File? = null
+    private var index: JSONArray? = null
+    private var indexAt = 0L
+
+    @Synchronized private fun index(): JSONArray? {
+        val now = System.currentTimeMillis()
+        if (index != null && now - indexAt < 3600_000L) return index
+        val f = cacheDir?.let { java.io.File(it, "liftradar-index.json") }
+        val txt = if (f != null && f.exists() && now - f.lastModified() < 3600_000L) f.readText()
+                  else try { Http.get(BASE + "index.json").also { t -> f?.writeText(t) } } catch (e: Exception) { f?.takeIf { it.exists() }?.readText() }
+        index = txt?.let { try { JSONObject(it).getJSONArray("resorts") } catch (e: Exception) { null } }
+        indexAt = now
+        return index
+    }
+    private fun norm(s: String) = Translit.toAscii(s).lowercase().replace(Regex("[^a-z0-9]"), "")
+
+    /** The LiftRadar entry for a resort: near it (< 15 km) with a matching name, else the nearest within 4 km. */
+    fun find(r: Resort): JSONObject? {
+        val a = index() ?: return null
+        val n = norm(r.name)
+        var best: JSONObject? = null; var bestScore = Double.MAX_VALUE
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i); val loc = o.optJSONObject("location") ?: continue
+            val d = distanceM(r.lat, r.lon, loc.optDouble("lat"), loc.optDouble("lon"))
+            if (d.isNaN() || d > 15000) continue
+            val names = listOf(o.optString("name")) + (o.optJSONArray("aliases")?.let { al -> List(al.length()) { al.optString(it) } } ?: emptyList())
+            val hit = names.any { val m = norm(it); m.length >= 4 && n.length >= 4 && (m.contains(n) || n.contains(m)) }
+            val score = if (hit) d else if (d < 4000) d + 20000 else continue
+            if (score < bestScore) { bestScore = score; best = o }
+        }
+        return best
+    }
+
+    override fun status(r: Resort): LiveStatus? {
+        val o = find(r) ?: return null
+        if (o.optString("status") == "no_report") return null
+        val lifts = o.optJSONObject("lifts"); val slopes = o.optJSONObject("slopes"); val snow = o.optJSONObject("snow")
+        fun num(j: JSONObject?, k: String): Int? = if (j == null || j.isNull(k) || !j.has(k)) null else j.optDouble(k).roundToInt()
+        // per lift / slope (experimental file, only for some resorts)
+        var perLift: Map<String, String>? = null; var perRun: Map<String, String>? = null
+        try {
+            val d = JSONObject(Http.get(BASE + o.getString("country") + "/" + o.getString("id") + ".details.json"))
+            fun list(k: String): Map<String, String>? = d.optJSONArray(k)?.let { a ->
+                (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("name").isNotBlank() }
+                    .associate { it.optString("name") to it.optString("status", "unknown") } }
+            perLift = list("lifts")?.ifEmpty { null }; perRun = list("slopes")?.ifEmpty { null }
+        } catch (e: Exception) { }
+        return LiveStatus(num(lifts, "open"), num(lifts, "total"), num(slopes, "open"), num(slopes, "total"),
+            num(slopes, "open_km"), num(slopes, "total_km"), num(snow, "mountain_cm"), num(snow, "valley_cm"),
+            "LiftRadar (liftradar.eu)", perLift, perRun)
+    }
+}
+
+/** Official site first (live, per lift), then LiftRadar (Europe), Liftie (mostly N. America), skiresort.info (counts only). */
+val statusProviders: List<StatusProvider> = listOf(OfficialSites, LiftRadar, Liftie, SkiresortInfo)
+
 
 /** Avalanche danger (European 1-5 scale). Returns null when no bulletin covers the resort. */
 data class Avalanche(val level: Int, val trend: Int, val ageHours: Int)
