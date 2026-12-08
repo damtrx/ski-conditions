@@ -15,7 +15,11 @@ jobs:
       - name: Service account
         env: { SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
         run: |
-          python3 -c "import json,os; k=json.loads(os.environ['SA'].lstrip('﻿')); open(os.environ['RUNNER_TEMP']+'/sa.json','w').write(json.dumps(k))"
+          python3 - <<'PY'
+          import json, os
+          t = os.environ["SA"].lstrip("\ufeff").replace("\u00a0", " ").replace("\u201c", '"').replace("\u201d", '"').replace("\u2028", "\n")
+          open(os.environ["RUNNER_TEMP"] + "/sa.json", "w").write(json.dumps(json.loads(t)))
+          PY
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
       - run: python tools/cleanup_user.py
         env: { NAME: '${{ inputs.name }}', CONFIRM: '${{ inputs.confirm }}' }
