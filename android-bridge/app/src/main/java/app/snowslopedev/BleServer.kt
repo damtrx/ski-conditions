@@ -110,6 +110,7 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
     private val events = ArrayDeque<String>()
     private val clock = SimpleDateFormat("HH:mm:ss", Locale.US)
 
+    fun note(e: String) = log(e)
     private fun log(e: String) {
         val line = clock.format(Date()) + " " + e
         synchronized(events) { events.addLast(line); while (events.size > 8) events.removeFirst() }

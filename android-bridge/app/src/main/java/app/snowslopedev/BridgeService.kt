@@ -200,19 +200,20 @@ class BridgeService : Service() {
     }
 
     private fun sendNow() {
-        val c = current() ?: return
         if (ble.watchCount() == 0) return
+        sendFriends(); sendNav()                 // these don't need a resort
+        val c = current() ?: return
         ble.sendChanged(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis()),
             avalanchePacket(aval)))
-        sendNav()
-        sendFriends()
     }
 
     /** Up to 3 nearest friends (seen in the last 30 min) with distance and bearing from you. */
+    private var lastFriendCount = -1
     private fun sendFriends() {
         val loc = here ?: return
         if (ble.watchCount() == 0) return
         val near = Chat.nearest(friends, loc.latitude, loc.longitude).take(3)
+        if (near.size != lastFriendCount) { lastFriendCount = near.size; ble.note("Friends to watch: " + if (near.isEmpty()) "none" else near.joinToString { it.f.name + " " + it.distM.toInt() + " m" }) }
         if (near.isEmpty()) { ble.sendChanged(listOf(Packets.friend(0, 0, 0, 0.0, 0, ""))); return }
         ble.sendChanged(near.mapIndexed { i, n -> Packets.friend(i, near.size, n.distM.toInt(), n.bearing.toDouble(), n.ageMin, n.f.name) })
     }

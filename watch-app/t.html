@@ -95,7 +95,7 @@
           if (hr) setStyle('#k' + hr, 'background-color', '#FF3CF0');
           lastHr = hr;
         }
-        setText('#fname', f ? f[0] : 'NO FRIENDS NEARBY');
+        setText('#fname', f ? f[0] : 'NO FRIENDS');
         setText('#fdist', f ? f[1] : '');
         setText('#fclock', f ? hr + ' O\'CLOCK' + (parseInt(f[3], 10) >= 2 ? '  ' + f[3] + ' MIN AGO' : '') : 'JOIN A GROUP IN THE APP');
         for (i = 1; 3 > i; i++) {
@@ -197,7 +197,7 @@
       <div id="k11" style="top:15.9%;left:31.0%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
       <div id="k12" style="top:11.5%;left:47.5%;width:5%;height:5%;border-radius:50%;background-color:#3A3F4A;"></div>
       <div class="sp-t-s" style="top:24%;left:25%;width:50%;height:7%;text-align:center;color:#888888;">FRIEND</div>
-      <div id="fname" class="sp-t-m" style="top:31%;left:20%;width:60%;height:10%;text-align:center;color:#FF3CF0;">NO FRIENDS NEARBY</div>
+      <div id="fname" class="sp-t-m" style="top:31%;left:12%;width:76%;height:10%;text-align:center;color:#FF3CF0;">NO FRIENDS</div>
       <div id="fdist" class="sp-t-l" style="top:41%;left:22%;width:56%;height:13%;text-align:center;"></div>
       <div id="fclock" class="sp-t-s" style="top:55%;left:20%;width:60%;height:7%;text-align:center;color:#888888;"></div>
       <div id="fo1" class="sp-t-s" style="top:85%;left:18%;width:64%;height:6%;text-align:center;"></div>
