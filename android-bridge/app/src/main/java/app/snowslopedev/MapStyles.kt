@@ -8,14 +8,28 @@ import org.osmdroid.views.MapView
 
 /** Base map: grey OpenStreetMap (no key) or Mapbox raster styles (needs the user's public token "pk.…"). */
 object MapStyles {
-    data class Style(val id: String, val title: String, val mapbox: String?)
+    /**
+     * [mapbox] = Mapbox style id (needs the build's token), else OpenStreetMap tiles recoloured with [filter].
+     * [swatch] = land, water, accent colours for the picker preview. [style3d] = Mapbox style for the 3D map.
+     */
+    data class Style(val id: String, val title: String, val sub: String, val mapbox: String?, val filter: String?, val swatch: IntArray, val style3d: String = "mapbox/outdoors-v12")
+    private fun c(hex: String) = android.graphics.Color.parseColor(hex)
     val ALL = listOf(
-        Style("osm", "OpenStreetMap (grey)", null),
-        Style("outdoors", "Mapbox Outdoors · terrain, contours", "mapbox/outdoors-v12"),
-        Style("satellite", "Mapbox Satellite", "mapbox/satellite-streets-v12"),
-        Style("light", "Mapbox Light", "mapbox/light-v11"),
-        Style("dark", "Mapbox Dark", "mapbox/dark-v11"),
+        Style("osm", "Soft grey", "Calm, pistes stand out", null, "grey", intArrayOf(c("#D9D9D6"), c("#B9C4CC"), c("#9AA19A"))),
+        Style("osm-classic", "Classic", "OpenStreetMap colours", null, null, intArrayOf(c("#F2EFE9"), c("#AAD3DF"), c("#ADD19E"))),
+        Style("osm-night", "Night", "Dark map, easy on the eyes", null, "night", intArrayOf(c("#1E232B"), c("#2C3B4C"), c("#3A4250")), "mapbox/dark-v11"),
+        Style("osm-snow", "Snow", "Bright white, high contrast", null, "snow", intArrayOf(c("#FAFBFC"), c("#DCE6EE"), c("#C9CFD6")), "mapbox/light-v11"),
+        Style("osm-warm", "Warm", "Sepia, old-map look", null, "warm", intArrayOf(c("#EDE0C8"), c("#C9BFA6"), c("#B8A27A"))),
+        Style("outdoors", "Outdoors", "Terrain shading, contours", "mapbox/outdoors-v12", null, intArrayOf(c("#E8E4D8"), c("#75CFF0"), c("#C5DDB0"))),
+        Style("streets", "Streets", "Roads and places", "mapbox/streets-v12", null, intArrayOf(c("#F4F3F0"), c("#8CC9F0"), c("#FFD27A")), "mapbox/streets-v12"),
+        Style("light", "Light", "Minimal light grey", "mapbox/light-v11", null, intArrayOf(c("#F4F4F4"), c("#D6DEE3"), c("#E2E2E2")), "mapbox/light-v11"),
+        Style("dark", "Dark", "Minimal dark", "mapbox/dark-v11", null, intArrayOf(c("#343332"), c("#191A1A"), c("#4A4A48")), "mapbox/dark-v11"),
+        Style("satellite", "Satellite", "Photo with labels", "mapbox/satellite-streets-v12", null, intArrayOf(c("#5B6B4A"), c("#2E4057"), c("#E8E8E8")), "mapbox/satellite-streets-v12"),
+        Style("satellite-plain", "Satellite plain", "Photo only", "mapbox/satellite-v9", null, intArrayOf(c("#6B7558"), c("#30455A"), c("#D9D6CC")), "mapbox/satellite-v9"),
+        Style("nav-night", "Navigation night", "Dark blue, bright roads", "mapbox/navigation-night-v1", null, intArrayOf(c("#1C2A3C"), c("#0F1826"), c("#6F8AB0")), "mapbox/navigation-night-v1"),
     )
+    /** Styles the user can pick (Mapbox ones only when the build has a token). */
+    fun available(c: Context) = ALL.filter { it.mapbox == null || token(c) != null }
     private fun prefs(c: Context) = c.getSharedPreferences("ui", 0)
     /** Baked in by the build (CI variable MAPBOX_TOKEN); there is no token setting in the app. */
     fun token(@Suppress("UNUSED_PARAMETER") c: Context): String? = BuildConfig.MAPBOX_TOKEN.takeIf { it.startsWith("pk.") }
@@ -28,7 +42,7 @@ object MapStyles {
             baseUrl + MapTileIndex.getZoom(i) + "/" + MapTileIndex.getX(i) + "/" + MapTileIndex.getY(i) + "@2x?access_token=" + token
     }
 
-    /** Apply the chosen style; OSM gets the calm grey filter so pistes stand out, Mapbox keeps its own colours. */
+    /** Apply the chosen style; OSM tiles get the style's colour filter, Mapbox keeps its own colours. */
     fun apply(c: Context, map: MapView) {
         val s = current(c); val t = token(c)
         if (s.mapbox != null && t != null) {
@@ -36,11 +50,20 @@ object MapStyles {
             map.overlayManager.tilesOverlay.setColorFilter(null)
         } else {
             map.setTileSource(TileSourceFactory.MAPNIK)
-            map.overlayManager.tilesOverlay.setColorFilter(android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply {
-                setSaturation(0.2f)
-                postConcat(android.graphics.ColorMatrix(floatArrayOf(0.85f, 0f, 0f, 0f, 38f, 0f, 0.85f, 0f, 0f, 38f, 0f, 0f, 0.85f, 0f, 38f, 0f, 0f, 0f, 1f, 0f)))
-            }))
+            map.overlayManager.tilesOverlay.setColorFilter(filter(s.filter))
         }
         map.invalidate()
+    }
+    private fun filter(kind: String?): android.graphics.ColorFilter? {
+        val m = android.graphics.ColorMatrix()
+        when (kind) {
+            "grey" -> { m.setSaturation(0.2f); m.postConcat(android.graphics.ColorMatrix(floatArrayOf(0.85f, 0f, 0f, 0f, 38f, 0f, 0.85f, 0f, 0f, 38f, 0f, 0f, 0.85f, 0f, 38f, 0f, 0f, 0f, 1f, 0f))) }
+            // invert brightness, keep a hint of colour, then a cool blue tint
+            "night" -> { m.setSaturation(0.25f); m.postConcat(android.graphics.ColorMatrix(floatArrayOf(-0.78f, 0f, 0f, 0f, 222f, 0f, -0.76f, 0f, 0f, 224f, 0f, 0f, -0.72f, 0f, 232f, 0f, 0f, 0f, 1f, 0f))) }
+            "snow" -> { m.setSaturation(0.05f); m.postConcat(android.graphics.ColorMatrix(floatArrayOf(0.6f, 0f, 0f, 0f, 105f, 0f, 0.6f, 0f, 0f, 107f, 0f, 0f, 0.6f, 0f, 110f, 0f, 0f, 0f, 1f, 0f))) }
+            "warm" -> { m.setSaturation(0f); m.postConcat(android.graphics.ColorMatrix(floatArrayOf(0.95f, 0f, 0f, 0f, 30f, 0f, 0.85f, 0f, 0f, 22f, 0f, 0f, 0.68f, 0f, 10f, 0f, 0f, 0f, 1f, 0f))) }
+            else -> return null
+        }
+        return android.graphics.ColorMatrixColorFilter(m)
     }
 }

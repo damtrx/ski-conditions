@@ -106,7 +106,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         mapView.mapboxMap.setCamera(CameraOptions.Builder().center(Point.fromLngLat(r?.lon ?: 23.45, r?.lat ?: 41.8))
             .zoom(13.2).pitch(62.0).bearing(-15.0).build())
 
-        mapView.mapboxMap.loadStyle(Style.OUTDOORS) { style ->
+        mapView.mapboxMap.loadStyle("mapbox://styles/" + MapStyles.current(this).style3d) { style ->
             styleReady = style
             // 3D terrain
             style.addSource(rasterDemSource("dem") { url("mapbox://mapbox.mapbox-terrain-dem-v1"); tileSize(514) })

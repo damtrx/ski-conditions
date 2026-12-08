@@ -430,7 +430,7 @@ class MainActivity : Activity() {
         box.addView(actionRow(R.drawable.ic_chat, "Always-on message listener", if (MessageService.enabled(this)) "On · backup if push notifications don't arrive" else "Off · push notifications are used") {
             go { MessageService.setEnabled(this, !MessageService.enabled(this)); toast(if (MessageService.enabled(this)) "Listener on" else "Listener off") }() })
         header("Map")
-        box.addView(actionRow(R.drawable.ic_layers, "Map style", MapStyles.current(this).title) { go { pickMapStyle() }() })
+        box.addView(actionRow(R.drawable.ic_layers, "Map colours", MapStyles.current(this).title) { go { pickMapStyle() }() })
         box.addView(actionRow(R.drawable.ic_terrain, "3D map", "Mapbox terrain, pistes and friends") { go { startActivity(Intent(this, Map3DActivity::class.java)) }() })
         box.addView(actionRow(R.drawable.ic_near_me, if (showNorth()) "Hide north arrow" else "Show north arrow", null) {
             go { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }() })
@@ -1348,13 +1348,42 @@ class MainActivity : Activity() {
         favBtn.imageTintList = android.content.res.ColorStateList.valueOf(if (on) Color.rgb(250, 204, 21) else Ui.MUTED)
     }
 
+    /** Map colours: a grid of preview cards; tap one to switch at once. */
     private fun pickMapStyle() {
         val cur = MapStyles.current(this)
-        val rows = MapStyles.ALL.map { st -> st.title to (if (st.id == cur.id) "Selected" else "") }
-        choose("Map style", rows) { i ->
-            val st = MapStyles.ALL[i]
-            MapStyles.setCurrent(this, st.id); MapStyles.apply(this, map)
+        lateinit var dlg: android.app.Dialog
+        val grid = android.widget.GridLayout(this).apply { columnCount = 2; setPadding(px(16), 0, px(16), px(20)) }
+        for (st in MapStyles.available(this)) {
+            val sel = st.id == cur.id
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(px(10), px(10), px(10), px(12))
+                background = Ui.pressable(this@MainActivity, if (sel) Ui.PRIMARY_C else Ui.SURFACE_HI, 16, if (sel) Ui.PRIMARY else 0)
+                isClickable = true
+                setOnClickListener { dlg.dismiss(); MapStyles.setCurrent(this@MainActivity, st.id); MapStyles.apply(this@MainActivity, map); toast("Map: ${st.title}") }
+                // preview: land with a lake and a piste-coloured stripe
+                addView(object : View(this@MainActivity) {
+                    val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                    override fun onDraw(cv: android.graphics.Canvas) {
+                        val w = width.toFloat(); val h = height.toFloat(); val r = px(10).toFloat()
+                        val clip = android.graphics.Path().apply { addRoundRect(0f, 0f, w, h, r, r, android.graphics.Path.Direction.CW) }
+                        cv.save(); cv.clipPath(clip)
+                        pt.style = android.graphics.Paint.Style.FILL; pt.color = st.swatch[0]; cv.drawRect(0f, 0f, w, h, pt)
+                        pt.color = st.swatch[2]; cv.drawCircle(w * 0.18f, h * 0.2f, h * 0.55f, pt)
+                        pt.color = st.swatch[1]; cv.drawOval(w * 0.55f, h * 0.5f, w * 1.1f, h * 1.2f, pt)
+                        pt.style = android.graphics.Paint.Style.STROKE; pt.strokeWidth = px(4).toFloat(); pt.strokeCap = android.graphics.Paint.Cap.ROUND
+                        pt.color = Color.rgb(20, 90, 255); cv.drawLine(w * 0.1f, h * 0.85f, w * 0.45f, h * 0.15f, pt)
+                        pt.color = Color.rgb(235, 30, 45); cv.drawLine(w * 0.35f, h * 0.9f, w * 0.7f, h * 0.25f, pt)
+                        cv.restore()
+                    }
+                }, LinearLayout.LayoutParams(MATCH_PARENT, px(64)))
+                addView(Ui.text(this@MainActivity, 14f, if (sel) Ui.ON_PRIMARY_C else Ui.ON, 500).apply { text = st.title; setPadding(px(2), px(8), 0, 0); maxLines = 1 })
+                addView(Ui.text(this@MainActivity, 12f, Ui.MUTED).apply { text = if (sel) "Selected" else st.sub; setPadding(px(2), px(2), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            }
+            grid.addView(card, android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED), android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)).apply {
+                width = 0; setMargins(px(4), px(4), px(4), px(4))
+            })
         }
+        dlg = Ui.sheet(this, "Map colours", android.widget.ScrollView(this).apply { addView(grid) }, tall = true); dlg.show()
     }
     private fun openWebsite() {
         val r = resort?.resort ?: run { toast("Pick a resort first"); return }
