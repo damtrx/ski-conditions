@@ -604,7 +604,7 @@ class ChatActivity : Activity() {
             Chat.listenMessages(this, code) { msgs ->
                 lastMsgs = msgs; drawMsgs?.invoke()
                 // senders' current names (old messages keep the name they were sent with, e.g. "Skier")
-                val unknown = msgs.map { it.uid }.distinct().filter { it != me && it !in Chat.nameCache && it !in askedNames }
+                val unknown = msgs.map { it.uid }.distinct().filter { it != me && !Chat.nameCache.containsKey(it) && it !in askedNames }
                 if (unknown.isNotEmpty()) { askedNames += unknown; Chat.names(code, unknown) { if (it.isNotEmpty()) drawMsgs?.invoke() } }
             }
         drawMsgs = {

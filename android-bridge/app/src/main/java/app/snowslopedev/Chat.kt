@@ -28,7 +28,7 @@ object Chat {
     data class Msg(val uid: String, val name: String, val text: String, val ts: Long, val pending: Boolean = false,
                    val meetLat: Double? = null, val meetLon: Double? = null, val id: String = "", val reactions: Map<String, String> = emptyMap())
     /** The reactions offered on messages (one per person per message; tap again to take it back). */
-    val REACTIONS = listOf("👍", "🤘", "☃️", "🌋", "🐠")
+    val REACTIONS = listOf("👍", "🪨", "☃️", "🌋", "🐠")
     /** Set (or with null remove) my reaction on a message. */
     fun react(c: String, msgId: String, emoji: String?, done: (String?) -> Unit = {}) {
         val u = uid() ?: return done("Not signed in")
