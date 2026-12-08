@@ -351,38 +351,42 @@ class MainActivity : Activity() {
         if (linkWanted() && ok && !BridgeService.running) toggleBridge()
     }
 
-    // --- hamburger menu (room for more later) ---
-    private fun openMenu(anchor: View) {
-        val pm = android.widget.PopupMenu(this, anchor)
-        pm.menu.add(0, 7, 0, "Friends & chat")
-        pm.menu.add(0, 8, 0, "14-day snow forecast")
-        pm.menu.add(0, 1, 0, "Ski resorts")
-        pm.menu.add(0, 2, 1, "Route to a lift or run")
-        pm.menu.add(0, 6, 5, "Clear route").isEnabled = target != null
-        pm.menu.add(0, 3, 2, "Webcams").isEnabled = camUrl != null
-        pm.menu.add(0, 12, 2, "Resort website").isEnabled = resort != null
-        pm.menu.add(0, 4, 3, "Watch link log")
-        pm.menu.add(0, 9, 4, if (showNorth()) "Hide north arrow" else "Show north arrow")
-        pm.menu.add(0, 11, 0, "Your status bubble")
-        pm.menu.add(0, 13, 3, "Map style")
-        pm.menu.add(0, 10, 4, "Check for updates")
-        pm.menu.add(0, 5, 4, "About SnowSlope-DEV")
-        pm.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget(); 7 -> startActivity(Intent(this, ChatActivity::class.java)); 8 -> openForecast()
-                10 -> Updater.check(this, manual = true)
-                11 -> editStatus()
-                12 -> openWebsite()
-                13 -> pickMapStyle()
-                9 -> { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }
-                4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SnowSlope-DEV " + packageManager.getPackageInfo(packageName, 0).versionName)
-                    .setMessage("Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap. Weather: Open-Meteo. Lift status: the resorts' own sites, LiftRadar (liftradar.eu, CC BY 4.0), Liftie and skiresort.info. Webcams: skiresort.info.")
-                    .setPositiveButton("OK", null).show()
-            }
-            true
+    // --- hamburger menu: bottom sheet in the app's style ---
+    private fun openMenu(@Suppress("UNUSED_PARAMETER") anchor: View) {
+        lateinit var dlg: android.app.Dialog
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(12)) }
+        fun go(f: () -> Unit) = { dlg.dismiss(); f() }
+        fun header(t: String) = box.addView(Ui.text(this, 13f, Ui.MUTED, 600).apply { text = t.uppercase(); letterSpacing = 0.08f; setPadding(px(24), px(12), px(24), px(4)) })
+        val ver = packageManager.getPackageInfo(packageName, 0).versionName
+        header("Ski")
+        box.addView(actionRow(R.drawable.ic_search, "Ski resorts", resort?.resort?.name?.let { "Now: $it" }) { go { pickResort() }() })
+        box.addView(actionRow(R.drawable.ic_route, "Route to a lift or run", null, resort != null) { go { pickLift() }() })
+        if (target != null) box.addView(actionRow(R.drawable.ic_remove, "Clear route", target?.name, tint = Ui.DANGER) { go { clearTarget() }() })
+        box.addView(actionRow(R.drawable.ic_snow, "14-day snow forecast", null) { go { openForecast() }() })
+        box.addView(actionRow(R.drawable.ic_cam, "Webcams", if (camUrl == null) "None found for this resort" else null, camUrl != null) { go { openWebcams() }() })
+        box.addView(actionRow(R.drawable.ic_web, "Resort website", null, resort != null) { go { openWebsite() }() })
+        header("Friends")
+        box.addView(actionRow(R.drawable.ic_chat, "Friends & chat", null) { go { startActivity(Intent(this, ChatActivity::class.java)) }() })
+        box.addView(actionRow(R.drawable.ic_send, "Your status bubble", Chat.myStatus(this).ifBlank { "Auto" }) { go { editStatus() }() })
+        header("Map")
+        box.addView(actionRow(R.drawable.ic_layers, "Map style", MapStyles.current(this).title) { go { pickMapStyle() }() })
+        box.addView(actionRow(R.drawable.ic_terrain, "3D map", "Mapbox terrain, pistes and friends") { go { startActivity(Intent(this, Map3DActivity::class.java)) }() })
+        box.addView(actionRow(R.drawable.ic_near_me, if (showNorth()) "Hide north arrow" else "Show north arrow", null) {
+            go { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }() })
+        header("App")
+        box.addView(actionRow(R.drawable.ic_more, "Watch link log", null) { go { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }() })
+        box.addView(actionRow(R.drawable.ic_share, "Check for updates", "Installed: $ver") { go { Updater.check(this, manual = true) }() })
+        box.addView(actionRow(R.drawable.ic_eye, "About SnowSlope-DEV", null) { go { showAbout(ver) }() })
+        dlg = Ui.sheet(this, "SnowSlope-DEV", android.widget.ScrollView(this).apply { addView(box) }, tall = true); dlg.show()
+    }
+
+    private fun showAbout(ver: String?) {
+        val t = Ui.text(this, 14f, Ui.MUTED).apply {
+            text = "Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap, © Mapbox. Weather: Open-Meteo. " +
+                "Lift status: the resorts' own sites, LiftRadar (liftradar.eu, CC BY 4.0), Liftie and skiresort.info. Webcams: skiresort.info."
+            setLineSpacing(0f, 1.25f); setPadding(px(24), 0, px(24), px(24))
         }
-        pm.show()
+        Ui.sheet(this, "SnowSlope-DEV $ver", t).show()
     }
 
     /** Camera button + map marker when the resort has a webcam page. */
@@ -1265,15 +1269,41 @@ class MainActivity : Activity() {
         choose("Route to a lift or run", rows) { i -> setTarget(all[i]) }
     }
 
-    /** Tap on a lift: name, route there, and the resort's webcams. */
+    /** Sheet row with a round tinted icon; greyed and inert when disabled. */
+    private fun actionRow(icon: Int, title: String, sub: String?, enabled: Boolean = true, tint: Int = Ui.PRIMARY, f: () -> Unit): View {
+        val lead = FrameLayout(this).apply {
+            background = Ui.shape(this@MainActivity, Ui.SURFACE_TOP, 20)
+            addView(Ui.icon(this@MainActivity, icon, tint).apply { setPadding(px(9), px(9), px(9), px(9)) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        return Ui.row(this, title, sub, lead).apply {
+            if (enabled) { isClickable = true; setOnClickListener { f() } } else alpha = 0.38f
+        }
+    }
+
+    /** Tap on a lift or run: what it is, its status, route there, webcams. Same bottom sheet style as the rest of the app. */
     private fun liftTapped(e: Element) {
         val m = resort ?: return
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle(e.name.ifBlank { if (e.isLift) "Lift" else "Run" })
-            .setMessage(listOf(e.kind.replace('_', ' '), m.resort.name).filter { it.isNotBlank() }.joinToString(" · "))
-            .setPositiveButton("Webcams") { _, _ -> openWebcams(m.resort) }
-            .setNeutralButton("Route here") { _, _ -> setTarget(e) }
-            .setNegativeButton("Close", null).show()
+        val s = liftOpen(e, cond?.status)
+        val col = when (s) { 1 -> Color.rgb(46, 204, 113); 0 -> Color.rgb(239, 68, 68); else -> Color.rgb(120, 126, 138) }
+        val len = m.elements.filter { it.name == e.name && it.kind == e.kind && it.isLift == e.isLift }.sumOf { it.length }.takeIf { e.name != "LIFT" && e.name != "RUN" } ?: e.length
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(12)) }
+        lateinit var dlg: android.app.Dialog
+        // what it is: icon in status colour, type or difficulty, length, status
+        val icon = FrameLayout(this).apply {
+            background = Ui.shape(this@MainActivity, Color.argb(40, Color.red(col), Color.green(col), Color.blue(col)), 20)
+            addView(Ui.icon(this@MainActivity, if (e.isLift) liftIcon(e.kind) else R.drawable.ic_run, if (e.isLift) col else colour(e)).apply { setPadding(px(8), px(8), px(8), px(8)) },
+                FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        val info = Ui.row(this, if (e.isLift) liftType(e) else diffName(e.kind), "%.1f km".format(len / 1000) + " · " + m.resort.name, icon,
+            when (s) { 1 -> "Open"; 0 -> if (e.osmStatus.isNotBlank()) "Out of service" else "Closed"; else -> "Status —" })
+        (info.getChildAt(info.childCount - 1) as? TextView)?.setTextColor(col)
+        box.addView(info)
+        box.addView(View(this).apply { setBackgroundColor(Ui.OUTLINE) }, LinearLayout.LayoutParams(MATCH_PARENT, 1).apply { setMargins(px(24), px(4), px(24), px(4)) })
+        box.addView(actionRow(R.drawable.ic_route, "Route here", "Lifts and runs to get you there") { dlg.dismiss(); setTarget(e) })
+        box.addView(actionRow(R.drawable.ic_cam, "Webcams", "Live cameras at ${m.resort.name}") { dlg.dismiss(); openWebcams(m.resort) })
+        box.addView(actionRow(if (e.isLift) R.drawable.ic_lift_gondola else R.drawable.ic_run, if (e.isLift) "All lifts" else "All slopes", "Open and closed today") { dlg.dismiss(); showStatusList(e.isLift) })
+        val title = if (e.name == "LIFT" || e.name == "RUN") (if (e.isLift) "Unnamed lift" else "Unnamed run") else e.name
+        dlg = Ui.sheet(this, title, box); dlg.show()
     }
 
     private fun openWebcams(r: Resort) {
