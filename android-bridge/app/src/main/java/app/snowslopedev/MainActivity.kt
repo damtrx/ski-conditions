@@ -1161,7 +1161,10 @@ class MainActivity : Activity() {
     }
 
     private fun show(m: ResortMap) {
-        resort = m; renderFav(); graph = SkiGraph(m); current = null; target = null; route = null
+        resort = m; renderFav(); graph = SkiGraph(m);
+        // the watch link follows the resort shown here (it used to keep its own, so the watch could get another one)
+        if (BridgeService.chosen != m.resort) { BridgeService.chosen = m.resort; BridgeService.chosenChanged = true }
+        current = null; target = null; route = null
         forecast = null; renderForecast()
         lastRouteFrom = null; BridgeService.nav = null
         map.overlays.removeAll { it is Polyline }
