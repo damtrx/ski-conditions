@@ -21,7 +21,7 @@ object MapStyles {
     fun token(c: Context): String? = prefs(c).getString("mapbox_token", null)?.takeIf { it.startsWith("pk.") }
         ?: BuildConfig.MAPBOX_TOKEN.takeIf { it.startsWith("pk.") }
     fun setToken(c: Context, t: String) = prefs(c).edit().putString("mapbox_token", t.trim()).apply()
-    fun current(c: Context): Style = ALL.find { it.id == prefs(c).getString("map_style", "osm") }?.takeIf { it.mapbox == null || token(c) != null } ?: ALL[0]
+    fun current(c: Context): Style = ALL.find { it.id == prefs(c).getString("map_style", "outdoors") }?.takeIf { it.mapbox == null || token(c) != null } ?: ALL[0]
     fun setCurrent(c: Context, id: String) = prefs(c).edit().putString("map_style", id).apply()
 
     private class Mapbox(style: String, private val token: String) :
