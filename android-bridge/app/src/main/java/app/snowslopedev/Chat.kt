@@ -445,7 +445,7 @@ object Chat {
         @Suppress("UNCHECKED_CAST") val acc = (d.get("accepted") as? List<String>)?.joinToString(",")
         val decl = d.getString("declined")
         val changed = isNew || p.getString("dmacc_$c", null) != acc || p.getString("dmdecl_$c", null) != decl
-        p.edit().putString("dm_$c", peer).putString("gname_$c", names[peer] ?: p.getString("gname_$c", null) ?: "Friend")
+        p.edit().putString("dm_$c", peer).putString("gname_$c", nameCache[peer] ?: names[peer]?.takeIf { it.isNotBlank() && it != "Skier" } ?: p.getString("gname_$c", null) ?: names[peer] ?: "Friend")
             .putString("dmacc_$c", acc).putString("dmdecl_$c", decl)
             .apply { if (isNew) putBoolean("hide_$c", true) }.apply()
         if (isNew) saveCodes(ctx, codes(ctx) + c)
