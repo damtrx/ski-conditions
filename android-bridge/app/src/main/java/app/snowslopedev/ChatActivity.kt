@@ -325,6 +325,13 @@ class ChatActivity : Activity() {
                else SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(ts))
     }
 
+    private fun confirmRemoveFriend(who: String, name: String) {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Remove $name?")
+            .setMessage("Your private chat is deleted for both of you. $name won't show on your map or watch (also in shared groups) and can't send you message requests. Undo in ☰ › Removed friends.")
+            .setPositiveButton("Remove") { _, _ -> Chat.removeFriend(this, who, name) { toast("$name removed"); openCode = null; render() } }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     private fun confirmLeave(code: String) {
         val dm = Chat.dmPeer(this, code) != null
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle((if (dm) "Delete chat with " else "Leave ") + Chat.cachedName(this, code) + "?")
@@ -370,6 +377,7 @@ class ChatActivity : Activity() {
             val v = Chat.visible(this, code)
             if (!dm) action(R.drawable.ic_my_location, if (v) "Hide from map and watch" else "Show on map and watch", null) { Chat.setVisible(this, code, !v); render() }
             action(R.drawable.ic_back, if (dm) "Delete chat" else "Leave group", null, Ui.DANGER) { confirmLeave(code) }
+            if (dm) Chat.dmPeer(this, code)?.let { peer -> action(R.drawable.ic_remove, "Remove friend", "Deletes the chat for both and hides them", Ui.DANGER) { confirmRemoveFriend(peer, title) } }
             if (isOwner && !dm) action(R.drawable.ic_remove, "Delete group for everyone", "Everyone is removed and notified", Ui.DANGER) {
                 AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete $title for everyone?")
                     .setMessage("All members are removed and get a notification. This can't be undone.")
@@ -459,6 +467,7 @@ class ChatActivity : Activity() {
 
     /** Find someone by name and send a message request (they accept before you chat, like WhatsApp). */
     private fun newMessage(addTo: String? = null) {
+        Chat.removed(this)   // leaves removed friends out of the search
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val field = Ui.field(this, "Search people by name")
         lateinit var dlg: android.app.Dialog
@@ -532,10 +541,12 @@ class ChatActivity : Activity() {
             pm.menu.add(0, 3, 2, "Leave group")
             if (Chat.dmPeer(this, code) == null) pm.menu.add(0, 4, 3, "Change group photo")
             if (Chat.dmPeer(this, code) == null) pm.menu.add(0, 5, 0, "Members")
+            if (Chat.dmPeer(this, code) != null) pm.menu.add(0, 6, 4, "Remove friend")
             pm.setOnMenuItemClickListener {
                 when (it.itemId) {
                     4 -> pickPhoto(code)
                     5 -> membersSheet(code)
+                    6 -> Chat.dmPeer(this, code)?.let { peer -> confirmRemoveFriend(peer, Chat.cachedName(this, code)) }
                     1 -> { Chat.setVisible(this, code, !Chat.visible(this, code)); render() }
                     2 -> Chat.inviteToken(code) { t -> (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("code", t)); toast("Code copied") }
                     3 -> confirmLeave(code)

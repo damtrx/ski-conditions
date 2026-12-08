@@ -74,12 +74,36 @@ object Chat {
         if (!findable(ctx) || n == "Skier") { ref.delete(); return }
         ref.set(mapOf("name" to n, "q" to Translit.toAscii(n).lowercase(), "ts" to System.currentTimeMillis()))
     }
+    /** Set by the app (removed friends), so search can leave them out. */
+    var removedCache: Set<String> = emptySet()
     fun searchPeople(q: String, done: (List<Person>) -> Unit) {
         val s = Translit.toAscii(q.trim()).lowercase()
         if (s.length < 2) { done(emptyList()); return }
         db().collection("people").orderBy("q").startAt(s).endAt(s + "\uf8ff").limit(25).get()
-            .addOnSuccessListener { r -> done(r.documents.filter { it.id != uid() }.map { Person(it.id, it.getString("name") ?: "?") }) }
+            .addOnSuccessListener { r -> done(r.documents.filter { it.id != uid() && it.id !in removedCache }.map { Person(it.id, it.getString("name") ?: "?") }) }
             .addOnFailureListener { done(emptyList()) }
+    }
+    // ---- removed friends: hidden from map, watch, search and message requests; private chat deleted ----
+    fun removed(ctx: Context): Map<String, String> = prefs(ctx).getString("removed", "")!!.split("\n").filter { "\t" in it }
+        .associate { it.substringBefore("\t") to it.substringAfter("\t") }.also { removedCache = it.keys }
+    private fun saveRemoved(ctx: Context, m: Map<String, String>) {
+        prefs(ctx).edit().putString("removed", m.entries.joinToString("\n") { it.key + "\t" + it.value.replace("\n", " ").replace("\t", " ") }).apply()
+        uid()?.let { u -> db().collection("users").document(u).set(mapOf("removed" to m.keys.toList()), com.google.firebase.firestore.SetOptions.merge()) }
+    }
+    fun isRemoved(ctx: Context, who: String) = who in removed(ctx)
+    fun removeFriend(ctx: Context, who: String, name: String, done: (String?) -> Unit) {
+        val me = uid() ?: return done("Not signed in")
+        saveRemoved(ctx, removed(ctx) + (who to name))
+        if (watchFriend(ctx) == who) setWatchFriend(ctx, null)
+        val c = dmCode(me, who)
+        prefs(ctx).edit().putBoolean("dmgone_$c", true).apply()
+        if (c in codes(ctx)) { saveCodes(ctx, codes(ctx) - c); syncMyGroups(ctx) }
+        // the private chat goes for both of you
+        db().collection("groups").document(c).delete().addOnCompleteListener { done(null) }
+    }
+    fun undoRemove(ctx: Context, who: String) {
+        saveRemoved(ctx, removed(ctx) - who)
+        uid()?.let { prefs(ctx).edit().remove("dmgone_" + dmCode(it, who)).apply() }
     }
     fun sharing(ctx: Context) = prefs(ctx).getBoolean("share", true)
     fun setSharing(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("share", on).apply()
@@ -131,7 +155,7 @@ object Chat {
     /** Your group list in users/{uid}, so a Google sign-in on a new phone brings the groups back. */
     private fun syncMyGroups(ctx: Context) {
         val u = uid() ?: return
-        db().collection("users").document(u).set(mapOf("groups" to codes(ctx), "name" to myName(ctx)))
+        db().collection("users").document(u).set(mapOf("groups" to codes(ctx), "name" to myName(ctx)), com.google.firebase.firestore.SetOptions.merge())
     }
     fun restoreGroups(ctx: Context, done: () -> Unit) {
         val u = uid() ?: return done()
@@ -353,6 +377,7 @@ object Chat {
         @Suppress("UNCHECKED_CAST") val names = (d.get("names") as? Map<String, String>) ?: emptyMap()
         val p = prefs(ctx)
         if (p.getBoolean("dmgone_$c", false)) return false        // you declined it
+        if (isRemoved(ctx, peer)) return false                      // you removed this person
         val isNew = c !in codes(ctx)
         @Suppress("UNCHECKED_CAST") val acc = (d.get("accepted") as? List<String>)?.joinToString(",")
         val decl = d.getString("declined")
@@ -520,8 +545,9 @@ object Chat {
             db().collection("groups").document(c).collection("pos").addSnapshotListener { s, _ ->
                 if (s == null) return@addSnapshotListener
                 val me = uid()
+                val gone = removed(ctx).keys
                 per[c] = s.documents.mapNotNull { d ->
-                    if (d.id == me) return@mapNotNull null
+                    if (d.id == me || d.id in gone) return@mapNotNull null
                     Friend(d.id, d.getString("name") ?: "?", d.getDouble("lat") ?: return@mapNotNull null,
                         d.getDouble("lon") ?: return@mapNotNull null, d.getLong("ts") ?: 0, d.getString("on") ?: "", d.getString("st") ?: "")
                 }

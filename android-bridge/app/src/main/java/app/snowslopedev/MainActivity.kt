@@ -429,6 +429,7 @@ class MainActivity : Activity() {
         header("Friends")
         box.addView(actionRow(R.drawable.ic_near_me, "Friends on the map", friendList.size.let { if (it == 0) "Nobody sharing right now" else "$it sharing their position" }) { go { friendsSheet() }() })
         box.addView(actionRow(R.drawable.ic_chat, "Friends & chat", null) { go { startActivity(Intent(this, ChatActivity::class.java)) }() })
+        if (Chat.removed(this).isNotEmpty()) box.addView(actionRow(R.drawable.ic_remove, "Removed friends", "${Chat.removed(this).size} · tap to undo") { go { removedSheet() }() })
         box.addView(actionRow(R.drawable.ic_send, "Your status bubble", Chat.myStatus(this).ifBlank { "Auto" }) { go { editStatus() }() })
         box.addView(actionRow(R.drawable.ic_chat, "Always-on message listener", if (MessageService.enabled(this)) "On · backup if push notifications don't arrive" else "Off · push notifications are used") {
             go { MessageService.setEnabled(this, !MessageService.enabled(this)); toast(if (MessageService.enabled(this)) "Listener on" else "Listener off") }() })
@@ -798,6 +799,7 @@ class MainActivity : Activity() {
             val sub = listOfNotNull(d?.let { if (it >= 1000) "%.1f km".format(it / 1000) else "${(it / 10).toInt() * 10} m" }, f.on.ifBlank { null }, ago(now - f.ts)).joinToString(" · ")
             val row = Ui.row(this, f.name, sub, Ui.avatar(this, f.name, 40, f.uid))
             row.isClickable = true; row.setOnClickListener { dlg.dismiss(); focusOn(f.lat, f.lon) }
+            if (f.uid != Chat.TEST_UID) row.setOnLongClickListener { dlg.dismiss(); confirmRemoveFriend(f.uid, f.name); true }
             fun small(icon: Int, cb: () -> Unit) = Ui.icon(this, icon, Ui.PRIMARY).apply {
                 setPadding(px(10), px(10), px(10), px(10)); background = Ui.pressable(this@MainActivity, Ui.SURFACE_TOP, 20); isClickable = true; setOnClickListener { cb() }
             }
@@ -897,8 +899,31 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
         col.addView(Ui.button(this, "Route to ${f.name}", 1) { dlg.dismiss(); routeToFriend(f) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
-        col.addView(Ui.button(this, "Show on map", 1) { dlg.dismiss(); focusOn(f.lat, f.lon) })
+        col.addView(Ui.button(this, "Show on map", 1) { dlg.dismiss(); focusOn(f.lat, f.lon) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
+        if (f.uid != Chat.TEST_UID) col.addView(Ui.button(this, "Remove friend", 2) { dlg.dismiss(); confirmRemoveFriend(f.uid, f.name) })
         dlg = Ui.sheet(this, f.name, col); dlg.show()
+    }
+
+    private fun confirmRemoveFriend(who: String, name: String) {
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Remove $name?")
+            .setMessage("Your private chat is deleted for both of you. $name won't show on your map or watch (also in shared groups) and can't send you message requests. Undo in ☰ › Removed friends.")
+            .setPositiveButton("Remove") { _, _ ->
+                Chat.removeFriend(this, who, name) { toast("$name removed") }
+                if (target?.kind == "friend" && followUid == who) clearTarget()
+                BridgeService.pushFriends(); showFriends()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    /** People you removed, with undo. */
+    private fun removedSheet() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
+        lateinit var dlg: android.app.Dialog
+        val list = Chat.removed(this)
+        if (list.isEmpty()) box.addView(Ui.text(this, 14f, MUTED).apply { text = "Nobody removed."; setPadding(px(24), 0, px(24), px(8)) })
+        for ((u, n) in list) box.addView(Ui.row(this, n, "Hidden from map, watch and search", Ui.avatar(this, n, 40, u)).apply {
+            addView(pill("Undo", ACCENT) { Chat.undoRemove(this@MainActivity, u); toast("$n is back"); dlg.dismiss(); showFriends(); BridgeService.pushFriends() })
+        })
+        dlg = Ui.sheet(this, "Removed friends", android.widget.ScrollView(this).apply { addView(box) }); dlg.show()
     }
 
     private fun ago(ms: Long): String { val m = ms / 60000; return when { m < 2 -> "just now"; m < 60 -> "$m min ago"; else -> "${m / 60} h ${m % 60} min ago" } }

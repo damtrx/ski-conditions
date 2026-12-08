@@ -82,7 +82,9 @@ service cloud.firestore {
                            || (modOf(resource.data) == request.auth.uid && request.resource.data.mod in request.resource.data.members))));
 
       // The owner can delete the whole group (everyone gets a notification); private chats can't be deleted this way.
-      allow delete: if signedIn() && resource.data.get('dm', false) != true && modOf(resource.data) == request.auth.uid;
+      allow delete: if signedIn() && ((resource.data.get('dm', false) != true && modOf(resource.data) == request.auth.uid)
+                                      // a private chat: either person (remove friend)
+                                      || (resource.data.get('dm', false) == true && request.auth.uid in resource.data.members));
 
       match /messages/{m} {
         allow read: if isMember(code);
