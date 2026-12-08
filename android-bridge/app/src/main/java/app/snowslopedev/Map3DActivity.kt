@@ -49,7 +49,7 @@ import java.util.concurrent.Executors
 
 /**
  * The Mapbox map: Outdoors style with 3D terrain, pistes and lifts, you (blue dot with accuracy ring and heading),
- * friends with photo, name and status bubble. Needs the user's public Mapbox token (☰ › Map style › Mapbox token).
+ * friends with photo, name and status bubble. Mapbox token is built in (CI variable MAPBOX_TOKEN).
  */
 class Map3DActivity : androidx.activity.ComponentActivity() {
     private lateinit var mapView: MapView
@@ -64,7 +64,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val token = MapStyles.token(this)
-        if (token == null) { toast("Add your Mapbox token first: ☰ › Map style › Mapbox token"); finish(); return }
+        if (token == null) { toast("This build has no Mapbox token"); finish(); return }
         MapboxOptions.accessToken = token
         Ui.edgeToEdge(this)
         mapView = MapView(this)

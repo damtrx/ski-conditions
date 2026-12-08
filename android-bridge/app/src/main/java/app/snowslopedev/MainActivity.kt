@@ -150,7 +150,7 @@ class MainActivity : Activity() {
         Ui.edgeToEdge(this)
 
         map = MapView(this).apply {
-            // base map: grey OSM, or a Mapbox style when the user added a Mapbox token (☰ › Map style)
+            // base map: grey OSM, or a Mapbox style (token built in by CI)
             MapStyles.apply(this@MainActivity, this)
             isTilesScaledToDpi = true
             setMultiTouchControls(true)
@@ -198,8 +198,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             addView(northBtn)
             addView(fab(R.drawable.ic_terrain) {
-                if (MapStyles.token(this@MainActivity) == null) tokenDialog { startActivity(Intent(this@MainActivity, Map3DActivity::class.java)) }
-                else startActivity(Intent(this@MainActivity, Map3DActivity::class.java))
+                startActivity(Intent(this@MainActivity, Map3DActivity::class.java))
             })
             addView(fab(R.drawable.ic_layers) { if (wx.layer == null) setWxLayer(WeatherLayer.Layer.WIND) else setWxLayer(null) })
             addView(fab(R.drawable.ic_my_location) { here?.let { focusOn(it.latitude, it.longitude) } ?: toast("Waiting for GPS") })
@@ -1058,26 +1057,12 @@ class MainActivity : Activity() {
 
     private fun pickMapStyle() {
         val cur = MapStyles.current(this)
-        val rows = MapStyles.ALL.map { st -> st.title to (if (st.id == cur.id) "Selected" else if (st.mapbox != null && MapStyles.token(this) == null) "Needs a Mapbox token" else "") }
-        choose("Map style", rows + ("Mapbox token…" to (if (MapStyles.token(this) != null) "Set · tap to change" else "Paste your public token (pk.…)"))) { i ->
-            if (i == MapStyles.ALL.size) { tokenDialog(); return@choose }
+        val rows = MapStyles.ALL.map { st -> st.title to (if (st.id == cur.id) "Selected" else "") }
+        choose("Map style", rows) { i ->
             val st = MapStyles.ALL[i]
-            if (st.mapbox != null && MapStyles.token(this) == null) { tokenDialog { MapStyles.setCurrent(this, st.id); MapStyles.apply(this, map) }; return@choose }
             MapStyles.setCurrent(this, st.id); MapStyles.apply(this, map)
         }
     }
-    private fun tokenDialog(then: () -> Unit = {}) {
-        val f = Ui.field(this, "pk.eyJ…", MapStyles.token(this) ?: "")
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Mapbox token")
-            .setMessage("Create a free account at mapbox.com, copy your default public token (starts with pk.) and paste it here. It stays on this phone.")
-            .setView(FrameLayout(this).apply { setPadding(px(20), px(8), px(20), 0); addView(f) })
-            .setPositiveButton("Save") { _, _ ->
-                val t = f.text.toString().trim()
-                if (!t.startsWith("pk.")) toast("That doesn't look like a public token (pk.…)") else { MapStyles.setToken(this, t); toast("Mapbox token saved"); then() }
-            }
-            .setNegativeButton("Cancel", null).show()
-    }
-
     private fun openWebsite() {
         val r = resort?.resort ?: run { toast("Pick a resort first"); return }
         val url = SkiData.website(r) ?: run {
