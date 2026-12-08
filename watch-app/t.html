@@ -4,7 +4,14 @@
   onLoad="
     var subs = [];
     var page = 0, PAGES = 4, tgt = 0;
-    function g(n, cb) { $.get('Zapp/{zapp_index}/Output/' + n, cb); }
+    // values come in one subscribed string (all), split into V; $.get on app outputs gave nothing on the watch
+    var V = {}, KEYS = ['name', 'cur', 'away', 'ph', 'lifts', 'runs', 'snow', 'nsnow', 'temps', 'link', 'tgt', 'pnav', 'fr', 'liftNames', 'hops', 'liftDist'];
+    function g(n, cb) { var v = V[n]; if (n === 'link' || n === 'tgt') v = parseInt(v, 10) || 0; cb(v); }
+    function takeAll(s) {
+      var p = ('' + (s || '')).split('~'), i;
+      for (i = 0; KEYS.length > i; i++) { V[KEYS[i]] = p.length > i ? p[i] : ''; }
+      tgt = parseInt(V.tgt, 10) || 0;
+    }
     // Hide by moving off screen: on the watch, setting visibility back to visible did not show elements.
     function vis(id, on, x) { setStyle(id, 'left', on ? (x || '0px') : '2000px'); }
     function showName() {
@@ -96,9 +103,9 @@
     }
     var lastHr = 0;
     function showFriends() {   // page 3: clock ring, the nearest friend's direction lit
-      setText('#fdbg', 'V24 WAIT');   // diag: replaced once the friends value arrives
+      setText('#fdbg', 'V25 WAIT');   // diag: replaced once the friends value arrives
       g('fr', function(v) {
-        setText('#fdbg', 'V24 GOT ' + (typeof v));
+        setText('#fdbg', 'V25 GOT ' + (typeof v));
         v = (v === undefined || v === null) ? '' : '' + v;
         var none = !v || v.charAt(0) === '#', L = none ? [] : v.split(';'), f = L.length ? L[0].split('|') : null, hr = f ? parseInt(f[2], 10) : 0, i;
         if (lastHr !== hr) {
@@ -120,9 +127,9 @@
   "
   onActivate="
     showName(); syncUi();
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/tgt', function() { syncUi(); }));
+
     // one subscription (the watch may limit how many): main.js bumps upd every 2 s
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/upd', function() { showName(); showMap(); showNav(); showFriends(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/all', function(s) { takeAll(s); showName(); showMap(); showNav(); showFriends(); }));
   "
   onDeactivate="
     var i; for (i = 0; subs.length > i; i++) { $.unsubscribe(subs[i]); } subs = [];
@@ -207,7 +214,7 @@
       <div id="fclock" class="sp-t-s" style="top:55%;left:20%;width:60%;height:7%;text-align:center;color:#888888;"></div>
       <div id="fo1" class="sp-t-s" style="top:85%;left:18%;width:64%;height:6%;text-align:center;"></div>
       <div id="fo2" class="sp-t-s" style="top:91%;left:25%;width:50%;height:6%;text-align:center;"></div>
-      <div id="fdbg" class="sp-t-s" style="top:63%;left:10%;width:80%;height:7%;text-align:center;color:#AAAAAA;">V24</div>
+      <div id="fdbg" class="sp-t-s" style="top:63%;left:10%;width:80%;height:7%;text-align:center;color:#AAAAAA;">V25</div>
     </div>
 
     <!-- Phone (SnowSlope-DEV) line: snow / link state, on the conditions page -->

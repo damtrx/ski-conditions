@@ -296,7 +296,13 @@ function evaluate(input, output) {
     navUpdate(phLat, phLon, output);
   }
   friendsOut(input, output);
-  if (tick % 2 === 0) output.upd = tick;   // the template refreshes on this one output
+  if (tick % 2 === 0) {
+    output.upd = tick;
+    // everything the screen needs in one string: on the watch the template only gets values through $.subscribe
+    // (its $.get on our outputs returned nothing), and the tick at the end makes it change every time
+    output.all = [output.name, output.cur, output.away, output.ph, output.lifts, output.runs, output.snow, output.nsnow,
+      output.temps, output.link, output.tgt, output.pnav, output.fr, output.liftNames, output.hops, output.liftDist, tick].join('~');
+  }
   // Phone link (SnowSlope-DEV)
   switch (state) {
     case 0: loadExt(1); connection = ext(ble); state = WAIT; break;
