@@ -33,6 +33,7 @@ android {
 
 dependencies {
     implementation("org.osmdroid:osmdroid-android:6.1.18")
+    implementation("com.mapbox.maps:android-ndk27:11.36.1")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth")
