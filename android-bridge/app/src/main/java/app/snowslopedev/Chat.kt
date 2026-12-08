@@ -25,7 +25,8 @@ import com.google.firebase.firestore.Query
  *   groups/{code}/pos/{uid}      {name, lat, lon, ts, on}   (your position, while sharing is on)
  */
 object Chat {
-    data class Msg(val uid: String, val name: String, val text: String, val ts: Long, val pending: Boolean = false)
+    data class Msg(val uid: String, val name: String, val text: String, val ts: Long, val pending: Boolean = false,
+                   val meetLat: Double? = null, val meetLon: Double? = null)
     /** Per member: newest message time their phone received (got) and read on the chat screen (read). */
     data class Receipt(val name: String, val got: Long, val read: Long)
     data class Friend(val uid: String, val name: String, val lat: Double, val lon: Double, val ts: Long, val on: String, val st: String = "")
@@ -237,7 +238,13 @@ object Chat {
     }
     /** Meeting point for the group: everyone sees it on the map and watch and gets a notification. */
     fun setMeet(ctx: Context, c: String, lat: Double, lon: Double, note: String, done: (String?) -> Unit) =
-        upd(c, mapOf("meet" to mapOf("lat" to lat, "lon" to lon, "note" to note.take(60), "by" to myName(ctx), "uid" to (uid() ?: ""), "ts" to System.currentTimeMillis())), done)
+        upd(c, mapOf("meet" to mapOf("lat" to lat, "lon" to lon, "note" to note.take(60), "by" to myName(ctx), "uid" to (uid() ?: ""), "ts" to System.currentTimeMillis()))) { err ->
+            // and a message in the group chat; tapping it routes there
+            if (err == null) uid()?.let { u -> db().collection("groups").document(c).collection("messages").add(mapOf("uid" to u, "name" to myName(ctx),
+                "text" to ("📍 Meeting point" + if (note.isNotBlank()) ": " + note.take(60) else "") + "\nTap for the route", "ts" to System.currentTimeMillis(),
+                "meet" to mapOf("lat" to lat, "lon" to lon))) }
+            done(err)
+        }
     fun clearMeet(c: String, done: (String?) -> Unit) = upd(c, mapOf("meet" to FieldValue.delete()), done)
     data class Meet(val code: String, val group: String, val lat: Double, val lon: Double, val note: String, val by: String, val ts: Long)
     /** Meeting points of the groups shown on the map. */
@@ -419,8 +426,9 @@ object Chat {
             .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, _ ->
                 if (s == null) return@addSnapshotListener
                 val list = s.documents.mapNotNull { d ->
+                    val mt = d.get("meet") as? Map<*, *>
                     Msg(d.getString("uid") ?: return@mapNotNull null, d.getString("name") ?: "?", d.getString("text") ?: "",
-                        d.getLong("ts") ?: 0, d.metadata.hasPendingWrites())
+                        d.getLong("ts") ?: 0, d.metadata.hasPendingWrites(), (mt?.get("lat") as? Number)?.toDouble(), (mt?.get("lon") as? Number)?.toDouble())
                 }.reversed()
                 if (!s.metadata.isFromCache) markGot(ctx, c, list.filter { it.uid != uid() }.maxOfOrNull { it.ts } ?: 0)
                 onMsgs(list)

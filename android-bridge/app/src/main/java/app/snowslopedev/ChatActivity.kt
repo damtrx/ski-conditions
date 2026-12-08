@@ -652,6 +652,13 @@ class ChatActivity : Activity() {
                     setPadding(px(12), px(8), px(12), px(6))
                     if (!mine && !grouped) addView(Ui.text(this@ChatActivity, 12f, Ui.PRIMARY, 600).apply { text = m.name; setPadding(0, 0, 0, px(3)) })
                     addView(Ui.text(this@ChatActivity, 15f, if (mine) Ui.ON_PRIMARY_C else Ui.ON).apply { text = m.text; setLineSpacing(0f, 1.15f) })
+                    if (m.meetLat != null && m.meetLon != null) {   // meeting point: tap for the route
+                        isClickable = true; foreground = Ui.pressable(this@ChatActivity, Color.TRANSPARENT, 18)
+                        setOnClickListener {
+                            startActivity(Intent(this@ChatActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                                .putExtra("routeLat", m.meetLat).putExtra("routeLon", m.meetLon).putExtra("routeName", "📍 " + Chat.cachedName(this@ChatActivity, code)))
+                        }
+                    }
                     // time + ticks: ⏱ sending · ✓ sent · ✓✓ grey on everyone's phone · ✓✓ blue read by everyone
                     var meta = clock.format(Date(m.ts)); var metaCol = Ui.MUTED
                     if (mine) {

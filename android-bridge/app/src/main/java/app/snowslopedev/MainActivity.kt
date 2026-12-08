@@ -500,7 +500,25 @@ class MainActivity : Activity() {
 
     private fun handleMeetIntent(i: Intent?) {
         i?.getStringExtra("pickMeet")?.let { pickMeetFor = it; i.removeExtra("pickMeet"); toast("Press and hold the map where to meet") }
-        i?.getStringExtra("meet")?.let { focusMeet = it; i.removeExtra("meet"); meets.firstOrNull { m -> m.code == it }?.let { m -> focusMeet = null; focusOn(m.lat, m.lon) } }
+        i?.getStringExtra("meet")?.let { focusMeet = it; i.removeExtra("meet"); meets.firstOrNull { m -> m.code == it }?.let { m -> focusMeet = null; routeToMeet(m.lat, m.lon, "📍 " + m.group) } }
+        if (i?.hasExtra("routeLat") == true) {
+            pendingRoute = Triple(i.getDoubleExtra("routeLat", 0.0), i.getDoubleExtra("routeLon", 0.0), i.getStringExtra("routeName") ?: "Meeting point")
+            i.removeExtra("routeLat"); i.removeExtra("routeLon"); runPendingRoute()
+        }
+    }
+
+    private var pendingRoute: Triple<Double, Double, String>? = null
+    /** Route to a meeting point (waits for the first GPS fix). */
+    private fun runPendingRoute() {
+        val r = pendingRoute ?: return
+        if (here == null) { toast("Waiting for GPS, then the route to the meeting point"); return }
+        pendingRoute = null; routeToMeet(r.first, r.second, r.third)
+    }
+    private fun routeToMeet(lat: Double, lon: Double, name: String) {
+        focusOn(lat, lon)
+        if (here == null) { pendingRoute = Triple(lat, lon, name); return }
+        routeToFriend(Chat.Friend("meet", name, lat, lon, System.currentTimeMillis(), ""))
+        followUid = null   // a meeting point doesn't move
     }
 
     /** Long-press on the map: pick the group (moderators only) and an optional note. */
@@ -535,7 +553,14 @@ class MainActivity : Activity() {
             icon = android.graphics.drawable.BitmapDrawable(resources, meetPin(m)); setAnchor(0.5f, 1f)
             setOnMarkerClickListener { _, _ ->
                 focusOn(m.lat, m.lon)
-                toast(listOf("Meet here · ${m.group}", m.note, if (m.by.isNotBlank()) "by ${m.by}" else "").filter { it.isNotBlank() }.joinToString(" · ")); true
+                val box = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
+                lateinit var dlg: android.app.Dialog
+                val far = here?.let { "%.1f km away".format(distanceM(it.latitude, it.longitude, m.lat, m.lon) / 1000) }
+                box.addView(Ui.text(this@MainActivity, 14f, MUTED).apply {
+                    text = listOf(m.note, if (m.by.isNotBlank()) "Set by ${m.by} · " + ago(System.currentTimeMillis() - m.ts) else "", far ?: "").filter { it.isNotBlank() }.joinToString("\n")
+                    setPadding(px(24), 0, px(24), px(8)); setLineSpacing(0f, 1.2f) })
+                box.addView(actionRow(R.drawable.ic_route, "Route to the meeting point", null) { dlg.dismiss(); routeToMeet(m.lat, m.lon, "📍 " + m.group) })
+                dlg = Ui.sheet(this@MainActivity, "📍 Meet here · ${m.group}", box); dlg.show(); true
             }
         }
         map.overlays.addAll(meetMarkers); me?.let { map.overlays.remove(it); map.overlays.add(it) }
@@ -897,7 +922,8 @@ class MainActivity : Activity() {
     }
 
     private fun onLocation(l: Location) {
-        here = l; if (::arrows.isInitialized) arrows.me = GeoPoint(l.latitude, l.longitude)
+        val first = here == null
+        here = l; if (first && pendingRoute != null) main.post { runPendingRoute() }; if (::arrows.isInitialized) arrows.me = GeoPoint(l.latitude, l.longitude)
         if (friendList.isNotEmpty()) renderFriendStrip()
         val p = GeoPoint(l.latitude, l.longitude)
         val m = me ?: MyLocation(dp).also { map.overlays.add(it); me = it; it.onTap = { editStatus() } }
