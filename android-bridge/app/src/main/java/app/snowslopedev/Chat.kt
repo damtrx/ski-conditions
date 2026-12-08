@@ -386,7 +386,32 @@ object Chat {
             .putString("dmacc_$c", acc).putString("dmdecl_$c", decl)
             .apply { if (isNew) putBoolean("hide_$c", true) }.apply()
         if (isNew) saveCodes(ctx, codes(ctx) + c)
+        autoShareDm(ctx, c)
         return changed
+    }
+    /**
+     * Once both sides of a private chat have accepted, share locations with each other automatically (once per chat;
+     * if the user hides it later we leave it hidden). A tip saying where to turn it off is queued for the next screen.
+     */
+    fun autoShareDm(ctx: Context, c: String) {
+        val p = prefs(ctx); val peer = dmPeer(ctx, c) ?: return; val me = uid() ?: return
+        val a = dmAccepted(ctx, c) ?: return
+        if (me !in a || peer !in a || dmDeclined(ctx, c) || p.getBoolean("dmshare_$c", false)) return
+        p.edit().putBoolean("dmshare_$c", true).putBoolean("hide_$c", false).putBoolean("dmsharetip_$c", true).apply()
+    }
+    /** Shows the queued "you're now sharing your location with …" sheets (one per chat, once). */
+    fun showShareTips(a: android.app.Activity) {
+        val p = prefs(a)
+        val c = codes(a).firstOrNull { p.getBoolean("dmsharetip_$it", false) } ?: return
+        p.edit().remove("dmsharetip_$c").apply()
+        if (a.isFinishing) return
+        val n = cachedName(a, c)
+        Ui.ask(a, "📍 Sharing location with $n",
+            "You're chatting now, so you and $n see each other on the map and on the watch." +
+                (if (!sharing(a)) "\n\nYour location sharing is switched off overall, so $n won't see you until you turn on Chats › Share my location." else "") +
+                "\n\nTo stop: open the chat with $n › ⋮ › Hide from map and watch. To stop for everyone: Chats › Share my location.",
+            "OK", cancel = null, neutral = "Stop sharing", onNeutral = { setVisible(a, c, false); android.widget.Toast.makeText(a, "Not sharing with $n", android.widget.Toast.LENGTH_SHORT).show() }) { true }
+            .setOnDismissListener { showShareTips(a) }
     }
     private fun dmAccepted(ctx: Context, c: String): List<String>? = prefs(ctx).getString("dmacc_$c", null)?.split(",")
     /** Someone asked to message you and you haven't accepted yet. */
@@ -397,7 +422,7 @@ object Chat {
     fun acceptDm(ctx: Context, c: String, done: (String?) -> Unit) {
         val me = uid() ?: return done("Not signed in")
         db().collection("groups").document(c).update("accepted", FieldValue.arrayUnion(me))
-            .addOnSuccessListener { prefs(ctx).edit().putString("dmacc_$c", ((dmAccepted(ctx, c) ?: emptyList()) + me).joinToString(",")).apply(); done(null) }
+            .addOnSuccessListener { prefs(ctx).edit().putString("dmacc_$c", ((dmAccepted(ctx, c) ?: emptyList()) + me).joinToString(",")).apply(); autoShareDm(ctx, c); done(null) }
             .addOnFailureListener { done(it.message) }
     }
     fun declineDm(ctx: Context, c: String, done: (String?) -> Unit) {
@@ -419,7 +444,7 @@ object Chat {
         val ok = {
             val p = prefs(ctx); val isNew = c !in codes(ctx)
             p.edit().putString("dm_$c", peer).putString("gname_$c", peerName).remove("dmgone_$c").apply { if (isNew) putBoolean("hide_$c", true) }.apply()
-            addGroup(ctx, c, peerName); done(c, null)
+            addGroup(ctx, c, peerName); autoShareDm(ctx, c); done(c, null)
         }
         ref.get().addOnSuccessListener { d ->
             if (d.exists()) ok()

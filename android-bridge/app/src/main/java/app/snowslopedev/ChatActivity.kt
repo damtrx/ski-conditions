@@ -91,7 +91,7 @@ class ChatActivity : Activity() {
         if (err != null) toast(err) else { toast("Joined ${Chat.cachedName(this, c)}"); openCode = c; render() }
     }
 
-    override fun onResume() { super.onResume(); visible = true; openCode?.let { Chat.markSeen(this, it) }; drawMsgs?.invoke() }
+    override fun onResume() { super.onResume(); visible = true; openCode?.let { Chat.markSeen(this, it) }; drawMsgs?.invoke(); Chat.showShareTips(this) }
     override fun onPause() { visible = false; openCode?.let { Chat.markSeen(this, it) }; super.onPause() }
     override fun onDestroy() { regs.forEach { it.remove() }; dmReg?.remove(); super.onDestroy() }
 
@@ -99,6 +99,7 @@ class ChatActivity : Activity() {
         regs.forEach { it.remove() }; regs = emptyList(); drawMsgs = null
         root.removeAllViews()
         val c = openCode?.takeIf { it in Chat.codes(this) }
+        if (visible) root.post { if (!isFinishing) Chat.showShareTips(this) }
         when {
             linkCode != null || Chat.codes(this).isEmpty() -> renderJoin()
             c != null -> renderChat(c)
