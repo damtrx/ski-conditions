@@ -205,7 +205,7 @@ var navUpdate = function(lat, lon, output) {
     writePhone(output);
   }
   if (!R) { nearest(lat, lon, output); }
-  if (!R) { output.cur = 'OUTSIDE RESORT|'; output.navVer = (output.navVer || 0) + 1; return; }
+  if (!R) { output.cur = 'NO RESORT|' + (output.away || ''); output.navVer = (output.navVer || 0) + 1; return; }
 
   k = Math.cos(R.c[0] * Math.PI / 180);
   x = (lon - R.c[1]) * k * 111320;
