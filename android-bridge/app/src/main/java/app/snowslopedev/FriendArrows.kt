@@ -86,8 +86,10 @@ class FriendArrows(c: Context, private val map: MapView, private val onTap: (Cha
             cv.drawPath(tip, fill)
             cv.drawCircle(ex, ey, r, fill); cv.drawCircle(ex, ey, r, ring)
             cv.drawText(f.name.trim().take(1).uppercase(), ex, ey + 5.5f * d, letter)
-            me?.let { p ->
-                val dist = p.distanceToAsDouble(GeoPoint(f.lat, f.lon))
+            run {
+                // distance from the middle of the map, so it changes while you pan
+                val c = map.mapCenter
+                val dist = GeoPoint(c.latitude, c.longitude).distanceToAsDouble(GeoPoint(f.lat, f.lon))
                 val s = if (dist >= 1000) "%.1f km".format(dist / 1000) else "${(dist / 10).toInt() * 10} m"
                 // label on the inner side of the marker
                 val lx = (ex - Math.cos(ang) * (r + 20 * d)).toFloat(); val ly = (ey - Math.sin(ang) * (r + 14 * d)).toFloat()
