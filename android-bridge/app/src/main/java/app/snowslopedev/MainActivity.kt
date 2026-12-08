@@ -1201,7 +1201,7 @@ class MainActivity : Activity() {
         val t = target
         if (t == null) { routeText.visibility = View.GONE; return }
         val g = graph
-        if (g != null && cur != null && cur !== lastRouteFrom) {   // moved to another run/lift: route again from here
+        if (g != null && cur != null && cur !== lastRouteFrom && t.kind != "friend") {   // moved to another run/lift: route again from here
             lastRouteFrom = cur
             route = if (cur === t) emptyList() else g.route(cur, t) ?: route
             drawRoute(l)
@@ -1211,7 +1211,7 @@ class MainActivity : Activity() {
         val d = distanceM(l.latitude, l.longitude, t.lat[0], t.lon[0])
         val sb = StringBuilder("➜ ").append(t.name).append("  %.1f km".format(d / 1000))
         approach?.let { a ->
-            sb.append("\n").append(modeIcon(effMode(a.distM))).append(" ").append(fmtLeg(a)).append(" to the slopes  ·  tap to change")
+            sb.append("\n").append(modeIcon(effMode(a.distM))).append(" ").append(fmtLeg(a)).append(if (t.kind == "friend") "  ·  tap to change" else " to the slopes  ·  tap to change")
         }
         if (current === t) sb.append(" · you're on it")
         else route?.firstOrNull { it !== current }?.let { sb.append("\nNext: ").append(if (it.isLift) "lift " else "run ").append(it.name) }
@@ -1378,15 +1378,31 @@ class MainActivity : Activity() {
     private fun nearestElement(lat: Double, lon: Double): Element? = resort?.elements?.minByOrNull { distToLine(lat, lon, it) }
     private fun routeToFriend(f: Chat.Friend) {
         val e = nearestElement(f.lat, f.lon)
-        if (e == null || distToLine(f.lat, f.lon, e) > 400) { toast("${f.name} isn't on the mapped runs of this resort"); focusOn(f.lat, f.lon); return }
-        setTarget(e); followUid = f.uid
-        toast("Route to ${f.name}, near ${e.name.takeUnless { it == "LIFT" || it == "RUN" } ?: if (e.isLift) "a lift" else "a run"}")
+        if (graph != null && e != null && distToLine(f.lat, f.lon, e) <= 400) {
+            setTarget(e); followUid = f.uid
+            toast("Route to ${f.name}, near ${e.name.takeUnless { it == "LIFT" || it == "RUN" } ?: if (e.isLift) "a lift" else "a run"}")
+            return
+        }
+        // not on a mapped resort: road / path route straight to where they are
+        val l = here ?: run { toast("Waiting for GPS"); return }
+        followUid = null
+        target = Element(-1, false, f.name, "friend", doubleArrayOf(f.lat, f.lat), doubleArrayOf(f.lon, f.lon))
+        route = null; lastRouteFrom = null; approach = null; approachTo = null; approachFrom = null
+        followUid = f.uid
+        drawRoute(l); updatePosition(); map.invalidate()
+        toast("Route to ${f.name} (${modeName(effMode(distanceM(l.latitude, l.longitude, f.lat, f.lon)))})")
     }
-    /** Called with fresh friend positions: re-route when the followed friend is now nearer another lift or run. */
+    private fun modeName(m: String) = when (m) { "car" -> "by car"; "bike" -> "by bike"; else -> "on foot" }
+    /** Called with fresh friend positions: re-route when the followed friend has moved. */
     private fun followFriend(list: List<Chat.Friend>) {
         val f = list.find { it.uid == followUid } ?: return
+        val t = target ?: return
+        if (t.kind == "friend") {   // off-resort: re-route when they've moved 60 m
+            if (distanceM(t.lat[0], t.lon[0], f.lat, f.lon) > 60) routeToFriend(f)
+            return
+        }
         val e = nearestElement(f.lat, f.lon) ?: return
-        if (e !== target && distToLine(f.lat, f.lon, e) <= 400) { setTarget(e); followUid = f.uid }
+        if (e !== t && distToLine(f.lat, f.lon, e) <= 400) { setTarget(e); followUid = f.uid }
     }
 
     private fun setTarget(t: Element) {
