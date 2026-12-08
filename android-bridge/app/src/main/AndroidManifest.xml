@@ -41,7 +41,7 @@
                 <data android:scheme="https" android:host="snowslope-dev.firebaseapp.com" android:pathPrefix="/j/" />
             </intent-filter>
         </activity>
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

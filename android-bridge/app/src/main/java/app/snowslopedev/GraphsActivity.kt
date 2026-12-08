@@ -91,10 +91,17 @@ class GraphsActivity : Activity() {
         }
         val snowTop = arr(d, "snowfall_sum"); val rainTop = arr(d, "rain_sum"); val snowBase = arr(bd, "snowfall_sum")
         val tot = snowTop.filter { !it.isNaN() }.sum()
-        card("❄  Snow", "New snow per day at the top and base; line = snow depth at the top. ${"%.0f".format(tot)} cm expected at the top in 14 days.",
-            Chart(this, labels, listOf(
+        val depthNow = depth.firstOrNull { !it.isNaN() }; val depthEnd = depth.lastOrNull { !it.isNaN() }
+        card("❄  Snow and freezing level",
+            "Bars: new snow per day at the top and base (cm, left). Purple band: freezing level, lowest to highest each day (m, right). " +
+            "Snow falls where the band is below the dashed top/base lines; above the top it rains or melts on the whole mountain. " +
+            "${"%.0f".format(tot)} cm expected at the top in 14 days" + (if (depthNow != null && depthEnd != null) "; depth ${depthNow.roundToInt()} → ${depthEnd.roundToInt()} cm." else "."),
+            Chart(this, labels, listOfNotNull(
                 Chart.Bars(snowTop, Color.rgb(125, 211, 252), "top cm"), Chart.Bars(snowBase, Color.rgb(59, 130, 246), "base cm"),
-                Chart.Bars(rainTop, Color.rgb(250, 204, 21), "rain mm (top)"), Chart.Line(depth.toList(), Color.WHITE, "depth cm", right = true)), unit = "cm"))
+                Chart.Bars(rainTop, Color.rgb(250, 204, 21), "rain mm (top)"),
+                Chart.Band(fzMin.toList(), fz.toList(), Color.rgb(167, 139, 250), "freezing level m", right = true),
+                tEle?.let { Chart.HLine(it, Color.rgb(125, 211, 252), "top ${it.roundToInt()} m", right = true) },
+                bEle?.let { Chart.HLine(it, Color.rgb(96, 165, 250), "base ${it.roundToInt()} m", right = true) }), unit = "cm  ·  m"))
         card("🌡  Temperature", "Daily low to high at the top and at the base. Below the 0° line it stays frozen.",
             Chart(this, labels, listOf(
                 Chart.Band(arr(d, "temperature_2m_min"), arr(d, "temperature_2m_max"), Color.rgb(96, 165, 250), "top"),
@@ -105,11 +112,6 @@ class GraphsActivity : Activity() {
                 Chart.Line(arr(d, "wind_speed_10m_max"), Color.rgb(74, 222, 128), "wind"),
                 Chart.Line(arr(d, "wind_gusts_10m_max"), Color.rgb(248, 113, 113), "gusts", dashed = true),
                 Chart.HLine(50.0, Color.rgb(239, 68, 68), "lifts may stop")), unit = "km/h", minTop = 60.0))
-        card("🧊  Freezing level", "Height where it's 0 °C (band = lowest to highest each day). Above the top: rain or melting on the whole mountain.",
-            Chart(this, labels, listOfNotNull(
-                Chart.Band(fzMin.toList(), fz.toList(), Color.rgb(167, 139, 250), "freezing level"),
-                tEle?.let { Chart.HLine(it, Color.rgb(125, 211, 252), "top ${it.roundToInt()} m") },
-                bEle?.let { Chart.HLine(it, Color.rgb(251, 146, 60), "base ${it.roundToInt()} m") }), unit = "m"))
         col.addView(Ui.text(this, 11f, Ui.MUTED).apply { text = "Model forecast from Open-Meteo for the resort's top and base. 1 mm of water ≈ 1 cm of snow."; setPadding(px(8), px(4), px(8), 0) })
     }
 
@@ -129,8 +131,9 @@ class Chart(c: Context, private val labels: List<String>, private val series: Li
     sealed class Series(val colour: Int, val name: String)
     class Bars(val v: List<Double>, col: Int, name: String) : Series(col, name)
     class Line(val v: List<Double>, col: Int, name: String, val dashed: Boolean = false, val right: Boolean = false) : Series(col, name)
-    class Band(val lo: List<Double>, val hi: List<Double>, col: Int, name: String) : Series(col, name)
-    class HLine(val y: Double, col: Int, name: String) : Series(col, name)
+    class Band(val lo: List<Double>, val hi: List<Double>, col: Int, name: String, val right: Boolean = false) : Series(col, name)
+    class HLine(val y: Double, col: Int, name: String, val right: Boolean = false) : Series(col, name)
+    private fun isRight(s: Series) = when (s) { is Line -> s.right; is Band -> s.right; is HLine -> s.right; else -> false }
 
     private val d = resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -152,9 +155,13 @@ class Chart(c: Context, private val labels: List<String>, private val series: Li
 
     override fun onDraw(cv: Canvas) {
         val n = labels.size; if (n == 0) return
-        val left = 34 * d; val rightPad = if (series.any { it is Line && it.right }) 34 * d else 8 * d
+        val left = 34 * d; val rightPad = if (series.any { isRight(it) }) 34 * d else 8 * d
         val top = 8 * d; val bottom = height - 20 * d; val w = width - left - rightPad; val cw = w / n
-        val leftVals = series.flatMap { s -> when (s) { is Bars -> s.v; is Line -> if (s.right) emptyList() else s.v; is Band -> s.lo + s.hi; is HLine -> listOf(s.y) } }
+        fun vals(s: Series) = when (s) { is Bars -> s.v; is Line -> s.v; is Band -> s.lo + s.hi; is HLine -> listOf(s.y) }
+        val leftVals = series.filter { !isRight(it) }.flatMap { vals(it) }
+        val rightVals = series.filter { isRight(it) }.flatMap { vals(it) }
+        val (rlo, rhi) = if (rightVals.isEmpty()) 0.0 to 1.0 else range(rightVals, false)
+        fun ry(v: Double) = (bottom - (v - rlo) / (rhi - rlo) * (bottom - top)).toFloat()
         val hasBars = series.any { it is Bars }
         val (lo, hi) = range(leftVals, hasBars)
         fun y(v: Double) = (bottom - (v - lo) / (hi - lo) * (bottom - top)).toFloat()
@@ -168,13 +175,14 @@ class Chart(c: Context, private val labels: List<String>, private val series: Li
         for (i in 0 until n step 2) cv.drawText(labels[i], left + cw * (i + 0.5f), height - 5 * d, txt)
         // bands
         for (s in series.filterIsInstance<Band>()) {
+            val yy: (Double) -> Float = if (s.right) { v -> ry(v) } else { v -> y(v) }
             val path = Path(); var started = false
-            for (i in 0 until n) { val v = s.hi[i]; if (v.isNaN()) continue; val x = left + cw * (i + 0.5f); if (!started) { path.moveTo(x, y(v)); started = true } else path.lineTo(x, y(v)) }
-            for (i in n - 1 downTo 0) { val v = s.lo[i]; if (v.isNaN()) continue; path.lineTo(left + cw * (i + 0.5f), y(v)) }
+            for (i in 0 until n) { val v = s.hi[i]; if (v.isNaN()) continue; val x = left + cw * (i + 0.5f); if (!started) { path.moveTo(x, yy(v)); started = true } else path.lineTo(x, yy(v)) }
+            for (i in n - 1 downTo 0) { val v = s.lo[i]; if (v.isNaN()) continue; path.lineTo(left + cw * (i + 0.5f), yy(v)) }
             path.close()
-            p.style = Paint.Style.FILL; p.color = Color.argb(90, Color.red(s.colour), Color.green(s.colour), Color.blue(s.colour)); cv.drawPath(path, p)
+            p.style = Paint.Style.FILL; p.color = Color.argb(if (s.right) 60 else 90, Color.red(s.colour), Color.green(s.colour), Color.blue(s.colour)); cv.drawPath(path, p)
             p.style = Paint.Style.STROKE; p.color = s.colour; p.strokeWidth = 1.5f * d
-            line(cv, s.hi, left, cw) { y(it) }; line(cv, s.lo, left, cw) { y(it) }
+            line(cv, s.hi, left, cw, yy); line(cv, s.lo, left, cw, yy)
         }
         // bars (side by side)
         val bars = series.filterIsInstance<Bars>()
@@ -193,23 +201,26 @@ class Chart(c: Context, private val labels: List<String>, private val series: Li
             p.pathEffect = if (s.dashed) DashPathEffect(floatArrayOf(6 * d, 4 * d), 0f) else null
             line(cv, s.v, left, cw) { y(it) }; p.pathEffect = null
         }
-        // right-axis line (e.g. snow depth)
-        series.filterIsInstance<Line>().firstOrNull { it.right }?.let { s ->
-            val (rlo, rhi) = range(s.v, true)
-            fun ry(v: Double) = (bottom - (v - rlo) / (rhi - rlo) * (bottom - top)).toFloat()
-            p.style = Paint.Style.STROKE; p.color = s.colour; p.strokeWidth = 2.2f * d
-            line(cv, s.v, left, cw) { ry(it) }
-            txt.textAlign = Paint.Align.LEFT
+        // right axis (e.g. snow depth, freezing level)
+        if (rightVals.isNotEmpty()) {
+            for (s in series.filterIsInstance<Line>().filter { it.right }) {
+                p.style = Paint.Style.STROKE; p.color = s.colour; p.strokeWidth = 2.2f * d
+                line(cv, s.v, left, cw) { ry(it) }
+            }
+            txt.textAlign = Paint.Align.LEFT; val c0 = txt.color
+            txt.color = series.first { isRight(it) }.colour
             val rs = niceStep((rhi - rlo) / 4); var r = rlo
             while (r <= rhi + 1e-9) { cv.drawText(fmt(r), left + w + 4 * d, ry(r) + 3.5f * d, txt); r += rs }
+            txt.color = c0
         }
         // reference lines
         for (s in series.filterIsInstance<HLine>()) {
-            if (s.y < lo || s.y > hi) continue
+            val yy = if (s.right) ry(s.y) else y(s.y)
+            if (if (s.right) (s.y < rlo || s.y > rhi) else (s.y < lo || s.y > hi)) continue
             p.style = Paint.Style.STROKE; p.color = s.colour; p.strokeWidth = 1.5f * d; p.pathEffect = DashPathEffect(floatArrayOf(5 * d, 4 * d), 0f)
-            cv.drawLine(left, y(s.y), left + w, y(s.y), p); p.pathEffect = null
+            cv.drawLine(left, yy, left + w, yy, p); p.pathEffect = null
             txt.textAlign = Paint.Align.RIGHT; val c0 = txt.color; txt.color = s.colour
-            cv.drawText(s.name, left + w - 2 * d, y(s.y) - 3 * d, txt); txt.color = c0
+            cv.drawText(s.name, left + w - 2 * d, yy - 3 * d, txt); txt.color = c0
         }
     }
     private fun line(cv: Canvas, v: List<Double>, left: Float, cw: Float, y: (Double) -> Float) {
