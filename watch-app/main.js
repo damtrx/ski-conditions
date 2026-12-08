@@ -107,7 +107,7 @@ var friendsOut = function(input, output) {
   else { hdg = 0; hdSrc = 'NONE'; }
   // never an empty string ('#' + link counters when nobody is near): empty outputs may not reach the template
   var dbg = '#LINK ' + conOn + '  RX ' + rxN + '  FR ' + rx8 + '/' + frCount + '  ' + ((tick || 0) - frTick) + 'S';
-  if (!conOn || (tick || 0) - frTick > 60) { output.fr = dbg; return; }
+  if ((tick || 0) - frTick > 180) { output.fr = dbg; return; }   // keep the last friend through short link drops
   for (i = 0; i < fr.length; i++) {
     f = fr[i]; if (!f) continue;
     rel = f.b - hdg;
