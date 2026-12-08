@@ -267,7 +267,52 @@ object SkiresortInfo : StatusProvider {
     }
 }
 
-val statusProviders: List<StatusProvider> = listOf(Liftie, SkiresortInfo)
+/**
+ * The resort's own website, when it publishes open/closed per lift and slope. Read once per refresh, for personal use.
+ * Bansko (banskoski.com/en/page/lifts-and-ski-slopes): each lift/slope name is followed by an open.png or close.png icon.
+ * Snow depth still comes from skiresort.info when it has it.
+ */
+object OfficialSites : StatusProvider {
+    /** Text before each open/close icon, split into the lifts part and the slopes part. */
+    fun parseIcons(html: String): Pair<Map<String, String>, Map<String, String>> {
+        val marked = html
+            .replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
+            .replace(Regex("(?i)<img[^>]*?(open|close|closed)\\.(png|svg|gif|jpg|webp)[^>]*>")) { m -> if (m.groupValues[1].lowercase() == "open") " \u0001O " else " \u0001C " }
+            .replace(Regex("<[^>]+>"), " ").replace("&nbsp;", " ").replace("&amp;", "&").replace(Regex("\\s+"), " ")
+        val lifts = LinkedHashMap<String, String>(); val runs = LinkedHashMap<String, String>()
+        var inRuns = false
+        val parts = marked.split("\u0001")
+        for (k in 1 until parts.size) {
+            val st = if (parts[k].startsWith("O")) "open" else "closed"
+            var name = parts[k - 1].let { if (k > 1) it.drop(1) else it }.trim()
+            // a heading between the two lists ("Ski slopes", "Писти") switches to slopes
+            val h = Regex("(?i)(slopes|pistes|runs|писти)").findAll(name).lastOrNull()
+            if (h != null && lifts.isNotEmpty()) { inRuns = true; name = name.substring(h.range.last + 1) }
+            if (k == 1) Regex("(?i)(lifts|лифтове)").findAll(name).lastOrNull()?.let { name = name.substring(it.range.last + 1) }
+            name = name.trim().split(" ").takeLast(4).joinToString(" ").replace(Regex("^\\d+\\.?\\s*"), "").trim()
+            if (name.isEmpty() || name.length > 40) continue
+            (if (inRuns) runs else lifts)[name] = st
+        }
+        return lifts to runs
+    }
+
+    override fun status(r: Resort): LiveStatus? {
+        val web = SkiData.website(r) ?: ""
+        val url = when {
+            "banskoski.com" in web || Translit.toAscii(r.name).uppercase() == "BANSKO" -> "https://banskoski.com/en/page/lifts-and-ski-slopes"
+            else -> return null
+        }
+        val (lifts, runs) = parseIcons(Http.get(url))
+        if (lifts.size < 3) return null
+        val snow = try { SkiresortInfo.status(r) } catch (e: Exception) { null }
+        return LiveStatus(lifts.values.count { it == "open" }, lifts.size, if (runs.isEmpty()) null else runs.values.count { it == "open" },
+            if (runs.isEmpty()) null else runs.size, snowTopCm = snow?.snowTopCm, snowBaseCm = snow?.snowBaseCm,
+            source = java.net.URI(url).host.removePrefix("www."), perLift = lifts, perRun = runs.ifEmpty { null })
+    }
+}
+
+/** Official site first (per lift), then Liftie, then skiresort.info (counts only). */
+val statusProviders: List<StatusProvider> = listOf(OfficialSites, Liftie, SkiresortInfo)
 
 /** Avalanche danger (European 1-5 scale). Returns null when no bulletin covers the resort. */
 data class Avalanche(val level: Int, val trend: Int, val ageHours: Int)

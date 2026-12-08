@@ -29,7 +29,8 @@ data class LiveStatus(val liftsOpen: Int?, val liftsTotal: Int?, val runsOpen: I
                       val kmOpen: Int? = null, val kmTotal: Int? = null,
                       val snowTopCm: Int? = null, val snowBaseCm: Int? = null, val source: String = "",
                       /** Per lift by name: "open", "closed", "hold", "scheduled" (only where a source publishes it). */
-                      val perLift: Map<String, String>? = null)
+                      val perLift: Map<String, String>? = null,
+                      val perRun: Map<String, String>? = null)
 
 data class Conditions(
     val info: ResortInfo,

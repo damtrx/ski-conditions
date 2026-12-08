@@ -1176,13 +1176,24 @@ class MainActivity : Activity() {
     /** 1 open, 0 closed, -1 not known. Uses a per-lift source when there is one, else the resort's count when it settles it (all or none open). */
     private fun liftOpen(e: Element, live: LiveStatus?): Int {
         if (e.osmStatus in setOf("disused", "abandoned", "proposed", "planned", "construction")) return 0
-        live?.perLift?.let { per ->
-            val n = normName(e.name)
-            per.entries.firstOrNull { normName(it.key) == n }?.let { return if (it.value == "open") 1 else 0 }
-        }
+        (if (e.isLift) live?.perLift else live?.perRun)?.let { per -> matchStatus(e, per)?.let { return it } }
         val open = (if (e.isLift) live?.liftsOpen else live?.runsOpen ?: live?.kmOpen) ?: return -1
         val total = (if (e.isLift) live?.liftsTotal else live?.runsTotal ?: live?.kmTotal) ?: return -1
         return when { open == 0 -> 0; total > 0 && open >= total -> 1; else -> -1 }
+    }
+
+    /** Official names ("Cabin", "Banderitsa 1") vs OpenStreetMap names ("BANSKO - BANDERISHKA POLYANA"): exact, then contained, then by type. */
+    private fun matchStatus(e: Element, per: Map<String, String>): Int? {
+        val n = normName(e.name)
+        fun v(s: String) = if (s == "open") 1 else 0
+        per.entries.firstOrNull { normName(it.key) == n }?.let { return v(it.value) }
+        // OSM often has "A, B" or "X - Y": try every part
+        val parts = e.name.split(",", " - ", "/").map { normName(it) }.filter { it.length >= 4 }
+        per.entries.firstOrNull { o -> val k = normName(o.key); k.length >= 4 && parts.any { it == k || it.startsWith(k) || k.startsWith(it) } }?.let { return v(it.value) }
+        per.entries.firstOrNull { o -> val k = normName(o.key); k.length >= 5 && (n.contains(k) || k.contains(n)) }?.let { return v(it.value) }
+        // the only gondola / cabin
+        if (e.isLift && e.kind == "gondola") per.entries.firstOrNull { normName(it.key) in setOf("cabin", "gondola", "kabinkov", "kabina") }?.let { return v(it.value) }
+        return null
     }
 
     private fun showStatusList(lifts: Boolean) {
@@ -1197,7 +1208,10 @@ class MainActivity : Activity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
         val open = st.count { it == 1 }; val closed = st.count { it == 0 }
         val head = when {
-            live?.perLift != null && lifts -> "Live status per lift from ${live.source}."
+            live?.perLift != null && lifts -> "Live status per lift from ${live.source}: ${live.liftsOpen} of ${live.liftsTotal} open." +
+                if (st.contains(-1)) " Grey = a mapped lift we couldn't match to the resort's list." else ""
+            live?.perRun != null && !lifts -> "Live status per slope from ${live.source}: ${live.runsOpen} of ${live.runsTotal} open." +
+                if (st.contains(-1)) " Grey = a mapped slope we couldn't match to the resort's list." else ""
             lifts && live?.liftsOpen != null -> "${live.liftsOpen} of ${live.liftsTotal} lifts open today (${live.source})." +
                 if (st.contains(-1)) " The resort doesn't publish which ones, so those show grey." else ""
             !lifts && live?.kmOpen != null -> "${live.kmOpen} of ${live.kmTotal} km of slopes open today (${live.source})." +
