@@ -98,8 +98,8 @@ var loadExt = function(ix) {
 var friendsOut = function(input, output) {
   var out = [], i, f, h = input.hd, rel, hr, dist;
   // compass: the app input first, else what the screen read from /Fusion/Heading (event 1000 + degrees)
-  if (typeof h === 'number' && !isNaN(h)) { hdg = h * 180 / Math.PI; hdSrc = 'IN'; }
-  else if (evHd >= 0) { hdg = evHd; hdSrc = 'EV'; }
+  if (evHd >= 0) { hdg = evHd; hdSrc = 'EV'; }
+  else if (typeof h === 'number' && !isNaN(h)) { hdg = h * 180 / Math.PI; hdSrc = 'IN'; }
   else { hdg = 0; hdSrc = 'NONE'; }
   // never an empty string ('#' + link counters when nobody is near): empty outputs may not reach the template
   var dbg = '#LINK ' + conOn + '  RX ' + rxN + '  FR ' + rx8 + '/' + frCount + '  ' + ((tick || 0) - frTick) + 'S';

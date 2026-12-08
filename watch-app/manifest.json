@@ -81,7 +81,7 @@
     },
     {
       "name": "hd",
-      "source": "/Fusion/Heading",
+      "source": "/Fusion/Compass/Heading",
       "type": "subscribe"
     }
   ]

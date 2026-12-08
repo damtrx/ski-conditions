@@ -132,7 +132,7 @@
     // compass for the friend direction: pass the heading to main.js as event 1000 + degrees (every 10 degrees)
     var lastHd = -99;
     try {
-      subs.push($.subscribe('/Fusion/Heading', function(h) {
+      subs.push($.subscribe('/Fusion/Compass/Heading', function(h) {
         var dg = Math.round((h * 180 / Math.PI + 360) % 360 / 10) * 10 % 360;
         if (dg !== lastHd) { lastHd = dg; $.put('/Zapp/{zapp_index}/Event', 1000 + dg, null, 'int32'); }
       }));
