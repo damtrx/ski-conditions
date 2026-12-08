@@ -31,11 +31,13 @@ jobs:
           cat version.json
           gh release upload latest SnowSlope-DEV.apk version.json --clobber
           gh release edit latest --title "SnowSlope-DEV latest build" --notes "SnowSlope-DEV, built from ${GITHUB_SHA::7}"
-      - name: Deploy invite page + Firestore rules (Firebase)
+      - name: Firebase sign-in (service account secret)
+        id: fbauth
         if: github.ref == 'refs/heads/main'
-        env: { SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
-        run: |
-          if [ -z "$SA" ]; then echo "::warning::FIREBASE_SERVICE_ACCOUNT secret not set: invite page and rules not deployed"; exit 0; fi
-          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          cd firebase && npx -y firebase-tools@13 deploy --only hosting,firestore:rules --project snowslope-dev --non-interactive
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
+        with: { credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+      - name: Deploy invite page + Firestore rules (Firebase)
+        if: github.ref == 'refs/heads/main' && steps.fbauth.outcome == 'success'
+        continue-on-error: true
+        run: cd firebase && npx -y firebase-tools@13 deploy --only hosting,firestore:rules --project snowslope-dev --non-interactive
