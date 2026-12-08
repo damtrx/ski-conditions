@@ -148,6 +148,13 @@ class MainActivity : Activity() {
         Configuration.getInstance().userAgentValue = "SnowSlope-DEV/0.3 (personal ski map)"
         Configuration.getInstance().osmdroidBasePath = File(filesDir, "osmdroid")
         Configuration.getInstance().osmdroidTileCache = File(cacheDir, "tiles")
+        // osmdroid defaults to 2 download threads: far too few for 512 px Mapbox tiles on a fast connection
+        Configuration.getInstance().apply {
+            tileDownloadThreads = 8.toShort(); tileFileSystemThreads = 4.toShort()
+            tileDownloadMaxQueueSize = 200.toShort(); tileFileSystemMaxQueueSize = 200.toShort()
+            cacheMapTileCount = 60.toShort()
+            tileFileSystemCacheMaxBytes = 600L * 1024 * 1024; tileFileSystemCacheTrimBytes = 500L * 1024 * 1024
+        }
         dp = resources.displayMetrics.density
         Ui.edgeToEdge(this)
 
