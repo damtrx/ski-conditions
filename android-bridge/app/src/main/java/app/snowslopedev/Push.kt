@@ -46,16 +46,42 @@ object Push {
         p.edit().putString("nlines_$code", JSONArray(lines).toString()).putInt("ncount_$code", count).apply()
         val title = when { dm -> Chat.cachedName(ctx, code).takeUnless { it.startsWith("Group ") } ?: name
                            group.isNotBlank() -> group; else -> Chat.cachedName(ctx, code) }
+        p.edit().putString("ntitle_$code", title).putBoolean("ndm_$code", dm).apply()
+        post(ctx, code, title, if (dm) title else "$title · $name", text, lines, count, ts, fromUid, quiet = false)
+    }
+
+    /** Builds the chat notification (also after a reply from it, quietly, so the reply shows and the spinner stops). */
+    private fun post(ctx: Context, code: String, title: String, head: String, text: String, lines: List<String>, count: Int, ts: Long, fromUid: String?, quiet: Boolean) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
         val pi = PendingIntent.getActivity(ctx, code.hashCode(), Intent(ctx, ChatActivity::class.java).putExtra("group", code),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val style = Notification.InboxStyle().also { st -> lines.forEach { st.addLine(it) }; if (count > 5) st.setSummaryText("+${count - 5} more") }
         val b = Notification.Builder(ctx, CHANNEL).setSmallIcon(android.R.drawable.sym_action_chat)
-            .setContentTitle(if (dm) title else "$title · $name").setContentText(text).setStyle(style)
+            .setContentTitle(head).setContentText(text).setStyle(style)
             .setWhen(ts).setShowWhen(true).setNumber(count).setContentIntent(pi).setAutoCancel(true)
-            .setCategory(Notification.CATEGORY_MESSAGE).setGroup("chats")
+            .setCategory(Notification.CATEGORY_MESSAGE).setGroup("chats").setOnlyAlertOnce(quiet)
         if (Chat.dmNeedsMyOk(ctx, code)) b.setContentTitle("Message request from $title")
-        Avatars.cached(fromUid)?.let { b.setLargeIcon(it) }
+        else {
+            // Reply straight from the notification (works with the app closed)
+            val ri = android.app.RemoteInput.Builder(ReplyReceiver.KEY).setLabel("Reply to $title").build()
+            val rpi = PendingIntent.getBroadcast(ctx, ("r" + code).hashCode(),
+                Intent(ctx, ReplyReceiver::class.java).setAction(ReplyReceiver.ACTION).putExtra("group", code),
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            b.addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_send), "Reply", rpi)
+                .addRemoteInput(ri).setAllowGeneratedReplies(true).build())
+        }
+        fromUid?.let { Avatars.cached(it) }?.let { b.setLargeIcon(it) }
         nm.notify("chat_$code", 7, b.build())
+    }
+
+    /** After a reply from the notification: show "You: …" in it, without sound. */
+    fun replied(ctx: Context, code: String, text: String, failed: String?) {
+        val p = ctx.getSharedPreferences("chat", 0)
+        val title = p.getString("ntitle_$code", null) ?: Chat.cachedName(ctx, code)
+        val line = if (failed == null) "You: $text" else "Not sent: $text"
+        val lines = JSONArray(p.getString("nlines_$code", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } }.plus(line).takeLast(5)
+        p.edit().putString("nlines_$code", JSONArray(lines).toString()).apply()
+        post(ctx, code, title, title, line, lines, p.getInt("ncount_$code", 1), System.currentTimeMillis(), null, quiet = true)
     }
 
     /** A moderator added you to a group or removed you from it. */
