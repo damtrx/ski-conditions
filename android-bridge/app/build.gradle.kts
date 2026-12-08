@@ -12,8 +12,8 @@ android {
         applicationId = "app.snowslopedev"   // matches the Firebase app (google-services.json)
         minSdk = 26
         targetSdk = 34
-        versionCode = 58
-        versionName = "0.3.9.1"
+        versionCode = 59
+        versionName = "0.3.9.2"
         // Mapbox ships native code per CPU; phones are ARM, so leave out the x86 emulator builds (smaller APK)
         // Mapbox public token comes from the CI variable MAPBOX_TOKEN (never committed: the repo is public)
         buildConfigField("String", "MAPBOX_TOKEN", "\"" + (System.getenv("MAPBOX_TOKEN") ?: "") + "\"")
@@ -40,6 +40,7 @@ dependencies {
     implementation("org.osmdroid:osmdroid-android:6.1.18")
     implementation("com.mapbox.maps:android-ndk27:11.36.1")
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.activity:activity-ktx:1.9.3")   // Mapbox MapView needs a LifecycleOwner host
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")

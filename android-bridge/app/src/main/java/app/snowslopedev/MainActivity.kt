@@ -141,6 +141,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(this); window.decorView.postDelayed({ if (!isFinishing) CrashLog.showIfAny(this) }, 800)
         LiftRadar.cacheDir = cacheDir
         Configuration.getInstance().userAgentValue = "SnowSlope-DEV/0.3 (personal ski map)"
         Configuration.getInstance().osmdroidBasePath = File(filesDir, "osmdroid")

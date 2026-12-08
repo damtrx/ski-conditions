@@ -51,7 +51,7 @@ import java.util.concurrent.Executors
  * The Mapbox map: Outdoors style with 3D terrain, pistes and lifts, you (blue dot with accuracy ring and heading),
  * friends with photo, name and status bubble. Needs the user's public Mapbox token (☰ › Map style › Mapbox token).
  */
-class Map3DActivity : Activity() {
+class Map3DActivity : androidx.activity.ComponentActivity() {
     private lateinit var mapView: MapView
     private val io = Executors.newSingleThreadExecutor()
     private var friendsRegs: List<ListenerRegistration> = emptyList()
