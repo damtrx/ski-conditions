@@ -245,7 +245,19 @@ object Chat {
                 "meet" to mapOf("lat" to lat, "lon" to lon))) }
             done(err)
         }
-    fun clearMeet(c: String, done: (String?) -> Unit) = upd(c, mapOf("meet" to FieldValue.delete()), done)
+    /** Remove the meeting point; the group gets a chat message (and its notification). */
+    fun clearMeet(ctx: Context, c: String, done: (String?) -> Unit) = upd(c, mapOf("meet" to FieldValue.delete())) { err ->
+        if (err == null) uid()?.let { u -> db().collection("groups").document(c).collection("messages").add(mapOf("uid" to u, "name" to myName(ctx),
+            "text" to "📍 Meeting point removed", "ts" to System.currentTimeMillis())) }
+        done(err)
+    }
+    /** The group's current meeting point (null = none). */
+    fun currentMeet(c: String, done: (Pair<Double, Double>?) -> Unit) {
+        db().collection("groups").document(c).get().addOnSuccessListener { d ->
+            val m = d.get("meet") as? Map<*, *>
+            done(m?.let { ((it["lat"] as? Number)?.toDouble() ?: return@let null) to ((it["lon"] as? Number)?.toDouble() ?: return@let null) })
+        }.addOnFailureListener { done(null) }
+    }
     data class Meet(val code: String, val group: String, val lat: Double, val lon: Double, val note: String, val by: String, val ts: Long)
     /** Meeting points of the groups shown on the map. */
     fun listenMeets(ctx: Context, cb: (List<Meet>) -> Unit): List<ListenerRegistration> {

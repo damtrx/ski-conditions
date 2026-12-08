@@ -360,7 +360,7 @@ class ChatActivity : Activity() {
                     action(R.drawable.ic_my_location, "Set meeting point", "Press and hold the map where to meet") {
                         startActivity(Intent(this, MainActivity::class.java).putExtra("pickMeet", code).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                     }
-                    if (meet) action(R.drawable.ic_remove, "Remove meeting point", null) { Chat.clearMeet(code) { err -> toast(err?.let { "Couldn't remove: $it" } ?: "Meeting point removed") } }
+                    if (meet) action(R.drawable.ic_remove, "Remove meeting point", null) { Chat.clearMeet(this, code) { err -> toast(err?.let { "Couldn't remove: $it" } ?: "Meeting point removed") } }
                 }
             }
             val m = Chat.muted(this, code)
@@ -655,8 +655,12 @@ class ChatActivity : Activity() {
                     if (m.meetLat != null && m.meetLon != null) {   // meeting point: tap for the route
                         isClickable = true; foreground = Ui.pressable(this@ChatActivity, Color.TRANSPARENT, 18)
                         setOnClickListener {
-                            startActivity(Intent(this@ChatActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                                .putExtra("routeLat", m.meetLat).putExtra("routeLon", m.meetLon).putExtra("routeName", "📍 " + Chat.cachedName(this@ChatActivity, code)))
+                            // only while it's still the group's meeting point
+                            Chat.currentMeet(code) { cur ->
+                                if (cur == null || distanceM(cur.first, cur.second, m.meetLat, m.meetLon) > 5) { toast("This meeting point was removed or replaced"); return@currentMeet }
+                                startActivity(Intent(this@ChatActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                                    .putExtra("routeLat", m.meetLat).putExtra("routeLon", m.meetLon).putExtra("routeName", "📍 " + Chat.cachedName(this@ChatActivity, code)))
+                            }
                         }
                     }
                     // time + ticks: ⏱ sending · ✓ sent · ✓✓ grey on everyone's phone · ✓✓ blue read by everyone

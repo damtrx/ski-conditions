@@ -576,6 +576,10 @@ class MainActivity : Activity() {
                     text = listOf(m.note, if (m.by.isNotBlank()) "Set by ${m.by} · " + ago(System.currentTimeMillis() - m.ts) else "", far ?: "").filter { it.isNotBlank() }.joinToString("\n")
                     setPadding(px(24), 0, px(24), px(8)); setLineSpacing(0f, 1.2f) })
                 box.addView(actionRow(R.drawable.ic_route, "Route to the meeting point", null) { dlg.dismiss(); routeToMeet(m.lat, m.lon, "📍 " + m.group) })
+                box.addView(actionRow(R.drawable.ic_remove, "Remove meeting point", "Moderators only · the group gets a message", tint = Ui.DANGER) {
+                    dlg.dismiss()
+                    Chat.clearMeet(this@MainActivity, m.code) { err -> toast(when { err == null -> "Meeting point removed"; err.contains("PERMISSION") -> "Only the group's moderators can remove it"; else -> "Couldn't remove: $err" }) }
+                })
                 dlg = Ui.sheet(this@MainActivity, "📍 Meet here · ${m.group}", box); dlg.show(); true
             }
         }
@@ -817,7 +821,14 @@ class MainActivity : Activity() {
     private fun showFriends() {
         friendsRegs.forEach { it.remove() }; friendsRegs = emptyList()
         meetRegs.forEach { it.remove() }; meetRegs = emptyList()
-        Chat.signIn(this) { uid -> if (uid != null && !isFinishing) meetRegs = Chat.listenMeets(this) { meets = it; drawMeets() } }
+        Chat.signIn(this) { uid -> if (uid != null && !isFinishing) meetRegs = Chat.listenMeets(this) { list ->
+            // the meeting point you're routing to was removed: stop
+            val t = target
+            if (t != null && t.kind == "friend" && t.name.startsWith("📍") && list.none { distanceM(it.lat, it.lon, t.lat[0], t.lon[0]) < 5 }) {
+                toast("The meeting point was removed"); clearTarget()
+            }
+            meets = list; drawMeets()
+        } }
         if (Chat.visibleCodes(this).isEmpty() && !Chat.testFriendOn(this)) { friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear(); friendList = emptyList(); renderFriendStrip(); return }
         Chat.signIn(this) { uid ->
             if (uid == null && !Chat.testFriendOn(this)) return@signIn
