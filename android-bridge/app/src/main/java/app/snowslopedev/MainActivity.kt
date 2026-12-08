@@ -457,6 +457,7 @@ class MainActivity : Activity() {
         if (linkWanted()) box.addView(actionRow(R.drawable.ic_more, "Watch link log", null) { go { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }() })
         box.addView(actionRow(R.drawable.ic_share, "Check for updates", "Installed: $ver") { go { Updater.check(this, manual = true) }() })
         box.addView(actionRow(R.drawable.ic_eye, "About SnowSlope-DEV", null) { go { showAbout(ver) }() })
+        box.addView(actionRow(R.drawable.ic_back, "Exit", "Close the app and stop the watch link", tint = Ui.DANGER) { go { confirmExit() }() })
         dlg = Ui.sheet(this, "SnowSlope-DEV", android.widget.ScrollView(this).apply { addView(box) }, tall = true); dlg.show()
     }
 
@@ -509,6 +510,31 @@ class MainActivity : Activity() {
         autoLink()
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) startLocation()
         else where.text = "SnowSlope-DEV needs location permission."
+    }
+
+    // Back: closes navigation / the log first; then press back twice to get the exit prompt
+    private var backAt = 0L
+    @Deprecated("Activity back handling")
+    override fun onBackPressed() {
+        when {
+            navOn -> stopNav(true)
+            ::logPanel.isInitialized && logPanel.visibility == View.VISIBLE -> logPanel.visibility = View.GONE
+            System.currentTimeMillis() - backAt < 2000 -> { backAt = 0; confirmExit() }
+            else -> { backAt = System.currentTimeMillis(); toast("Press back again to exit") }
+        }
+    }
+
+    /** Exit: stops the watch link and background chat listener and closes the app (push notifications still arrive). */
+    private fun confirmExit() {
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Exit SnowSlope-DEV?")
+            .setMessage("The watch link and location sharing stop until you open the app again. Chat notifications still arrive.")
+            .setPositiveButton("Exit") { _, _ -> exitApp() }.setNegativeButton("Cancel", null).show()
+    }
+    private fun exitApp() {
+        if (navOn) stopNav(false)
+        if (BridgeService.running) BridgeService.stop(this)
+        try { stopService(Intent(this, MessageService::class.java)) } catch (_: Exception) {}
+        finishAndRemoveTask()
     }
 
     override fun onNewIntent(intent: Intent) {
