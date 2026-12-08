@@ -28,6 +28,7 @@ var opt8 = function(v) { return v === 255 ? undefined : v; };
 var opt16 = function(v) { return v === 65535 ? undefined : v; };
 var tC = function(v) { return v === 255 ? undefined : v - 100; };
 
+var frCourse = -1;
 var hdg = 0, hdSrc = 'NONE', evHd = -1, hdRaw, errText = '';
 var rxN = 0, rx8 = 0, phLat, phLon, gpsTick = -999;   // phone position (type 9), last own GPS fix
 var i32 = function(a, i) { return a[i] | (a[i + 1] << 8) | (a[i + 2] << 16) | (a[i + 3] << 24); };   // packets received, friend packets received (shown on the friends page)
@@ -62,6 +63,8 @@ var parsePacket = function(a) {
     nf = [];
     for (k = 0; k < frCount; k++) { nf.push(k === a[1] ? { n: s, m: u16(a, 3), b: a[5] * 2, age: a[6] } : fr[k]); }
     fr = nf;
+  } else if (a[0] === 10 && a.length >= 2) {   // friend's course, deg/2 (255 unknown)
+    frCourse = a[1] === 255 ? -1 : a[1] * 2;
   } else if (a[0] === 9 && a.length >= 9) {   // phone position
     phLat = i32(a, 1) / 1e7; phLon = i32(a, 5) / 1e7;
   } else if (a[0] === 7) {   // chat message "NAME: TEXT"
@@ -318,13 +321,17 @@ var paint = function(output) {
   q = f.length ? f[0].split('|') : null;
   hr = q ? parseInt(q[2], 10) : 0;
   // every dot every time (cheap, and a missed update can't leave the wrong one lit)
-  for (i = 1; i <= 12; i++) { setStyle('#k' + i, 'background-color', i === hr ? '#FF3CF0' : '#3A3F4A'); }
+  var clk = function(deg) { var h = Math.round((((deg % 360) + 360) % 360) / 30) % 12; return h === 0 ? 12 : h; };
+  var nh = clk(-hdg);   // north, relative to where the watch points
+  for (i = 1; i <= 12; i++) { setStyle('#k' + i, 'background-color', i === hr ? '#FF3CF0' : (i === nh ? '#00D7FF' : '#3A3F4A')); }
+  setStyle('#knorth', 'left', (Math.sin(-hdg * Math.PI / 180) * 36 + 50 - 3) + '%');
+  setStyle('#knorth', 'top', (-Math.cos(-hdg * Math.PI / 180) * 36 + 50 - 4) + '%');
   lastHrDot = hr;
   setText('#fname', q ? q[0] : 'NO FRIENDS');
   setText('#fdist', q ? q[1] : ' ');
   i = q ? parseInt(q[3], 10) : 0;   // age in minutes (254 = 4 h or more)
   setText('#fclock', q ? hr + " O'CLOCK" + (i >= 254 ? '  4H+ AGO' : i >= 60 ? '  ' + Math.floor(i / 60) + 'H AGO' : i >= 2 ? '  ' + i + ' MIN AGO' : '') : 'NOBODY SHARING');
-  setText('#fdbg', errText ? ('' + errText).substring(0, 28) : ' ');
+  setText('#fdbg', errText ? ('' + errText).substring(0, 28) : (q && frCourse >= 0 ? 'GOING ' + clk(frCourse - hdg) + " O'CLOCK" : ' '));
   // one friend only (the picked one, else the nearest)
 };
 

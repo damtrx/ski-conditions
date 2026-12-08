@@ -232,7 +232,20 @@ class BridgeService : Service() {
         if (near.size != lastFriendCount) { lastFriendCount = near.size; ble.note("Friends to watch: " + if (near.isEmpty()) "none" else near.joinToString { it.f.name + " " + it.distM.toInt() + " m" }) }
         if (near.isEmpty()) { ble.sendChanged(listOf(Packets.friend(0, 0, 0, 0.0, 0, ""))); return }
         ble.sendChanged(near.mapIndexed { i, n -> Packets.friend(i, near.size, n.distM.toInt(), n.bearing.toDouble(), n.ageMin, n.f.name) })
+        // where the friend is heading: from their last two positions at least 15 m apart (255 = unknown)
+        val f = near[0].f
+        val prev = trail[f.uid]
+        val r = FloatArray(2)
+        if (prev == null) trail[f.uid] = doubleArrayOf(f.lat, f.lon)
+        else {
+            android.location.Location.distanceBetween(prev[0], prev[1], f.lat, f.lon, r)
+            if (r[0] >= 15f) { course[f.uid] = (r[1] + 360f) % 360f; trail[f.uid] = doubleArrayOf(f.lat, f.lon) }
+        }
+        val c = course[f.uid]
+        ble.sendChanged(listOf(byteArrayOf(10, if (c == null || near[0].ageMin > 10) 255.toByte() else (c / 2).toInt().coerceIn(0, 179).toByte())))
     }
+    private val trail = HashMap<String, DoubleArray>()
+    private val course = HashMap<String, Float>()
 
     internal fun sendNav() {
         if (!::ble.isInitialized || ble.watchCount() == 0) return
