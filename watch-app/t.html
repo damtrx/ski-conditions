@@ -97,6 +97,7 @@
     var lastHr = 0;
     function showFriends() {   // page 3: clock ring, the nearest friend's direction lit
       g('fr', function(v) {
+        v = (v === undefined || v === null) ? '' : '' + v;
         var none = !v || v.charAt(0) === '#', L = none ? [] : v.split(';'), f = L.length ? L[0].split('|') : null, hr = f ? parseInt(f[2], 10) : 0, i;
         if (lastHr !== hr) {
           if (lastHr) setStyle('#k' + lastHr, 'background-color', '#3A3F4A');

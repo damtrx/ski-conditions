@@ -16,40 +16,31 @@
       "name": "con"
     },
     {
+      "name": "upd"
+    },
+    {
+      "name": "fr"
+    },
+    {
+      "name": "pnav"
+    },
+    {
       "name": "name"
     },
     {
       "name": "cur"
     },
     {
-      "name": "hops"
+      "name": "away"
     },
     {
-      "name": "liftDist"
-    },
-    {
-      "name": "liftNames"
-    },
-    {
-      "name": "navVer"
+      "name": "ph"
     },
     {
       "name": "lifts"
     },
     {
       "name": "runs"
-    },
-    {
-      "name": "away"
-    },
-    {
-      "name": "tgt"
-    },
-    {
-      "name": "link"
-    },
-    {
-      "name": "ph"
     },
     {
       "name": "snow"
@@ -61,13 +52,22 @@
       "name": "temps"
     },
     {
-      "name": "pnav"
+      "name": "link"
     },
     {
-      "name": "fr"
+      "name": "tgt"
     },
     {
-      "name": "upd"
+      "name": "navVer"
+    },
+    {
+      "name": "liftNames"
+    },
+    {
+      "name": "hops"
+    },
+    {
+      "name": "liftDist"
     }
   ],
   "in": [
