@@ -28,7 +28,7 @@ var opt8 = function(v) { return v === 255 ? undefined : v; };
 var opt16 = function(v) { return v === 65535 ? undefined : v; };
 var tC = function(v) { return v === 255 ? undefined : v - 100; };
 
-var hdg = 0, hdSrc = 'NONE', evHd = -1;
+var hdg = 0, hdSrc = 'NONE', evHd = -1, hdRaw;
 var rxN = 0, rx8 = 0, phLat, phLon, gpsTick = -999;   // phone position (type 9), last own GPS fix
 var i32 = function(a, i) { return a[i] | (a[i + 1] << 8) | (a[i + 2] << 16) | (a[i + 3] << 24); };   // packets received, friend packets received (shown on the friends page)
 var parsePacket = function(a) {
@@ -97,6 +97,7 @@ var loadExt = function(ix) {
 // (relative to the watch heading; north-up when there is no heading).
 var friendsOut = function(input, output) {
   var out = [], i, f, h = input.hd, rel, hr, dist;
+  hdRaw = h;
   // compass: the app input first, else what the screen read from /Fusion/Heading (event 1000 + degrees)
   if (evHd >= 0) { hdg = evHd; hdSrc = 'EV'; }
   else if (typeof h === 'number' && !isNaN(h)) { hdg = h * 180 / Math.PI; hdSrc = 'IN'; }
@@ -324,7 +325,7 @@ var paint = function(output) {
   setText('#fname', q ? q[0] : 'NO FRIENDS');
   setText('#fdist', q ? q[1] : ' ');
   setText('#fclock', q ? hr + " O'CLOCK" + (parseInt(q[3], 10) >= 2 ? '  ' + q[3] + ' MIN AGO' : '') : 'NOBODY SHARING');
-  setText('#fdbg', q ? 'COMPASS ' + hdSrc + ' ' + Math.round(hdg) : 'JS ' + (output.fr || '').substring(1));
+  setText('#fdbg', q ? 'C ' + hdSrc + ' ' + Math.round(hdg) + ' ' + (typeof hdRaw) + ' ' + ('' + hdRaw).substring(0, 8) : 'JS ' + (output.fr || '').substring(1));
   for (i = 1; i < 3; i++) { p = f.length > i ? f[i].split('|') : null; setText('#fo' + i, p ? p[0] + '  ' + p[1] + '  ' + p[2] + 'H' : ' '); }
 };
 
