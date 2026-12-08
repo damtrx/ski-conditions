@@ -233,6 +233,7 @@ class ChatActivity : Activity() {
     }
 
     // ---------------------------------------------------------------- group list
+    private val askedNames = HashSet<String>()
     private fun renderGroups() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(12), px(12), px(12)) }
         val add = Ui.iconButton(this, R.drawable.ic_add) { v ->
@@ -257,6 +258,7 @@ class ChatActivity : Activity() {
         }, lp(12))
         if (Chat.googleEmail() == null) accountRow()?.let { list.addView(it, lp(12)) }
         val me = Chat.uid()
+        Chat.refreshDmNames(this) { if (openCode == null && !isFinishing) render() }
         for (c in Chat.codes(this)) {
             val name = Ui.text(this, 16f, Ui.ON, 600).apply { text = Chat.cachedName(this@ChatActivity, c); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
             val last = Ui.text(this, 13f, Ui.MUTED).apply {
@@ -599,7 +601,12 @@ class ChatActivity : Activity() {
                     Chat.removedFromGroup(this, code); toast("You were removed from ${Chat.cachedName(this, code)}"); openCode = null; render()
                 }
             } +
-            Chat.listenMessages(this, code) { msgs -> lastMsgs = msgs; drawMsgs?.invoke() }
+            Chat.listenMessages(this, code) { msgs ->
+                lastMsgs = msgs; drawMsgs?.invoke()
+                // senders' current names (old messages keep the name they were sent with, e.g. "Skier")
+                val unknown = msgs.map { it.uid }.distinct().filter { it != me && it !in Chat.nameCache && it !in askedNames }
+                if (unknown.isNotEmpty()) { askedNames += unknown; Chat.names(code, unknown) { if (it.isNotEmpty()) drawMsgs?.invoke() } }
+            }
         drawMsgs = {
             val msgs = lastMsgs
             if (visible) { msgs.filter { it.uid != me }.maxOfOrNull { it.ts }?.let { Chat.markRead(this, code, it) }; Chat.markSeen(this, code) }
@@ -625,7 +632,7 @@ class ChatActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                     background = Ui.shape(this@ChatActivity, if (mine) Ui.PRIMARY_C else Ui.SURFACE_HI, 18)
                     setPadding(px(12), px(8), px(12), px(6))
-                    if (!mine && !grouped) addView(Ui.text(this@ChatActivity, 12f, Ui.PRIMARY, 600).apply { text = m.name; setPadding(0, 0, 0, px(3)) })
+                    if (!mine && !grouped) addView(Ui.text(this@ChatActivity, 12f, Ui.PRIMARY, 600).apply { text = Chat.nameCache[m.uid] ?: m.name; setPadding(0, 0, 0, px(3)) })
                     addView(Ui.text(this@ChatActivity, 15f, if (mine) Ui.ON_PRIMARY_C else Ui.ON).apply { text = m.text; setLineSpacing(0f, 1.15f) })
                     if (m.meetLat != null && m.meetLon != null) {   // meeting point: tap for the route
                         isClickable = true; foreground = Ui.pressable(this@ChatActivity, Color.TRANSPARENT, 18)

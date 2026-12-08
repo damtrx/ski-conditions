@@ -70,7 +70,29 @@ object Chat {
     }
 
     fun myName(ctx: Context): String = prefs(ctx).getString("name", null) ?: "Skier"
-    fun setName(ctx: Context, n: String) { prefs(ctx).edit().putString("name", n.trim().take(30)).apply(); publishMe(ctx) }
+    fun setName(ctx: Context, n: String) {
+        val v = n.trim().take(30)
+        prefs(ctx).edit().putString("name", v).apply(); publishMe(ctx)
+        // friends' private chat titles come from names.<uid> in the chat; group members' from reads/<uid>.name
+        val u = uid() ?: return
+        for (c in codes(ctx)) {
+            if (dmPeer(ctx, c) != null) db().collection("groups").document(c).update("names.$u", v)
+            db().collection("groups").document(c).collection("reads").document(u).set(mapOf("name" to v), com.google.firebase.firestore.SetOptions.merge())
+        }
+    }
+    /** Current names by uid (people directory / group receipts), so old messages and chats show today's names. */
+    val nameCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** Private chats: refresh each title from the friend's current name; [changed] runs when one was renamed. */
+    fun refreshDmNames(ctx: Context, changed: () -> Unit) {
+        for (c in codes(ctx)) {
+            val peer = dmPeer(ctx, c) ?: continue
+            names(c, listOf(peer)) { m ->
+                val n = m[peer]?.trim()?.takeIf { it.isNotEmpty() && it != "Skier" } ?: return@names
+                nameCache[peer] = n
+                if (prefs(ctx).getString("gname_$c", null) != n) { prefs(ctx).edit().putString("gname_$c", n).apply(); changed() }
+            }
+        }
+    }
     /** The user has typed a real name (the "Skier" placeholder doesn't count). */
     fun hasName(ctx: Context) = prefs(ctx).getString("name", null)?.trim()?.let { it.isNotEmpty() && it != "Skier" } == true
     /** Asks for the name (sheet) and then runs [then]; runs it at once when the name is already set. */
@@ -376,10 +398,10 @@ object Chat {
         if (uids.isEmpty()) return done(emptyMap())
         val out = HashMap<String, String>(); var left = uids.size
         for (u in uids) db().collection("people").document(u).get().addOnCompleteListener { t ->
-            if (t.isSuccessful) t.result?.getString("name")?.let { out[u] = it }
+            if (t.isSuccessful) t.result?.getString("name")?.takeIf { it != "Skier" }?.let { out[u] = it; nameCache[u] = it }
             if (out[u] != null) { if (--left == 0) done(out); return@addOnCompleteListener }
             db().collection("groups").document(c).collection("reads").document(u).get().addOnCompleteListener { r ->
-                if (r.isSuccessful) r.result?.getString("name")?.let { out[u] = it }
+                if (r.isSuccessful) r.result?.getString("name")?.takeIf { it != "Skier" }?.let { out[u] = it; nameCache[u] = it }
                 if (--left == 0) done(out)
             }
         }

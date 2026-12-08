@@ -65,6 +65,11 @@ service cloud.firestore {
                       // Private chat: either person may accept or decline.
                       || (resource.data.get('dm', false) == true && request.auth.uid in resource.data.members
                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accepted', 'declined']))
+                      // Private chat: update your own name in it (shown as the chat's title on the other phone)
+                      || (resource.data.get('dm', false) == true && request.auth.uid in resource.data.members
+                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names'])
+                       && request.resource.data.names.diff(resource.data.get('names', {})).affectedKeys().hasOnly([request.auth.uid])
+                       && request.resource.data.names[request.auth.uid] is string && request.resource.data.names[request.auth.uid].size() <= 30)
                       // Moderators (owner + co-moderators): add/remove people, rename, invite-only, new invite key, meeting point.
                       // Only the owner hands over ownership or picks co-moderators; co-moderators can't remove the owner.
                       || (resource.data.get('dm', false) != true && canModerate(resource.data)
