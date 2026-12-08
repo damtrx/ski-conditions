@@ -35,6 +35,10 @@ for uid in uids:
     try: email = auth.get_user(uid).email or "anonymous"
     except Exception: email = "no Auth user"
     print(f"- {tag}… ({'Google sign-in' if '@' in email else email})")
+    want = os.environ.get("EMAIL_SHA", "").strip()
+    if want:   # the email is checked by its hash only, so it never appears in the public log
+        import hashlib
+        print("    email matches:", "yes" if hashlib.sha256(email.strip().lower().encode()).hexdigest() == want else "NO")
     for col in ("users", "tokens", "avatars", "people"):
         r = db.collection(col).document(uid)
         if r.get().exists: print(f"    {col}/{tag}…"); wipe(r)
