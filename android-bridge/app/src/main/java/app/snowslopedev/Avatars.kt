@@ -42,13 +42,71 @@ object Avatars {
     fun hasMine(ctx: Context) = mineFile(ctx).exists()
     fun mine(ctx: Context): Bitmap? = Chat.uid()?.let { mem.get(it) } ?: mineFile(ctx).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
 
+    // ---- live refresh: group photos follow Firestore in real time; user photos are re-checked after 30 min ----
+    private val memAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val watched = HashMap<String, com.google.firebase.firestore.ListenerRegistration>()
+    private val screens = ArrayList<java.lang.ref.WeakReference<android.app.Activity>>()
+    /** Screens whose avatars update in place when a photo changes. */
+    fun attach(a: android.app.Activity) { screens.removeAll { it.get() == null || it.get() === a }; screens += java.lang.ref.WeakReference(a) }
+    /** Keep the photos of these groups live: a new photo shows at once on every attached screen. */
+    fun watchGroups(ctx: Context, codes: Collection<String>) {
+        val app = ctx.applicationContext
+        val want = codes.map { "g:$it" }.toSet()
+        watched.keys.filter { it !in want }.forEach { watched.remove(it)?.remove() }
+        for (id in want) if (id !in watched) watched[id] = doc(id).addSnapshotListener { d, _ ->
+            if (d == null) return@addSnapshotListener
+            val s = d.getString("img")
+            io.execute {
+                val f = file(app, id)
+                if (s == null) { if (f.exists() || mem.get(id) != null) { f.delete(); mem.remove(id); changed(id, null) }; return@execute }
+                val bytes = try { Base64.decode(s, Base64.DEFAULT) } catch (e: Exception) { return@execute }
+                if (f.exists() && f.readBytes().contentEquals(bytes) && mem.get(id) != null) return@execute
+                val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@execute
+                f.writeBytes(bytes); mem.put(id, b); memAt[id] = System.currentTimeMillis(); synchronized(none) { none.remove(id) }
+                changed(id, b)
+            }
+        }
+    }
+    /** Update every avatar view showing [id] (views carry the id as their tag). */
+    private fun changed(id: String, b: Bitmap?) = main.post {
+        for (r in screens.toList()) {
+            val a = r.get() ?: continue
+            if (a.isFinishing) continue
+            fun walk(v: android.view.View) {
+                if (v is android.widget.TextView && v.tag == id && b != null) Ui.showPhoto(v, b)
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(a.window.decorView)
+        }
+    }
+    /** A user's photo shown from memory for over 30 min: check Firestore quietly and update the views if it changed. */
+    private fun revalidate(app: Context, id: String) {
+        memAt[id] = System.currentTimeMillis()
+        try {
+            doc(id).get().addOnSuccessListener { d ->
+                val s = d.getString("img") ?: return@addOnSuccessListener
+                io.execute {
+                    val bytes = try { Base64.decode(s, Base64.DEFAULT) } catch (e: Exception) { return@execute }
+                    val f = file(app, id)
+                    if (f.exists() && f.readBytes().contentEquals(bytes)) { f.setLastModified(System.currentTimeMillis()); return@execute }
+                    val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@execute
+                    f.writeBytes(bytes); mem.put(id, b); changed(id, b)
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
     /** Cached photo now (memory only), or null. */
     fun cached(uid: String?): Bitmap? = uid?.let { mem.get(it) }
 
     /** Photo of a user (callback on the main thread; at once when cached). Null = no photo, show initials. */
     fun get(ctx: Context, uid: String?, cb: (Bitmap?) -> Unit) {
         if (uid.isNullOrEmpty()) { cb(null); return }
-        mem.get(uid)?.let { cb(it); return }
+        mem.get(uid)?.let {
+            cb(it)
+            if (uid != Chat.uid() && !uid.startsWith("g:") && System.currentTimeMillis() - (memAt[uid] ?: 0) > 30 * 60_000L) revalidate(ctx.applicationContext, uid)
+            return
+        }
         if (uid == Chat.uid()) mine(ctx)?.let { mem.put(uid, it); cb(it); return }
         if (System.currentTimeMillis() - (none[uid] ?: 0) < TTL) { cb(null); return }
         val app = ctx.applicationContext
@@ -78,7 +136,7 @@ object Avatars {
     }
 
     private fun done(uid: String, b: Bitmap?) {
-        if (b != null) mem.put(uid, b) else synchronized(none) { none[uid] = System.currentTimeMillis() }
+        if (b != null) { mem.put(uid, b); memAt[uid] = System.currentTimeMillis() } else synchronized(none) { none[uid] = System.currentTimeMillis() }
         val cbs = synchronized(waiting) { waiting.remove(uid) } ?: return
         main.post { cbs.forEach { it(b) } }
     }
@@ -107,7 +165,7 @@ object Avatars {
             val src = decode(app, uri) ?: run { main.post { done("Couldn't open that picture") }; return@execute }
             val (out, bytes) = square(src)
             val id = "g:$code"
-            mem.put(id, out); file(app, id).writeBytes(bytes); synchronized(none) { none.remove(id) }
+            mem.put(id, out); file(app, id).writeBytes(bytes); synchronized(none) { none.remove(id) }; changed(id, out)
             main.post {
                 doc(id).set(mapOf("img" to Base64.encodeToString(bytes, Base64.NO_WRAP), "ts" to System.currentTimeMillis()))
                     .addOnSuccessListener { done(null) }.addOnFailureListener { done("Upload failed: ${it.message}") }

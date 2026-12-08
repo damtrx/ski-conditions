@@ -638,6 +638,7 @@ class MainActivity : Activity() {
         super.onResume(); map.onResume()
         BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
         visible = true; showFriends(); listenChat()
+        Avatars.attach(this); Avatars.watchGroups(this, Chat.codes(this))
         Chat.showShareTips(this)
         wx.paused = false; map.invalidate()
         main.removeCallbacks(minuteTick); main.postDelayed(minuteTick, 60_000)

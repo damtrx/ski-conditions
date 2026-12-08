@@ -91,7 +91,7 @@ class ChatActivity : Activity() {
         if (err != null) toast(err) else { toast("Joined ${Chat.cachedName(this, c)}"); openCode = c; render() }
     }
 
-    override fun onResume() { super.onResume(); visible = true; openCode?.let { Chat.markSeen(this, it) }; drawMsgs?.invoke(); Chat.showShareTips(this) }
+    override fun onResume() { super.onResume(); Avatars.attach(this); Avatars.watchGroups(this, Chat.codes(this)); visible = true; openCode?.let { Chat.markSeen(this, it) }; drawMsgs?.invoke(); Chat.showShareTips(this) }
     override fun onPause() { visible = false; openCode?.let { Chat.markSeen(this, it) }; super.onPause() }
     override fun onDestroy() { regs.forEach { it.remove() }; dmReg?.remove(); super.onDestroy() }
 
