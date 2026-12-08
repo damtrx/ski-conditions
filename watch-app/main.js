@@ -20,7 +20,7 @@ var SIMULATE = false;   // true: Bansko sample phone data + walk down a run with
 var state, connection, registered, ext, d, nm, conOn;
 var msgText = '', msgUntil = 0;
 var fr = [], frCount = 0, frTick = -999;   // nearest friends from the phone (type 8)   // newest chat message from a friend, shown ~60 s
-var WAIT = 99, READY = 10, RETRY = 8, retryAt = 0;
+var WAIT = 99, READY = 10, RETRY = 8, retryAt = 0, downAt = -1;
 var mapLifts, mapRuns;
 
 var u16 = function(a, i) { return a[i] | (a[i + 1] << 8); };
@@ -81,6 +81,7 @@ var ble = function(charId, eventId, data) {
     case 101: state = 5; break;
     case 112: state = 7; break;   // connect failed: try again shortly
     case 109: state = 6; break;
+    case 110: state = 11; break;   // enabling notifications failed: try again shortly
     case 106: parsePacket(data); break;
   }
 };
@@ -308,10 +309,14 @@ function evaluate(input, output) {
     case 0: loadExt(1); connection = ext(ble); state = WAIT; break;
     case 1: loadExt(2); ext(connection); state = WAIT; break;
     case 4: appConn.enaCharNotf(connection, 0); state = WAIT; break;
-    case 5: conOn = 0; output.con = 0; writePhone(output); state = WAIT; break;   // the system reconnects by itself
+    case 5: conOn = 0; output.con = 0; writePhone(output); downAt = tick; state = WAIT; break;   // the system reconnects by itself
+    case 11: retryAt = tick + 3; state = 12; break;
+    case 12: if (tick >= retryAt) state = 4; break;
     case 7: conOn = 0; output.con = 0; writePhone(output); retryAt = tick + 5; state = RETRY; break;
     case RETRY: if (tick >= retryAt) { registered = 0; state = 0; } break;
-    case 6: conOn = 1; output.con = 1; writePhone(output); state = READY; break;   // con != 0 closes the watch's Searching view
+    // dropped and nothing came back for 20 s (the phone saw reconnects without a subscribe): start over
+    case WAIT: if (!conOn && downAt >= 0 && tick - downAt > 20) { downAt = -1; registered = 0; state = 0; } break;
+    case 6: downAt = -1; conOn = 1; output.con = 1; writePhone(output); state = READY; break;   // con != 0 closes the watch's Searching view
     case READY: if (tick % 5 === 0) writePhone(output); break;
   }
 }
