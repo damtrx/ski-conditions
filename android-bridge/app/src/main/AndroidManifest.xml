@@ -24,7 +24,7 @@
         <activity android:name=".GraphsActivity" android:exported="false" />
         <activity android:name=".Map3DActivity" android:exported="false" />
         <activity android:name=".ChatActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
-            <!-- Invite links: https://damtrx.github.io/ski-conditions/j/CODE (page forwards to the app) and snowslope://join/CODE -->
+            <!-- Invite links: https://snowslope-dev.web.app/j/CODE (page forwards to the app) and snowslope://join/CODE -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -36,7 +36,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="snowslope-dev.web.app" android:pathPrefix="/j/" />
-                <data android:scheme="https" android:host="damtrx.github.io" android:pathPrefix="/ski-conditions/j/" />
                 <data android:scheme="https" android:host="snowslope-dev.firebaseapp.com" android:pathPrefix="/j/" />
             </intent-filter>
         </activity>
