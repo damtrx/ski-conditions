@@ -28,9 +28,11 @@ var opt8 = function(v) { return v === 255 ? undefined : v; };
 var opt16 = function(v) { return v === 65535 ? undefined : v; };
 var tC = function(v) { return v === 255 ? undefined : v - 100; };
 
+var rxN = 0, rx8 = 0;   // packets received, friend packets received (shown on the friends page)
 var parsePacket = function(a) {
-  var i, s;
+  var i, s, nf, k;
   if (!a || a.length < 1) return;
+  rxN++;
   if (a[0] === 1 && a.length >= 18) {
     d.statusKnown = a[1] & 1;
     d.liftsOpen = opt8(a[2]);  d.liftsTotal = opt8(a[3]);
@@ -51,12 +53,13 @@ var parsePacket = function(a) {
     for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
     d.navTgt = s;
   } else if (a[0] === 8 && a.length >= 7) {   // friend: idx, count, dist, bearing/2, age min, name
-    frCount = a[2]; frTick = tick || 0;
+    rx8++; frCount = a[2]; frTick = tick || 0;
     if (frCount === 0) { fr = []; return; }
     s = '';
     for (i = 7; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
-    fr[a[1]] = { n: s, m: u16(a, 3), b: a[5] * 2, age: a[6] };
-    fr.length = frCount;
+    nf = [];
+    for (k = 0; k < frCount; k++) { nf.push(k === a[1] ? { n: s, m: u16(a, 3), b: a[5] * 2, age: a[6] } : fr[k]); }
+    fr = nf;
   } else if (a[0] === 7) {   // chat message "NAME: TEXT"
     s = '';
     for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
@@ -89,6 +92,7 @@ var loadExt = function(ix) {
 // (relative to the watch heading; north-up when there is no heading).
 var friendsOut = function(input, output) {
   var out = [], i, f, h = input.hd, rel, hr, dist;
+  output.dbg = 'LINK ' + conOn + '  RX ' + rxN + '  FR ' + rx8 + '/' + frCount + '  ' + ((tick || 0) - frTick) + 'S';
   if (!conOn || (tick || 0) - frTick > 60) { output.fr = ''; return; }
   for (i = 0; i < fr.length; i++) {
     f = fr[i]; if (!f) continue;

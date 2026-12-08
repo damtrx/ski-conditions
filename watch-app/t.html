@@ -127,6 +127,7 @@
     subs.push($.subscribe('Zapp/{zapp_index}/Output/liftNames', function() { showMap(); showNav(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/pnav', function() { showMap(); showNav(); }));
     subs.push($.subscribe('Zapp/{zapp_index}/Output/fr', function() { showFriends(); }));
+    subs.push($.subscribe('Zapp/{zapp_index}/Output/dbg', function() { g('dbg', function(x) { setText('#fdbg', x || ''); }); }));
   "
   onDeactivate="
     var i; for (i = 0; subs.length > i; i++) { $.unsubscribe(subs[i]); } subs = [];
@@ -211,6 +212,7 @@
       <div id="fclock" class="sp-t-s" style="top:55%;left:20%;width:60%;height:7%;text-align:center;color:#888888;"></div>
       <div id="fo1" class="sp-t-s" style="top:85%;left:18%;width:64%;height:6%;text-align:center;"></div>
       <div id="fo2" class="sp-t-s" style="top:91%;left:25%;width:50%;height:6%;text-align:center;"></div>
+      <div id="fdbg" class="sp-t-s" style="top:62%;left:15%;width:70%;height:7%;text-align:center;color:#666666;"></div>
     </div>
 
     <!-- Phone (SnowSlope-DEV) line: snow / link state, on the conditions page -->
