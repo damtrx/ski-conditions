@@ -131,7 +131,7 @@
     showName(); syncUi();
 
     // one subscription (the watch may limit how many): main.js bumps upd every 2 s
-    subs.push($.subscribe('Zapp/{zapp_index}/Output/all', function(s) { takeAll(s); showName(); showMap(); showNav(); showFriends(); }));
+    // texts are written by main.js (paint); the template only pages
   "
   onDeactivate="
     var i; for (i = 0; subs.length > i; i++) { $.unsubscribe(subs[i]); } subs = [];
@@ -216,7 +216,7 @@
       <div id="fclock" class="sp-t-s" style="top:55%;left:20%;width:60%;height:7%;text-align:center;color:#888888;"></div>
       <div id="fo1" class="sp-t-s" style="top:85%;left:18%;width:64%;height:6%;text-align:center;"></div>
       <div id="fo2" class="sp-t-s" style="top:91%;left:25%;width:50%;height:6%;text-align:center;"></div>
-      <div id="fdbg" class="sp-t-s" style="top:63%;left:10%;width:80%;height:7%;text-align:center;color:#AAAAAA;">V26</div>
+      <div id="fdbg" class="sp-t-s" style="top:63%;left:10%;width:80%;height:7%;text-align:center;color:#AAAAAA;">V27</div>
     </div>
 
     <!-- Phone (SnowSlope-DEV) line: snow / link state, on the conditions page -->

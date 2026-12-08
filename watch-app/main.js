@@ -282,6 +282,12 @@ var paint = function(output) {
   setText('#ph', output.ph || ' ');
   p = (output.temps || '').split('|');
   if (p.length > 1) { setText('#ttop', p[0]); setText('#tbase', p[1]); setText('#wind', p[2] ? 'WIND TOP ' + p[2] + ' KM/H' : ' '); }
+  // phone temperatures, else the watch's own forecast (NOW / IN 3H)
+  i = p.length > 1;
+  setText('#ltop', i ? 'TOP \u00B0C' : 'NOW \u00B0C'); setText('#lbase', i ? 'BASE \u00B0C' : 'IN 3H \u00B0C');
+  setStyle('#ttop', 'left', i ? '8%' : '2000px'); setStyle('#tbase', 'left', i ? '50%' : '2000px'); setStyle('#wind', 'left', i ? '20%' : '2000px');
+  setStyle('#wnow', 'left', i ? '2000px' : '8%'); setStyle('#w3h', 'left', i ? '2000px' : '50%'); setStyle('#wtype', 'left', i ? '2000px' : '20%');
+  setStyle('#ph', 'color', output.link === 3 ? '#FF3CF0' : output.link === 2 ? '#00D7FF' : (output.link === 1 ? '#FFD400' : '#888888'));
   p = (output.cur || '|').split('|');
   setText('#oncur', ' '); setText('#oncurm', p[0] || ' ');
   setText('#onkind', p[1] || ' ');
