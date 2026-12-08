@@ -526,9 +526,7 @@ class MainActivity : Activity() {
 
     /** Exit: stops the watch link and background chat listener and closes the app (push notifications still arrive). */
     private fun confirmExit() {
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Exit SnowSlope-DEV?")
-            .setMessage("The watch link and location sharing stop until you open the app again. Chat notifications still arrive.")
-            .setPositiveButton("Exit") { _, _ -> exitApp() }.setNegativeButton("Cancel", null).show()
+        Ui.confirm(this, "Exit SnowSlope-DEV?", "The watch link and location sharing stop until you open the app again. Chat notifications still arrive.", "Exit", danger = true) { exitApp() }
     }
     private fun exitApp() {
         if (navOn) stopNav(false)
@@ -931,13 +929,11 @@ class MainActivity : Activity() {
     }
 
     private fun confirmRemoveFriend(who: String, name: String) {
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Remove $name?")
-            .setMessage("Your private chat is deleted for both of you. $name won't show on your map or watch (also in shared groups) and can't send you message requests. Undo in ☰ › Removed friends.")
-            .setPositiveButton("Remove") { _, _ ->
-                Chat.removeFriend(this, who, name) { toast("$name removed") }
-                if (target?.kind == "friend" && followUid == who) clearTarget()
-                BridgeService.pushFriends(); showFriends()
-            }.setNegativeButton("Cancel", null).show()
+        Ui.confirm(this, "Remove $name?", "Your private chat is deleted for both of you. $name won't show on your map or watch (also in shared groups) and can't send you message requests. Undo in ☰ › Removed friends.", "Remove", danger = true) {
+            Chat.removeFriend(this, who, name) { toast("$name removed") }
+            if (target?.kind == "friend" && followUid == who) clearTarget()
+            BridgeService.pushFriends(); showFriends()
+        }
     }
 
     /** People you removed, with undo. */

@@ -326,18 +326,12 @@ class ChatActivity : Activity() {
     }
 
     private fun confirmRemoveFriend(who: String, name: String) {
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Remove $name?")
-            .setMessage("Your private chat is deleted for both of you. $name won't show on your map or watch (also in shared groups) and can't send you message requests. Undo in ☰ › Removed friends.")
-            .setPositiveButton("Remove") { _, _ -> Chat.removeFriend(this, who, name) { toast("$name removed"); openCode = null; render() } }
-            .setNegativeButton("Cancel", null).show()
+        Ui.confirm(this, "Remove $name?", "Your private chat is deleted for both of you. $name won't show on your map or watch (also in shared groups) and can't send you message requests. Undo in ☰ › Removed friends.", "Remove", danger = true) { Chat.removeFriend(this, who, name) { toast("$name removed"); openCode = null; render() } }
     }
 
     private fun confirmLeave(code: String) {
         val dm = Chat.dmPeer(this, code) != null
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle((if (dm) "Delete chat with " else "Leave ") + Chat.cachedName(this, code) + "?")
-            .setMessage(if (dm) "It disappears from your list." else "You can join again with the code $code.")
-            .setPositiveButton(if (dm) "Delete" else "Leave") { _, _ -> Chat.leave(this, code); openCode = null; render() }
-            .setNegativeButton("Cancel", null).show()
+        Ui.confirm(this, (if (dm) "Delete chat with " else "Leave ") + Chat.cachedName(this, code) + "?", if (dm) "It disappears from your list." else "You can join again with the code $code.", if (dm) "Delete" else "Leave", danger = true) { Chat.leave(this, code); openCode = null; render() }
     }
 
     /** Press and hold a group in the list: members, invite, rename, mute, leave or (moderator) delete. */
@@ -379,10 +373,7 @@ class ChatActivity : Activity() {
             action(R.drawable.ic_back, if (dm) "Delete chat" else "Leave group", null, Ui.DANGER) { confirmLeave(code) }
             if (dm) Chat.dmPeer(this, code)?.let { peer -> action(R.drawable.ic_remove, "Remove friend", "Deletes the chat for both and hides them", Ui.DANGER) { confirmRemoveFriend(peer, title) } }
             if (isOwner && !dm) action(R.drawable.ic_remove, "Delete group for everyone", "Everyone is removed and notified", Ui.DANGER) {
-                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete $title for everyone?")
-                    .setMessage("All members are removed and get a notification. This can't be undone.")
-                    .setPositiveButton("Delete") { _, _ -> Chat.deleteGroup(this, code) { err -> toast(err?.let { "Couldn't delete: $it" } ?: "$title deleted"); openCode = null; render() } }
-                    .setNegativeButton("Cancel", null).show()
+                Ui.confirm(this, "Delete $title for everyone?", "All members are removed and get a notification. This can't be undone.", "Delete", danger = true) { Chat.deleteGroup(this, code) { err -> toast(err?.let { "Couldn't delete: $it" } ?: "$title deleted"); openCode = null; render() } }
             }
             dlg = Ui.sheet(this, title, ScrollView(this).apply { addView(box) }); dlg.show()
         }
@@ -432,10 +423,7 @@ class ChatActivity : Activity() {
                     // owner: tap someone to make them co-moderator or the new owner
                     if (iOwner && u != me) { row.isClickable = true; row.setOnClickListener { dlg.dismiss(); memberActions(code, u, names[u] ?: n, u in co) } }
                     if (iMod && u != me && u != owner) row.addView(Ui.iconButton(this, R.drawable.ic_remove, Ui.DANGER) {
-                        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Remove ${names[u] ?: "this person"}?")
-                            .setMessage("They leave ${Chat.cachedName(this, code)} and get a notification.")
-                            .setPositiveButton("Remove") { _, _ -> Chat.kick(this, code, u) { err -> toast(err?.let { "Couldn't remove: $it" } ?: "Removed"); dlg.dismiss() } }
-                            .setNegativeButton("Cancel", null).show()
+                        Ui.confirm(this, "Remove ${names[u] ?: "this person"}?", "They leave ${Chat.cachedName(this, code)} and get a notification.", "Remove", danger = true) { Chat.kick(this, code, u) { err -> toast(err?.let { "Couldn't remove: $it" } ?: "Removed"); dlg.dismiss() } }
                     }.apply { setPadding(px(10), px(10), px(10), px(10)) }, LinearLayout.LayoutParams(px(44), px(44)))
                     box.addView(row)
                 }
@@ -457,10 +445,7 @@ class ChatActivity : Activity() {
             Chat.setCoMod(code, who, !isCo) { err -> toast(err?.let { "Couldn't change: $it" } ?: if (isCo) "$name is no longer co-moderator" else "$name is co-moderator") }
         }
         action(R.drawable.ic_star, "Make $name the moderator", "You stay as co-moderator") {
-            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Hand the group over to $name?")
-                .setMessage("$name becomes the moderator. Only they can undo it.")
-                .setPositiveButton("Hand over") { _, _ -> Chat.makeOwner(code, who) { err -> toast(err?.let { "Couldn't hand over: $it" } ?: "$name is the moderator now") } }
-                .setNegativeButton("Cancel", null).show()
+            Ui.confirm(this, "Hand the group over to $name?", "$name becomes the moderator. Only they can undo it.", "Hand over", danger = false) { Chat.makeOwner(code, who) { err -> toast(err?.let { "Couldn't hand over: $it" } ?: "$name is the moderator now") } }
         }
         dlg = Ui.sheet(this, name, box); dlg.show()
     }

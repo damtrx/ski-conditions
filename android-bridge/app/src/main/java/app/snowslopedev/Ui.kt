@@ -160,6 +160,22 @@ object Ui {
         return d
     }
 
+    /** Confirmation in the app's sheet style: message, then Cancel (tonal) and the action (filled, or red when [danger]). */
+    fun confirm(a: android.app.Activity, title: String, msg: String, action: String, danger: Boolean = false, f: () -> Unit): android.app.Dialog {
+        lateinit var d: android.app.Dialog
+        val box = android.widget.LinearLayout(a).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; setPadding(dp(a, 24), 0, dp(a, 24), dp(a, 20))
+            addView(text(a, 15f, MUTED).apply { text = msg; setLineSpacing(0f, 1.2f) })
+            addView(android.widget.LinearLayout(a).apply {
+                gravity = Gravity.END; setPadding(0, dp(a, 20), 0, 0)
+                addView(button(a, "Cancel", 1) { d.dismiss() })
+                addView(button(a, action, if (danger) 2 else 0) { d.dismiss(); f() },
+                    android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(a, 12) })
+            })
+        }
+        d = sheet(a, title, box); d.show(); return d
+    }
+
     /** List row for sheets: optional leading view, title, subtitle, optional trailing text. */
     fun row(c: Context, title: String, sub: String?, lead: View? = null, trail: String? = null, selected: Boolean = false) =
         android.widget.LinearLayout(c).apply {
