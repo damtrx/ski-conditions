@@ -286,6 +286,7 @@ class ChatActivity : Activity() {
             list.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL; background = Ui.pressable(this@ChatActivity, Ui.SURFACE, 20); setPadding(px(12), px(12), px(4), px(12))
                 isClickable = true; setOnClickListener { openCode = c; render() }
+                setOnLongClickListener { groupActions(c); true }
                 addView(av, LinearLayout.LayoutParams(px(48), px(48)).apply { marginEnd = px(12) })
                 addView(LinearLayout(this@ChatActivity).apply {
                     orientation = LinearLayout.VERTICAL
@@ -322,6 +323,58 @@ class ChatActivity : Activity() {
         val now = Calendar.getInstance(); val t = Calendar.getInstance().apply { timeInMillis = ts }
         return if (now.get(Calendar.YEAR) == t.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) == t.get(Calendar.DAY_OF_YEAR)) clock.format(Date(ts))
                else SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(ts))
+    }
+
+    private fun confirmLeave(code: String) {
+        val dm = Chat.dmPeer(this, code) != null
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle((if (dm) "Delete chat with " else "Leave ") + Chat.cachedName(this, code) + "?")
+            .setMessage(if (dm) "It disappears from your list." else "You can join again with the code $code.")
+            .setPositiveButton(if (dm) "Delete" else "Leave") { _, _ -> Chat.leave(this, code); openCode = null; render() }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    /** Press and hold a group in the list: members, invite, rename, mute, leave or (moderator) delete. */
+    private fun groupActions(code: String) {
+        val dm = Chat.dmPeer(this, code) != null
+        val title = Chat.cachedName(this, code)
+        fun build(isMod: Boolean) {
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
+            lateinit var dlg: android.app.Dialog
+            fun action(icon: Int, t: String, sub: String?, tint: Int = Ui.PRIMARY, f: () -> Unit) = box.addView(Ui.row(this, t, sub, Ui.icon(this, icon, tint).apply { setPadding(px(8), px(8), px(8), px(8)) }).apply {
+                isClickable = true; setOnClickListener { dlg.dismiss(); f() } })
+            if (!dm) {
+                action(R.drawable.ic_people, "Members", if (isMod) "You're the moderator" else null) { membersSheet(code) }
+                action(R.drawable.ic_share, "Invite / share", "Link or code $code") { share(code) }
+                if (isMod) action(R.drawable.ic_add, "Add people", "Search by name; they're added right away") { newMessage(addTo = code) }
+                if (isMod) action(R.drawable.ic_more, "Rename group", null) { renameDialog(code) }
+            }
+            val m = Chat.muted(this, code)
+            action(if (m) R.drawable.ic_eye_off else R.drawable.ic_eye, if (m) "Turn notifications on" else "Mute notifications", null) {
+                Chat.setMuted(this, code, !m); toast(if (m) "Notifications on" else "Muted"); render()
+            }
+            val v = Chat.visible(this, code)
+            if (!dm) action(R.drawable.ic_my_location, if (v) "Hide from map and watch" else "Show on map and watch", null) { Chat.setVisible(this, code, !v); render() }
+            action(R.drawable.ic_back, if (dm) "Delete chat" else "Leave group", null, Ui.DANGER) { confirmLeave(code) }
+            if (isMod && !dm) action(R.drawable.ic_remove, "Delete group for everyone", "Everyone is removed and notified", Ui.DANGER) {
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete $title for everyone?")
+                    .setMessage("All members are removed and get a notification. This can't be undone.")
+                    .setPositiveButton("Delete") { _, _ -> Chat.deleteGroup(this, code) { err -> toast(err?.let { "Couldn't delete: $it" } ?: "$title deleted"); openCode = null; render() } }
+                    .setNegativeButton("Cancel", null).show()
+            }
+            dlg = Ui.sheet(this, title, ScrollView(this).apply { addView(box) }); dlg.show()
+        }
+        if (dm) build(false)
+        else com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("groups").document(code).get()
+            .addOnSuccessListener { d -> build(Chat.modOf(d) == Chat.uid()) }.addOnFailureListener { build(false) }
+    }
+
+    private fun renameDialog(code: String) {
+        val f = Ui.field(this, "Group name").apply { setText(Chat.cachedName(this@ChatActivity, code)) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Rename group").setView(FrameLayout(this).apply { setPadding(px(20), px(8), px(20), 0); addView(f) })
+            .setPositiveButton("Save") { _, _ ->
+                val n = f.text.toString().trim(); if (n.isEmpty()) return@setPositiveButton
+                Chat.rename(this, code, n) { err -> if (err != null) toast("Couldn't rename: $err") else render() }
+            }.setNegativeButton("Cancel", null).show()
     }
 
     /** Who's in the group. The moderator (creator) can add people, share the invite link and remove people. */
@@ -436,9 +489,7 @@ class ChatActivity : Activity() {
                     5 -> membersSheet(code)
                     1 -> { Chat.setVisible(this, code, !Chat.visible(this, code)); render() }
                     2 -> { (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("code", code)); toast("Code copied") }
-                    3 -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Leave ${Chat.cachedName(this, code)}?")
-                        .setMessage("You can join again with the code $code.").setPositiveButton("Leave") { _, _ -> Chat.leave(this, code); openCode = null; render() }
-                        .setNegativeButton("Cancel", null).show()
+                    3 -> confirmLeave(code)
                 }
                 true
             }
@@ -446,8 +497,14 @@ class ChatActivity : Activity() {
         }
         val invite = Ui.iconButton(this, R.drawable.ic_share) { share(code) }
         val dm = Chat.dmPeer(this, code) != null
+        // moderator: + add people, − remove people (shown once we know who the moderator is)
+        val plus = Ui.iconButton(this, R.drawable.ic_add) { newMessage(addTo = code) }.apply { visibility = View.GONE }
+        val minus = Ui.iconButton(this, R.drawable.ic_remove) { membersSheet(code) }.apply { visibility = View.GONE }
+        if (!dm) com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("groups").document(code).get().addOnSuccessListener { d ->
+            if (Chat.modOf(d) == Chat.uid() && openCode == code) { plus.visibility = View.VISIBLE; minus.visibility = View.VISIBLE }
+        }
         val bar = if (dm) topBar(Chat.cachedName(this, code), "Private chat", true, more)
-                  else topBar(Chat.cachedName(this, code), (if (vis) "On the map · " else "Hidden from map · ") + "code $code", true, invite, more)
+                  else topBar(Chat.cachedName(this, code), (if (vis) "On the map · " else "Hidden from map · ") + "code $code", true, plus, minus, invite, more)
         Chat.groupName(this, code) { n -> (0 until bar.childCount).map { bar.getChildAt(it) }.filterIsInstance<LinearLayout>().firstOrNull()?.let { (it.getChildAt(0) as? TextView)?.text = n } }
         // group icon / friend's photo next to the title (tap a group icon to set a photo)
         val peerUid = Chat.dmPeer(this, code)

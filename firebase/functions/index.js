@@ -63,3 +63,23 @@ exports.memberPush = functions.region("europe-west1").firestore
     };
     await Promise.all([send(added, "added"), send(removed, "removed")]);
   });
+
+// A moderator deleted a group: tell everyone else who was in it.
+exports.groupGone = functions.region("europe-west1").firestore
+  .document("groups/{code}")
+  .onDelete(async (snap, ctx) => {
+    const g = snap.data() || {};
+    if (g.dm) return;
+    const mod = g.mod || (g.members || [])[0];
+    const to = (g.members || []).filter((u) => u && u !== mod);
+    if (!to.length) return;
+    const db = admin.firestore();
+    const docs = await db.getAll(...to.map((u) => db.doc(`tokens/${u}`)));
+    const tokens = [];
+    docs.forEach((d) => (d.get("t") || []).forEach((t) => tokens.push(t)));
+    if (!tokens.length) return;
+    await admin.messaging().sendEachForMulticast({
+      tokens, android: { priority: "high", ttl: 24 * 3600 * 1000 },
+      data: { kind: "member", what: "deleted", code: ctx.params.code, group: String(g.name || "").slice(0, 40), by: "" },
+    });
+  });

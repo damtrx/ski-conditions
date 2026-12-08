@@ -64,7 +64,8 @@ service cloud.firestore {
                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accepted', 'declined']))
                       // Moderator: add (direct invite) and remove (kick) people; "act" says who did it, for the notification.
                       || (resource.data.get('dm', false) != true && modOf(resource.data) == request.auth.uid
-                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'mod', 'act'])
+                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'mod', 'act', 'name'])
+                       && request.resource.data.name is string && request.resource.data.name.size() <= 40
                        && request.resource.data.get('mod', request.auth.uid) == request.auth.uid
                        && request.auth.uid in request.resource.data.members
                        && request.resource.data.members.size() <= 50)
@@ -74,6 +75,9 @@ service cloud.firestore {
                        && request.resource.data.members.toSet() == resource.data.members.toSet().difference([request.auth.uid].toSet())
                        && (request.resource.data.get('mod', '') == resource.data.get('mod', '')
                            || (modOf(resource.data) == request.auth.uid && request.resource.data.mod in request.resource.data.members))));
+
+      // The moderator can delete the whole group (everyone gets a notification); private chats can't be deleted this way.
+      allow delete: if signedIn() && resource.data.get('dm', false) != true && modOf(resource.data) == request.auth.uid;
 
       match /messages/{m} {
         allow read: if isMember(code);

@@ -36,6 +36,7 @@ object Push {
         if (MainActivity.visible || ChatActivity.visible) return            // the app shows it itself
         if (fromUid == Chat.uid()) return
         if (Chat.dmDeclined(ctx, code)) return
+        if (Chat.muted(ctx, code)) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Chat messages", NotificationManager.IMPORTANCE_HIGH))
         val p = ctx.getSharedPreferences("chat", 0)
@@ -58,7 +59,8 @@ object Push {
     }
 
     /** A moderator added you to a group or removed you from it. */
-    fun member(ctx: Context, code: String, added: Boolean, group: String, by: String) {
+    fun member(ctx: Context, code: String, what: String, group: String, by: String) {
+        val added = what == "added"
         val g = group.ifBlank { Chat.cachedName(ctx, code) }
         if (added) Chat.addedToGroup(ctx, code, group) else Chat.removedFromGroup(ctx, code)
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -67,8 +69,8 @@ object Push {
         val pi = PendingIntent.getActivity(ctx, ("m" + code).hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val who = if (by.isNotBlank()) " by $by" else ""
         nm.notify("member_$code", 8, Notification.Builder(ctx, "groups").setSmallIcon(android.R.drawable.sym_action_chat)
-            .setContentTitle(if (added) "Added to $g" else "Removed from $g")
-            .setContentText(if (added) "You were added$who. Tap to open the chat." else "You were removed$who.")
+            .setContentTitle(when (what) { "added" -> "Added to $g"; "deleted" -> "$g was deleted"; else -> "Removed from $g" })
+            .setContentText(when (what) { "added" -> "You were added$who. Tap to open the chat."; "deleted" -> "The moderator deleted the group."; else -> "You were removed$who." })
             .setContentIntent(pi).setAutoCancel(true).build())
     }
 
@@ -83,7 +85,7 @@ class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) { Chat.uid()?.let { Push.save(it, token) } ?: Push.register(this) }
     override fun onMessageReceived(m: RemoteMessage) {
         val d = m.data; val code = d["code"] ?: return
-        if (d["kind"] == "member") { Push.member(this, code, d["what"] == "added", d["group"] ?: "", d["by"] ?: ""); return }
+        if (d["kind"] == "member") { Push.member(this, code, d["what"] ?: "", d["group"] ?: "", d["by"] ?: ""); return }
         Push.show(this, code, d["uid"] ?: "", d["name"] ?: "?", d["text"] ?: "", d["ts"]?.toLongOrNull() ?: System.currentTimeMillis(),
             d["dm"] == "1", d["group"] ?: "")
     }

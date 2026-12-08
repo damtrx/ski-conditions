@@ -215,6 +215,20 @@ object Chat {
             .delete(g.collection("pos").document(who)).commit()
             .addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
     }
+    fun muted(ctx: Context, c: String) = prefs(ctx).getBoolean("mute_$c", false)
+    fun setMuted(ctx: Context, c: String, on: Boolean) = prefs(ctx).edit().putBoolean("mute_$c", on).apply()
+    /** Moderator renames the group. */
+    fun rename(ctx: Context, c: String, name: String, done: (String?) -> Unit) {
+        val n = name.trim().take(40)
+        db().collection("groups").document(c).update(mapOf("name" to n, "act" to act(ctx)))
+            .addOnSuccessListener { prefs(ctx).edit().putString("gname_$c", n).apply(); done(null) }.addOnFailureListener { done(it.message) }
+    }
+    /** Moderator deletes the group for everyone (they get a notification). */
+    fun deleteGroup(ctx: Context, c: String, done: (String?) -> Unit) {
+        db().collection("groups").document(c).delete()
+            .addOnSuccessListener { removedFromGroup(ctx, c); done(null) }.addOnFailureListener { done(it.message) }
+    }
+
     /** Names of [uids] from the people directory, else from read receipts. */
     fun names(c: String, uids: List<String>, done: (Map<String, String>) -> Unit) {
         if (uids.isEmpty()) return done(emptyMap())
