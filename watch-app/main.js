@@ -269,6 +269,54 @@ function onLoad(input, output) {
   writePhone(output);
 }
 
+// Writes the screen texts straight from here (the Live.tau app does this: setText in main.js). On the real watch the
+// template never got our output values, so this is the path that does not depend on them. Texts only; the template
+// keeps the paging. Wrapped in try so a screen problem never breaks the phone link.
+var lastHrDot = 0;
+var paint = function(output) {
+  var p, q, f, L, i, hr, km = function(m) { return m >= 1000 ? (Math.round(m / 100) / 10) + ' KM' : m + ' M'; };
+  setText('#rname', output.name || 'SKI CONDITIONS');
+  setText('#away', output.away || ' ');
+  setText('#lifts', output.lifts || '--'); setText('#runs', output.runs || '--');
+  setText('#snow', output.snow || '--'); setText('#nsnow', output.nsnow || '--');
+  setText('#ph', output.ph || ' ');
+  p = (output.temps || '').split('|');
+  if (p.length > 1) { setText('#ttop', p[0]); setText('#tbase', p[1]); setText('#wind', p[2] ? 'WIND TOP ' + p[2] + ' KM/H' : ' '); }
+  p = (output.cur || '|').split('|');
+  setText('#oncur', ' '); setText('#oncurm', p[0] || ' ');
+  setText('#onkind', p[1] || ' ');
+  setText('#navcur', p[0] || ' '); setText('#navkind', p[1] || ' ');
+  if (output.pnav) {
+    q = output.pnav.split('|');
+    setText('#onto', 'TO ' + q[0]); setText('#onnext', q[1] || ' '); setText('#ondist', q[2] ? q[2] + '  ' + q[3] : ' ');
+    setText('#tnum', 'ROUTE FROM PHONE' + (q[4] ? '  ' + q[4] + ' STEPS' : '')); setText('#tgt', q[0] || ' '); setText('#hop', q[1] || ' ');
+    setText('#tdist', q[2] ? q[2] + '  ' + q[3] : ' ');
+  } else if (!output.liftNames) {
+    setText('#onto', ' '); setText('#onnext', 'NO LIFTS HERE'); setText('#ondist', ' ');
+    setText('#tgt', 'NO LIFTS HERE'); setText('#hop', ' '); setText('#tdist', ' '); setText('#tnum', ' ');
+  } else {
+    L = output.liftNames.split('|'); i = (output.tgt || 0) % L.length;
+    setText('#onto', 'TO LIFT ' + L[i]); setText('#onnext', (output.hops || '').split('|')[i] || ' ');
+    q = parseInt((output.liftDist || '').split(',')[i], 10);
+    setText('#ondist', isNaN(q) ? ' ' : km(q));
+    setText('#tnum', 'LIFT ' + (i + 1) + '/' + L.length + '  TAP = NEXT'); setText('#tgt', L[i]);
+    setText('#hop', (output.hops || '').split('|')[i] || ' '); setText('#tdist', isNaN(q) ? ' ' : km(q) + ' TO LIFT');
+  }
+  f = (output.fr && output.fr.charAt(0) !== '#') ? output.fr.split(';') : [];
+  q = f.length ? f[0].split('|') : null;
+  hr = q ? parseInt(q[2], 10) : 0;
+  if (hr !== lastHrDot) {
+    if (lastHrDot) setStyle('#k' + lastHrDot, 'background-color', '#3A3F4A');
+    if (hr) setStyle('#k' + hr, 'background-color', '#FF3CF0');
+    lastHrDot = hr;
+  }
+  setText('#fname', q ? q[0] : 'NO FRIENDS');
+  setText('#fdist', q ? q[1] : ' ');
+  setText('#fclock', q ? hr + " O'CLOCK" + (parseInt(q[3], 10) >= 2 ? '  ' + q[3] + ' MIN AGO' : '') : 'NOBODY SHARING');
+  setText('#fdbg', q ? ' ' : 'JS ' + (output.fr || '').substring(1));
+  for (i = 1; i < 3; i++) { p = f.length > i ? f[i].split('|') : null; setText('#fo' + i, p ? p[0] + '  ' + p[1] + '  ' + p[2] + 'H' : ' '); }
+};
+
 function evaluate(input, output) {
   var g, lat, lon;
   tick++;
@@ -298,6 +346,7 @@ function evaluate(input, output) {
   }
   friendsOut(input, output);
   if (tick % 2 === 0) {
+    try { paint(output); } catch (e) { }
     output.upd = tick;
     // everything the screen needs in one string: on the watch the template only gets values through $.subscribe
     // (its $.get on our outputs returned nothing), and the tick at the end makes it change every time

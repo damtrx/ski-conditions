@@ -6,11 +6,13 @@
     var page = 0, PAGES = 4, tgt = 0;
     // values come in one subscribed string (all), split into V; $.get on app outputs gave nothing on the watch
     var V = {}, KEYS = ['name', 'cur', 'away', 'ph', 'lifts', 'runs', 'snow', 'nsnow', 'temps', 'link', 'tgt', 'pnav', 'fr', 'liftNames', 'hops', 'liftDist'];
-    function g(n, cb) { var v = V[n]; if (n === 'link' || n === 'tgt') v = parseInt(v, 10) || 0; cb(v); }
+    var haveAll = 0;   // until the all string arrives, main.js writes the texts itself: don't overwrite them
+    function g(n, cb) { if (!haveAll) return; var v = V[n]; if (n === 'link' || n === 'tgt') v = parseInt(v, 10) || 0; cb(v); }
     function takeAll(s) {
       var p = ('' + (s || '')).split('~'), i;
       for (i = 0; KEYS.length > i; i++) { V[KEYS[i]] = p.length > i ? p[i] : ''; }
       tgt = parseInt(V.tgt, 10) || 0;
+      haveAll = 1;
     }
     // Hide by moving off screen: on the watch, setting visibility back to visible did not show elements.
     function vis(id, on, x) { setStyle(id, 'left', on ? (x || '0px') : '2000px'); }
@@ -103,9 +105,9 @@
     }
     var lastHr = 0;
     function showFriends() {   // page 3: clock ring, the nearest friend's direction lit
-      setText('#fdbg', 'V25 WAIT');   // diag: replaced once the friends value arrives
+         // diag: replaced once the friends value arrives
       g('fr', function(v) {
-        setText('#fdbg', 'V25 GOT ' + (typeof v));
+        setText('#fdbg', 'V26 GOT ' + (typeof v));
         v = (v === undefined || v === null) ? '' : '' + v;
         var none = !v || v.charAt(0) === '#', L = none ? [] : v.split(';'), f = L.length ? L[0].split('|') : null, hr = f ? parseInt(f[2], 10) : 0, i;
         if (lastHr !== hr) {
@@ -214,7 +216,7 @@
       <div id="fclock" class="sp-t-s" style="top:55%;left:20%;width:60%;height:7%;text-align:center;color:#888888;"></div>
       <div id="fo1" class="sp-t-s" style="top:85%;left:18%;width:64%;height:6%;text-align:center;"></div>
       <div id="fo2" class="sp-t-s" style="top:91%;left:25%;width:50%;height:6%;text-align:center;"></div>
-      <div id="fdbg" class="sp-t-s" style="top:63%;left:10%;width:80%;height:7%;text-align:center;color:#AAAAAA;">V25</div>
+      <div id="fdbg" class="sp-t-s" style="top:63%;left:10%;width:80%;height:7%;text-align:center;color:#AAAAAA;">V26</div>
     </div>
 
     <!-- Phone (SnowSlope-DEV) line: snow / link state, on the conditions page -->

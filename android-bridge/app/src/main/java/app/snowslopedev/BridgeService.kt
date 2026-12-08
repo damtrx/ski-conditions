@@ -210,6 +210,7 @@ class BridgeService : Service() {
                 ", friends " + (near ?: "?") + " of " + friends.size)
         }
         here?.let { ble.sendChanged(listOf(Packets.position(it.latitude, it.longitude))) }   // watch falls back to it without GPS
+        ble.send(listOf(byteArrayOf(0)))         // keep-alive every 5 s: an idle link was being dropped by the watch
         sendFriends(); sendNav()                 // these don't need a resort
         val c = current() ?: return
         ble.sendChanged(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis()),
