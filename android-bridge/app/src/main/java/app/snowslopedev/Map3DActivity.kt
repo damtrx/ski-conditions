@@ -90,6 +90,10 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         val fabs = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             Ui.insets(this, top = false, bottom = true)
+            addView(Ui.icon(this@Map3DActivity, R.drawable.ic_layers).apply {
+                background = Ui.pressable(this@Map3DActivity, Ui.SURFACE_HI, 16); elevation = px(6).toFloat(); isClickable = true
+                contentDescription = "Map colours"; setOnClickListener { pickLook() }
+            }, LinearLayout.LayoutParams(px(52), px(52)).apply { bottomMargin = px(10) })
             addView(fab("2D") {}.also { b -> b.setOnClickListener { tilted = !tilted; (b as android.widget.TextView).text = if (tilted) "2D" else "3D"
                 mapView.mapboxMap.flyTo(CameraOptions.Builder().pitch(if (tilted) 62.0 else 0.0).build(), MapAnimationOptions.mapAnimationOptions { duration(700) }) } },
                 LinearLayout.LayoutParams(px(52), px(52)).apply { bottomMargin = px(10) })
@@ -106,7 +110,64 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         mapView.mapboxMap.setCamera(CameraOptions.Builder().center(Point.fromLngLat(r?.lon ?: 23.45, r?.lat ?: 41.8))
             .zoom(13.2).pitch(62.0).bearing(-15.0).build())
 
-        mapView.mapboxMap.loadStyle("mapbox://styles/" + MapStyles.current(this).style3d) { style ->
+        loadMapStyle(currentLook())
+        // you: blue dot, accuracy ring, heading
+        mapView.location.updateSettings {
+            enabled = true; locationPuck = createDefault2DPuck(withBearing = true); puckBearingEnabled = true; showAccuracyRing = true
+        }
+        mapView.mapboxMap.addOnMapClickListener { p ->
+            val sc = mapView.mapboxMap.pixelForCoordinate(p)
+            mapView.mapboxMap.queryRenderedFeatures(RenderedQueryGeometry(ScreenCoordinate(sc.x, sc.y)), RenderedQueryOptions(listOf("friends"), null)) { res ->
+                val uid = res.value?.firstOrNull()?.queriedFeature?.feature?.getStringProperty("uid") ?: return@queryRenderedFeatures
+                friends.find { it.uid == uid }?.let { runOnUiThread { personCard(it) } }
+            }
+            false
+        }
+    }
+
+    private fun centreOnMe() {
+        val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+        val l = try { lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) ?: lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER) } catch (e: SecurityException) { null }
+        if (l == null) { toast("Waiting for GPS"); return }
+        mapView.mapboxMap.flyTo(CameraOptions.Builder().center(Point.fromLngLat(l.longitude, l.latitude)).zoom(16.0).build(), MapAnimationOptions.mapAnimationOptions { duration(900) })
+    }
+
+    // ---- map looks: Mapbox Standard with its light presets, plus classic styles ----
+    data class Look(val id: String, val title: String, val sub: String, val uri: String, val light: String? = null, val theme: String? = null)
+    private val looks = listOf(
+        Look("day", "Day", "Mapbox Standard, bright daylight", "mapbox://styles/mapbox/standard", "day"),
+        Look("dawn", "Dawn", "Soft pink morning light", "mapbox://styles/mapbox/standard", "dawn"),
+        Look("dusk", "Dusk", "Warm evening light", "mapbox://styles/mapbox/standard", "dusk"),
+        Look("night", "Night", "Dark with lit roads and towns", "mapbox://styles/mapbox/standard", "night"),
+        Look("faded", "Faded", "Calm, washed-out colours", "mapbox://styles/mapbox/standard", "day", "faded"),
+        Look("mono", "Monochrome", "Grey map, only pistes in colour", "mapbox://styles/mapbox/standard", "day", "monochrome"),
+        Look("outdoors", "Outdoors", "Contours and terrain shading", "mapbox://styles/mapbox/outdoors-v12"),
+        Look("satellite", "Satellite", "Photo with labels", "mapbox://styles/mapbox/satellite-streets-v12"),
+        Look("light", "Winter white", "Minimal light", "mapbox://styles/mapbox/light-v11"),
+        Look("dark", "Dark", "Minimal dark", "mapbox://styles/mapbox/dark-v11"),
+    )
+    private fun currentLook(): Look {
+        val id = getSharedPreferences("ui", 0).getString("map3d", null)
+        return looks.find { it.id == id } ?: looks.find { "mapbox://styles/" + MapStyles.current(this).style3d == it.uri && it.light == null } ?: looks[0]
+    }
+    private fun pickLook() {
+        val cur = currentLook()
+        lateinit var dlg: android.app.Dialog
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16))
+            for (l in looks) addView(Ui.row(this@Map3DActivity, l.title, l.sub, selected = l.id == cur.id).apply {
+                isClickable = true
+                setOnClickListener { dlg.dismiss(); getSharedPreferences("ui", 0).edit().putString("map3d", l.id).apply(); loadMapStyle(l) }
+            })
+        }
+        dlg = Ui.sheet(this, "3D map colours", android.widget.ScrollView(this).apply { addView(box) }, tall = true); dlg.show()
+    }
+    private fun loadMapStyle(look: Look) {
+        mapView.mapboxMap.loadStyle(look.uri) { style ->
+            try {
+                look.light?.let { style.setStyleImportConfigProperty("basemap", "lightPreset", com.mapbox.bindgen.Value.valueOf(it)) }
+                look.theme?.let { style.setStyleImportConfigProperty("basemap", "theme", com.mapbox.bindgen.Value.valueOf(it)) }
+            } catch (_: Exception) {}
+
             styleReady = style
             // 3D terrain
             style.addSource(rasterDemSource("dem") { url("mapbox://mapbox.mapbox-terrain-dem-v1"); tileSize(514) })
@@ -142,26 +203,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             })
             loadPistes()
             showFriends()
-        }
-        // you: blue dot, accuracy ring, heading
-        mapView.location.updateSettings {
-            enabled = true; locationPuck = createDefault2DPuck(withBearing = true); puckBearingEnabled = true; showAccuracyRing = true
-        }
-        mapView.mapboxMap.addOnMapClickListener { p ->
-            val sc = mapView.mapboxMap.pixelForCoordinate(p)
-            mapView.mapboxMap.queryRenderedFeatures(RenderedQueryGeometry(ScreenCoordinate(sc.x, sc.y)), RenderedQueryOptions(listOf("friends"), null)) { res ->
-                val uid = res.value?.firstOrNull()?.queriedFeature?.feature?.getStringProperty("uid") ?: return@queryRenderedFeatures
-                friends.find { it.uid == uid }?.let { runOnUiThread { personCard(it) } }
-            }
-            false
-        }
-    }
-
-    private fun centreOnMe() {
-        val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
-        val l = try { lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) ?: lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER) } catch (e: SecurityException) { null }
-        if (l == null) { toast("Waiting for GPS"); return }
-        mapView.mapboxMap.flyTo(CameraOptions.Builder().center(Point.fromLngLat(l.longitude, l.latitude)).zoom(16.0).build(), MapAnimationOptions.mapAnimationOptions { duration(900) })
+                }
     }
 
     private fun colour(e: Element): String = if (e.isLift) "#19191e" else when (e.kind) {

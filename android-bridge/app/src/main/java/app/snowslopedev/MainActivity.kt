@@ -245,8 +245,14 @@ class MainActivity : Activity() {
         val fabs = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(northBox)
-            addView(fab(R.drawable.ic_terrain) {
-                startActivity(Intent(this@MainActivity, Map3DActivity::class.java))
+            // "3D" written on the button (an icon alone wasn't clear)
+            addView(Ui.text(this@MainActivity, 16f, Ui.ON, 700).apply {
+                text = "3D"; gravity = Gravity.CENTER; letterSpacing = 0.02f
+                background = Ui.shape(this@MainActivity, Ui.SURFACE_HI, 16)
+                foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), null, Ui.shape(this@MainActivity, Color.WHITE, 16))
+                elevation = px(6).toFloat(); isClickable = true; contentDescription = "3D map"
+                setOnClickListener { startActivity(Intent(this@MainActivity, Map3DActivity::class.java)) }
+                layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply { setMargins(0, px(5), 0, px(5)) }
             })
             addView(fab(R.drawable.ic_layers) { if (wx.layer == null) setWxLayer(WeatherLayer.Layer.WIND) else setWxLayer(null) })
             addView(fab(R.drawable.ic_my_location) { here?.let { focusOn(it.latitude, it.longitude) } ?: toast("Waiting for GPS") })

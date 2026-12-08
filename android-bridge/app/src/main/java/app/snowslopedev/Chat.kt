@@ -625,7 +625,7 @@ object Chat {
 
     fun listenFriends(ctx: Context, onFriends: (List<Friend>) -> Unit): List<ListenerRegistration> {
         val per = HashMap<String, List<Friend>>()
-        fun emit() { onFriends(per.values.flatten().groupBy { it.uid }.map { (_, l) -> l.maxBy { it.ts } } + listOfNotNull(testFriend(ctx))) }
+        fun emit() { onFriends(per.values.flatten().groupBy { it.uid }.map { (_, l) -> l.maxBy { it.ts }.let { f -> nameCache[f.uid]?.let { n -> f.copy(name = n) } ?: f } } + listOfNotNull(testFriend(ctx))) }
         val h = android.os.Handler(android.os.Looper.getMainLooper())
         val tick = object : Runnable { override fun run() { if (testFriendOn(ctx)) { emit(); h.postDelayed(this, 15_000) } } }
         if (testFriendOn(ctx)) h.post(tick)
@@ -635,9 +635,12 @@ object Chat {
                 if (s == null) return@addSnapshotListener
                 val me = uid()
                 val gone = removed(ctx).keys
+                // positions carry the name they were sent with; use the friend's current name when we know it
+                val stale = s.documents.filter { d -> d.id != me && !nameCache.containsKey(d.id) && d.getString("name").let { it == null || it == "Skier" || it == "?" } }.map { it.id }
+                if (stale.isNotEmpty()) names(c, stale) { if (it.isNotEmpty()) emit() }
                 per[c] = s.documents.mapNotNull { d ->
                     if (d.id == me || d.id in gone) return@mapNotNull null
-                    Friend(d.id, d.getString("name") ?: "?", d.getDouble("lat") ?: return@mapNotNull null,
+                    Friend(d.id, nameCache[d.id] ?: d.getString("name") ?: "?", d.getDouble("lat") ?: return@mapNotNull null,
                         d.getDouble("lon") ?: return@mapNotNull null, d.getLong("ts") ?: 0, d.getString("on") ?: "", d.getString("st") ?: "")
                 }
                 emit()
