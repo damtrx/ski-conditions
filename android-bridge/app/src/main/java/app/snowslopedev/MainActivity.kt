@@ -60,6 +60,16 @@ class MainActivity : Activity() {
     private lateinit var title: TextView
     private lateinit var where: TextView
     private lateinit var routeText: TextView
+    // ---- turn-by-turn ----
+    private lateinit var navBtn: TextView
+    private lateinit var topCard: LinearLayout
+    private lateinit var navBanner: LinearLayout
+    private lateinit var navArrow: TextView; private lateinit var navDist: TextView; private lateinit var navText: TextView
+    private lateinit var navRest: TextView; private lateinit var navVoice: TextView
+    private var navOn = false
+    private var navTurns: List<Nav.Turn> = emptyList()
+    private var navSrc: Pair<Any?, Any?>? = null       // approach + route the turns were built from
+    private var navIdx = 0; private var navSaidFar = -1; private var navSaidNear = -1; private var navOff = 0
     private lateinit var linkPill: TextView
     private lateinit var linkBtn: TextView
     private lateinit var tiles: List<Pair<TextView, TextView>>
@@ -202,6 +212,7 @@ class MainActivity : Activity() {
         title = text(19f, Color.WHITE, bold = true).apply { text = "Finding you…  ▾"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         where = text(14f, MUTED).apply { maxLines = 2 }
         routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { chooseMode() } }
+        navBtn = pill("▶  Navigate", ACCENT) { startNav() }.apply { visibility = View.GONE }
         val menuBtn = Ui.iconButton(this, R.drawable.ic_menu) { v -> openMenu(v) }
         camBtn = Ui.iconButton(this, R.drawable.ic_cam) { openWebcams() }.apply { visibility = View.GONE }
         favBtn = Ui.iconButton(this, R.drawable.ic_star_border, Ui.MUTED) {
@@ -211,9 +222,10 @@ class MainActivity : Activity() {
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, px(6), 0)
             addView(title); addView(where); addView(routeText)
+            addView(navBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(6) })
             setOnClickListener { pickResort() }
         }
-        val topCard = LinearLayout(this).apply {
+        topCard = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 28f)
             setPadding(px(4), px(8), px(6), px(8)); elevation = px(6).toFloat()
             addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(favBtn); addView(camBtn)
@@ -366,6 +378,7 @@ class MainActivity : Activity() {
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(topCard)
+                    addView(buildNavBanner())
                     addView(wxPanel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8) })
                 }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(12), px(8), px(12), 0) })
             }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
@@ -433,10 +446,13 @@ class MainActivity : Activity() {
                 showFriends()
                 if (BridgeService.running) { BridgeService.stop(this); BridgeService.start(this) }   // the watch link picks it up
             }() })
-        box.addView(actionRow(R.drawable.ic_watch, if (linkWanted()) "Disconnect watch" else "Connect to watch",
-            if (linkWanted()) "Suunto watch link is on" else "Off · watch icons are hidden") {
-            go { val on = !linkWanted(); if (linkSwitch.isChecked == on) setLinkWanted(on) else linkSwitch.isChecked = on; renderLink() }()
-        })
+        // watch link: a switch (tap the row or the switch)
+        val sw = android.widget.Switch(this).apply { isChecked = linkWanted(); isClickable = false; isFocusable = false }
+        box.addView((actionRow(R.drawable.ic_watch, "Suunto watch", if (linkWanted()) "Connected to the watch app" else "Off · watch icons are hidden") {
+            val on = !linkWanted(); sw.isChecked = on
+            if (linkSwitch.isChecked == on) setLinkWanted(on) else linkSwitch.isChecked = on
+            renderLink()
+        } as LinearLayout).apply { addView(sw) })
         if (linkWanted()) box.addView(actionRow(R.drawable.ic_more, "Watch link log", null) { go { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }() })
         box.addView(actionRow(R.drawable.ic_share, "Check for updates", "Installed: $ver") { go { Updater.check(this, manual = true) }() })
         box.addView(actionRow(R.drawable.ic_eye, "About SnowSlope-DEV", null) { go { showAbout(ver) }() })
@@ -895,7 +911,7 @@ class MainActivity : Activity() {
         c.drawText(name.take(1).uppercase(), n / 2f, n / 2f - (tp.descent() + tp.ascent()) / 2, tp)
         return b
     }
-    override fun onDestroy() { main.removeCallbacks(minuteTick); (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { Nav.stopVoice(); main.removeCallbacks(minuteTick); (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
 
     /** Battery: the compass only runs while something uses it (map turning with you, or friend arrows). */
     private fun updateCompass() {
@@ -940,6 +956,7 @@ class MainActivity : Activity() {
         }
         val r = resort
         if (autoPick && (r == null || distanceM(l.latitude, l.longitude, r.resort.lat, r.resort.lon) > 15000)) autoResort(l) else updatePosition()
+        if (navOn) navUpdate(l)
         map.invalidate()
     }
 
@@ -1374,7 +1391,8 @@ class MainActivity : Activity() {
             else -> "Off piste"
         }
         val t = target
-        if (t == null) { routeText.visibility = View.GONE; return }
+        if (t == null) { routeText.visibility = View.GONE; navBtn.visibility = View.GONE; return }
+        navBtn.visibility = if (navOn) View.GONE else View.VISIBLE
         val g = graph
         if (g != null && cur != null && cur !== lastRouteFrom && t.kind != "friend") {   // moved to another run/lift: route again from here
             lastRouteFrom = cur
@@ -1391,6 +1409,7 @@ class MainActivity : Activity() {
         if (current === t) sb.append(" · you're on it")
         else route?.firstOrNull { it !== current }?.let { sb.append("\nNext: ").append(if (it.isLift) "lift " else "run ").append(it.name) }
         routeText.text = sb; routeText.visibility = View.VISIBLE
+        navBtn.visibility = if (navOn) View.GONE else View.VISIBLE
     }
 
     // --- lifts / slopes list with open-closed status ---
@@ -1594,6 +1613,7 @@ class MainActivity : Activity() {
     }
 
     private fun clearTarget() {
+        if (navOn) stopNav(false)
         followUid = null; target = null; route = null; lastRouteFrom = null
         routeLine?.let { map.overlays.remove(it) }; routeLine = null
         approachLine?.let { map.overlays.remove(it) }; approachLine = null; approach = null; approachFrom = null; approachTo = null
@@ -1601,8 +1621,118 @@ class MainActivity : Activity() {
         updatePosition(); map.invalidate()
     }
 
+    // ================================================================ turn-by-turn navigation
+    private fun buildNavBanner(): LinearLayout {
+        navArrow = text(40f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER; minWidth = px(56) }
+        navDist = text(26f, Color.WHITE, bold = true)
+        navText = text(16f, Color.WHITE).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        navRest = text(13f, MUTED)
+        navVoice = text(20f, Color.WHITE).apply { setPadding(px(10), px(6), px(10), px(6)); setOnClickListener { Nav.setVoice(this@MainActivity, !Nav.voiceOn(this@MainActivity)); renderVoice() } }
+        val exit = pill("Exit", Ui.DANGER) { stopNav(true) }
+        navBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = round(Color.rgb(20, 83, 45), 24f); elevation = px(8).toFloat()
+            setPadding(px(14), px(12), px(12), px(10)); visibility = View.GONE
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(navArrow)
+                addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, 0, 0); addView(navDist); addView(navText) },
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(navVoice)
+            })
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(8), 0, 0)
+                addView(navRest, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(exit)
+            })
+        }
+        return navBanner
+    }
+    private fun renderVoice() { navVoice.text = if (Nav.voiceOn(this)) "🔊" else "🔇" }
+
+    private fun startNav() {
+        val l = here ?: run { toast("Waiting for GPS"); return }
+        if (target == null) return
+        navOn = true; navSrc = null; navIdx = 0; navSaidFar = -1; navSaidNear = -1; navOff = 0
+        Nav.startVoice(this); renderVoice()
+        topCard.visibility = View.GONE; navBanner.visibility = View.VISIBLE; navBtn.visibility = View.GONE
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        headingUp = false
+        map.controller.setZoom(if (approach != null && effMode(approach!!.distM) == "car") 16.5 else 17.5)
+        navUpdate(l)
+        main.postDelayed({ navTurns.getOrNull(navIdx)?.let { t -> Nav.say(this, Nav.sayIn(distanceM(l.latitude, l.longitude, t.lat, t.lon), t)) } }, 800)
+    }
+
+    private fun stopNav(byUser: Boolean) {
+        if (!navOn) return
+        navOn = false
+        topCard.visibility = View.VISIBLE; navBanner.visibility = View.GONE
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        map.mapOrientation = 0f; updateNorth()
+        Nav.stopVoice()
+        if (target != null) navBtn.visibility = View.VISIBLE
+        if (byUser) toast("Navigation stopped · the route stays on the map")
+    }
+
+    /** Every GPS fix while navigating: next turn, voice, re-route, follow camera. */
+    private fun navUpdate(l: Location) {
+        val t = target ?: run { stopNav(false); return }
+        val car = approach != null && effMode(approach!!.distM) == "car"
+        // turns: road part (until the slopes) + lifts and runs
+        val src = approach to route
+        if (src != navSrc) {
+            navSrc = src
+            val onRoad = approach != null
+            navTurns = (approach?.steps?.let { Nav.fromRoad(it) } ?: emptyList()).let { road ->
+                val pistes = route?.takeIf { it.isNotEmpty() && t.kind != "friend" }?.let { Nav.fromPistes(it.filter { e -> e !== current }, t) } ?: emptyList()
+                if (onRoad && pistes.isNotEmpty()) road.filter { it.arrow != "🏁" } + pistes else road.ifEmpty { pistes }
+            }.ifEmpty { listOf(Nav.Turn(t.lat.last(), t.lon.last(), "Go to ${t.name}", "⬆", "Head to ${t.name}", false)) }
+            navIdx = 0; navSaidFar = -1; navSaidNear = -1
+        }
+        val pass = if (car) 35.0 else 20.0
+        // skip turns already behind you (also when a later one is closer)
+        while (navIdx < navTurns.size - 1) {
+            val a = navTurns[navIdx]; val b = navTurns[navIdx + 1]
+            val da = distanceM(l.latitude, l.longitude, a.lat, a.lon); val db = distanceM(l.latitude, l.longitude, b.lat, b.lon)
+            if (da < pass || (a.road && db < da && distanceM(a.lat, a.lon, b.lat, b.lon) > db)) navIdx++ else break
+        }
+        val turn = navTurns[navIdx]
+        val d = distanceM(l.latitude, l.longitude, turn.lat, turn.lon)
+        if (navIdx == navTurns.size - 1 && (d < pass || current === t)) {
+            Nav.say(this, "You have arrived"); toast("You have arrived at ${t.name}"); stopNav(false); return
+        }
+        // voice: once a bit before the turn, once at it
+        val far = if (car) 400.0 else if (turn.road) 120.0 else 150.0
+        val near = if (car) 70.0 else 30.0
+        if (d <= near && navSaidNear != navIdx) { navSaidNear = navIdx; navSaidFar = navIdx; Nav.say(this, turn.say) }
+        else if (d <= far && navSaidFar != navIdx) { navSaidFar = navIdx; Nav.say(this, Nav.sayIn(d, turn)) }
+        // off the road route for 3 fixes: route again from here
+        approach?.takeIf { turn.road }?.let { a ->
+            var best = Double.MAX_VALUE
+            for (i in 0 until a.pts.size step 2) best = minOf(best, distanceM(l.latitude, l.longitude, a.pts[i].first, a.pts[i].second))
+            navOff = if (best > (if (car) 80.0 else 45.0)) navOff + 1 else 0
+            if (navOff >= 3 && !approachBusy) { navOff = 0; Nav.say(this, "Rerouting"); approachFrom = null; drawRoute(l) }
+        }
+        // banner
+        navArrow.text = turn.arrow; navDist.text = Nav.distText(d); navText.text = turn.text
+        val restM = d + (navIdx + 1 until navTurns.size).sumOf { i -> distanceM(navTurns[i - 1].lat, navTurns[i - 1].lon, navTurns[i].lat, navTurns[i].lon) }
+        val speed = if (car) 13.0 else if (approach != null && effMode(approach!!.distM) == "bike") 4.5 else if (turn.road) 1.3 else 6.0
+        val min = (restM / speed / 60).toInt()
+        val eta = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(System.currentTimeMillis() + (restM / speed * 1000).toLong()))
+        navRest.text = "${Nav.distText(restM)} · ${if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"} · arrive $eta"
+        // follow: centre on you, way ahead up (GPS course when moving, else compass)
+        val course = if (l.hasBearing() && l.speed > 1.5f) l.bearing else heading
+        map.controller.animateTo(GeoPoint(l.latitude, l.longitude))
+        if (!course.isNaN()) map.mapOrientation = -course
+        updateNorth()
+        // watch: the next turn
+        val res = FloatArray(2); Location.distanceBetween(l.latitude, l.longitude, turn.lat, turn.lon, res)
+        BridgeService.nav = listOf(Packets.target(t.name), Packets.navKind(1, d.toInt(), res[1].toInt(), navTurns.size - navIdx, if (turn.road) 2 else if (turn.arrow == "🚡") 1 else 0,
+            turn.text.replace("Turn ", "").replace(" onto", "").replace("Take the lift ", "").replace("Ski down ", "").replace("Roundabout: ", "")))
+        BridgeService.pushNav()
+    }
+
     /** Route state for the watch: next step, distance and compass bearing to where it starts. */
     private fun pushNav(l: Location) {
+        if (navOn) return   // navUpdate sends the next turn
         val t = target ?: return
         val r = route
         val pk = if (current === t) Packets.nav(2, 0, 0, 0, t.isLift, t.name)

@@ -82,6 +82,10 @@ object Packets {
         return b
     }
 
+    /** NAV with the kind byte: 0 run, 1 lift, 2 road/path turn (the watch shows the text as it is). */
+    fun navKind(state: Int, distM: Int, bearingDeg: Int, steps: Int, kind: Int, next: String): ByteArray =
+        nav(state, distM, bearingDeg, steps, false, next).also { it[6] = kind.toByte() }
+
     /** Type 8 FRIEND: [8, idx, count, dist lo, hi, bearing/2, age min, ascii name (13)]; count 0 = no friends. */
     fun friend(idx: Int, count: Int, distM: Int, bearingDeg: Double, ageMin: Int, name: String): ByteArray {
         val n = Translit.toAscii(name).uppercase().take(13)

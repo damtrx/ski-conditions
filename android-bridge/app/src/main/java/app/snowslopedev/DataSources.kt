@@ -174,16 +174,27 @@ object OpenMeteo {
 
 /** Road/path routing (OSRM servers of FOSSGIS, routing.openstreetmap.de): car, bike or on foot. */
 object RoadRoute {
-    data class Leg(val pts: List<Pair<Double, Double>>, val distM: Double, val durS: Double)
+    /** One instruction: where it happens, what to do there, street name. */
+    data class Step(val lat: Double, val lon: Double, val type: String, val modifier: String, val name: String, val exit: Int, val distM: Double)
+    data class Leg(val pts: List<Pair<Double, Double>>, val distM: Double, val durS: Double, val steps: List<Step> = emptyList())
     fun route(mode: String, fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): Leg? {
         val prof = when (mode) { "bike" -> "routed-bike"; "foot" -> "routed-foot"; else -> "routed-car" }
         val u = "https://routing.openstreetmap.de/$prof/route/v1/driving/" +
-            "%.6f,%.6f;%.6f,%.6f".format(java.util.Locale.US, fromLon, fromLat, toLon, toLat) + "?overview=full&geometries=geojson"
+            "%.6f,%.6f;%.6f,%.6f".format(java.util.Locale.US, fromLon, fromLat, toLon, toLat) + "?overview=full&geometries=geojson&steps=true"
         val j = JSONObject(Http.get(u))
         if (j.optString("code") != "Ok") return null
         val r = j.getJSONArray("routes").optJSONObject(0) ?: return null
         val c = r.getJSONObject("geometry").getJSONArray("coordinates")
-        return Leg(List(c.length()) { c.getJSONArray(it).let { p -> p.getDouble(1) to p.getDouble(0) } }, r.optDouble("distance"), r.optDouble("duration"))
+        val steps = ArrayList<Step>()
+        r.optJSONArray("legs")?.optJSONObject(0)?.optJSONArray("steps")?.let { a ->
+            for (i in 0 until a.length()) {
+                val st = a.getJSONObject(i); val m = st.optJSONObject("maneuver") ?: continue
+                val loc = m.optJSONArray("location") ?: continue
+                steps += Step(loc.getDouble(1), loc.getDouble(0), m.optString("type"), m.optString("modifier"),
+                    st.optString("name").ifBlank { st.optString("ref") }, m.optInt("exit", 0), st.optDouble("distance", 0.0))
+            }
+        }
+        return Leg(List(c.length()) { c.getJSONArray(it).let { p -> p.getDouble(1) to p.getDouble(0) } }, r.optDouble("distance"), r.optDouble("duration"), steps)
     }
 }
 

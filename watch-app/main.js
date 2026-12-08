@@ -2,7 +2,7 @@
  * Ski Conditions v3 - SuuntoPlus device app (Suunto Vertical 2). Phone-only: the SnowSlope-DEV app works
  * everything out and sends short BLE packets (max 20 bytes); this app only shows them. Kept small: all
  * SuuntoPlus apps share about 133 KB of JS memory, and when it runs out the watch drops apps and the link.
- *  5  NAV    [5, state 0/1 going/2 there, dist lo, hi, bearing/2, steps, 1 = lift, next name]
+ *  5  NAV    [5, state 0/1 going/2 there, dist lo, hi, bearing/2, steps, 0 run/1 lift/2 road turn, next name]
  *  6  TARGET [6, name]
  *  7  CHAT   [7, "NAME: TEXT"]
  *  8  FRIEND [8, idx, count, dist lo, hi, bearing/2, age min, name]
@@ -51,7 +51,7 @@ var paint = function() {
   T('#onkind', on ? 'MESSAGE' : (w[1] || ' '));
   if (conOn && nav.st) {
     T('#onto', 'TO ' + tgt);
-    T('#onnext', nav.st === 2 ? 'YOU ARE THERE' : (nav.lift ? 'LIFT ' : 'RUN ') + nav.nx);
+    T('#onnext', nav.st === 2 ? 'YOU ARE THERE' : (nav.lift === 1 ? 'LIFT ' : nav.lift === 2 ? '' : 'RUN ') + nav.nx);
     T('#ondist', nav.st === 2 ? ' ' : km(nav.m) + '  ' + ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(nav.b / 45) % 8]);
   } else if (conOn && meet) {   // no route: the group's meeting point, direction as a clock (12 = ahead)
     T('#onto', 'MEET ' + meet.n); T('#onnext', 'MEETING POINT'); T('#ondist', km(meet.m) + '  ' + clk(meet.b - hdg) + " O'CLOCK");
