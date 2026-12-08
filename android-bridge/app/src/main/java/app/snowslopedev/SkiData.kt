@@ -52,6 +52,17 @@ object SkiData {
     private var bundled: List<Resort>? = null
     private val bundledSize = HashMap<String, Int>()   // runs + lifts per bundled resort
     private val bundledCounts = HashMap<String, Pair<Int, Int>>()   // runs to lifts
+    private val bundledWeb = HashMap<String, String>()
+    /** The resort's own website from OpenStreetMap / OpenSkiMap, when mapped. */
+    fun website(r: Resort): String? = bundledWeb[r.osmType]
+
+    // ---- favourites (pref ski/favs = osmType ids) ----
+    fun favs(ctx: Context): Set<String> = ctx.getSharedPreferences("ski", 0).getStringSet("favs", emptySet()) ?: emptySet()
+    fun isFav(ctx: Context, r: Resort) = r.osmType in favs(ctx)
+    fun toggleFav(ctx: Context, r: Resort): Boolean {
+        val s = favs(ctx).toMutableSet(); val on = s.add(r.osmType) || run { s.remove(r.osmType); false }
+        ctx.getSharedPreferences("ski", 0).edit().putStringSet("favs", s).apply(); return on
+    }
     fun bundledResorts(ctx: Context): List<Resort> = bundled ?: try {
         val a = JSONArray(ctx.assets.open("resorts/index.json").bufferedReader().use { it.readText() })
         List(a.length()) { i -> val o = a.getJSONObject(i)
@@ -59,6 +70,7 @@ object SkiData {
             bundledSize[r.osmType] = o.optInt("runs") + o.optInt("lifts")
             bundledCounts[r.osmType] = o.optInt("runs") to o.optInt("lifts")
             o.optString("country").takeIf { it.isNotBlank() }?.let { bundledCountry[r.osmType] = it }
+            o.optString("web").takeIf { it.startsWith("http") }?.let { bundledWeb[r.osmType] = it }
             r } + worldResorts(ctx)
     } catch (e: Exception) { emptyList() }.also { bundled = it }
 
@@ -70,6 +82,7 @@ object SkiData {
             bundledSize[r.osmType] = o.optInt(5) + o.optInt(6)
             bundledCounts[r.osmType] = o.optInt(5) to o.optInt(6)
             o.optString(4).takeIf { it.isNotBlank() }?.let { bundledCountry[r.osmType] = it }
+            o.optString(7).takeIf { it.startsWith("http") }?.let { bundledWeb[r.osmType] = it }
             r }
     } catch (e: Exception) { emptyList() }
 

@@ -124,6 +124,7 @@ class MainActivity : Activity() {
     private var lastPosPost = 0L
     private var lastPosAt: Location? = null
     private lateinit var camBtn: View
+    private lateinit var favBtn: android.widget.ImageView
     private lateinit var linkSwitch: android.widget.Switch
     private var camMarker: Marker? = null
     private var cond: Conditions? = null
@@ -177,6 +178,10 @@ class MainActivity : Activity() {
         routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { chooseMode() } }
         val menuBtn = Ui.iconButton(this, R.drawable.ic_menu) { v -> openMenu(v) }
         camBtn = Ui.iconButton(this, R.drawable.ic_cam) { openWebcams() }.apply { visibility = View.GONE }
+        favBtn = Ui.iconButton(this, R.drawable.ic_star_border, Ui.MUTED) {
+            val r = resort?.resort ?: return@iconButton
+            toast(if (SkiData.toggleFav(this, r)) "★ ${r.name} added to favourites" else "${r.name} removed from favourites"); renderFav()
+        }.apply { visibility = View.GONE }
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, px(6), 0)
             addView(title); addView(where); addView(routeText)
@@ -185,7 +190,7 @@ class MainActivity : Activity() {
         val topCard = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 28f)
             setPadding(px(4), px(8), px(6), px(8)); elevation = px(6).toFloat()
-            addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(camBtn)
+            addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(favBtn); addView(camBtn)
         }
 
         // Round map buttons on the right
@@ -250,6 +255,8 @@ class MainActivity : Activity() {
                 isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(fcRow)
             })
             addView(hint)
+            // the resort's own website (from OpenStreetMap) or a web search for it
+            addView(Ui.button(this@MainActivity, "🌐  Resort website", 1) { openWebsite() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4); bottomMargin = px(4) })
         }
         val sheet = object : LinearLayout(this) {
             // Drag the drawer: down folds the conditions away, up opens them (taps still reach the tiles)
@@ -352,6 +359,7 @@ class MainActivity : Activity() {
         pm.menu.add(0, 2, 1, "Route to a lift or run")
         pm.menu.add(0, 6, 5, "Clear route").isEnabled = target != null
         pm.menu.add(0, 3, 2, "Webcams").isEnabled = camUrl != null
+        pm.menu.add(0, 12, 2, "Resort website").isEnabled = resort != null
         pm.menu.add(0, 4, 3, "Watch link log")
         pm.menu.add(0, 9, 4, if (showNorth()) "Hide north arrow" else "Show north arrow")
         pm.menu.add(0, 11, 0, "Your status bubble")
@@ -362,6 +370,7 @@ class MainActivity : Activity() {
                 1 -> pickResort(); 2 -> pickLift(); 3 -> openWebcams(); 6 -> clearTarget(); 7 -> startActivity(Intent(this, ChatActivity::class.java)); 8 -> openForecast()
                 10 -> Updater.check(this, manual = true)
                 11 -> editStatus()
+                12 -> openWebsite()
                 9 -> { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }
                 4 -> logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 5 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("SnowSlope-DEV " + packageManager.getPackageInfo(packageName, 0).versionName)
@@ -737,7 +746,11 @@ class MainActivity : Activity() {
     /** Searchable resort list: nearest first; typing searches every bundled European resort. */
     /** Resort search: a bottom sheet with a search bar, "nearest" first, then resorts by distance. */
     private fun showPicker(all: List<Pair<Resort, Double>>) {
-        var shown: List<Pair<Resort, Double>> = all.take(60)
+        fun favFirst(l: List<Pair<Resort, Double>>): List<Pair<Resort, Double>> {
+            val f = SkiData.favs(this)
+            return all.filter { it.first.osmType in f } + l.filter { it.first.osmType !in f }.take(60)
+        }
+        var shown: List<Pair<Resort, Double>> = favFirst(all)
         lateinit var dlg: android.app.Dialog
         val adapter = object : BaseAdapter() {
             override fun getCount() = shown.size + 1
@@ -756,7 +769,10 @@ class MainActivity : Activity() {
                 val sel = !autoPick && resort?.resort == r
                 val cc = SkiData.country(r) ?: "?"
                 return Ui.row(this@MainActivity, r.name.lowercase().split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } },
-                    parts.joinToString(" · "), Ui.chip(this@MainActivity, cc.take(2)), if (d >= 0) "%.0f km".format(d / 1000) else null, sel)
+                    parts.joinToString(" · "), Ui.chip(this@MainActivity, cc.take(2)),
+                    (if (SkiData.isFav(this@MainActivity, r)) "★ " else "") + (if (d >= 0) "%.0f km".format(d / 1000) else ""), sel).apply {
+                        if (SkiData.isFav(this@MainActivity, r)) (getChildAt(childCount - 1) as? TextView)?.setTextColor(Color.rgb(250, 204, 21))
+                    }
             }
         }
         val search = Ui.field(this, "Search ${all.size} resorts worldwide").apply {
@@ -768,7 +784,7 @@ class MainActivity : Activity() {
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun afterTextChanged(e: android.text.Editable?) {
                     val q = Translit.toAscii(e?.toString() ?: "").uppercase().trim()
-                    shown = if (q.isEmpty()) all.take(60)
+                    shown = if (q.isEmpty()) favFirst(all)
                             else all.filter { (r, _) -> r.name.contains(q) || SkiData.country(r) == q }.take(200)
                     adapter.notifyDataSetChanged()
                 }
@@ -790,8 +806,15 @@ class MainActivity : Activity() {
                 }
             }
         }
+        list.setOnItemLongClickListener { _, _, i, _ ->
+            if (i == 0) return@setOnItemLongClickListener false
+            val r = shown[i - 1].first
+            toast(if (SkiData.toggleFav(this, r)) "★ ${r.name} added to favourites" else "${r.name} removed from favourites")
+            adapter.notifyDataSetChanged(); renderFav(); true
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            addView(Ui.text(this@MainActivity, 12f, MUTED).apply { text = "Long-press a resort to add it to ★ favourites (shown first)."; setPadding(px(24), 0, px(24), px(8)) })
             addView(search, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(16), 0, px(16), px(8)) })
             addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
@@ -1020,8 +1043,26 @@ class MainActivity : Activity() {
         "freeride" -> Color.rgb(255, 130, 0); else -> Color.rgb(110, 110, 120)
     }
 
+    private fun renderFav() {
+        val r = resort?.resort
+        favBtn.visibility = if (r == null) View.GONE else View.VISIBLE
+        if (r == null) return
+        val on = SkiData.isFav(this, r)
+        favBtn.setImageResource(if (on) R.drawable.ic_star else R.drawable.ic_star_border)
+        favBtn.imageTintList = android.content.res.ColorStateList.valueOf(if (on) Color.rgb(250, 204, 21) else Ui.MUTED)
+    }
+
+    private fun openWebsite() {
+        val r = resort?.resort ?: run { toast("Pick a resort first"); return }
+        val url = SkiData.website(r) ?: run {
+            toast("No website mapped for ${r.name}. Searching for it…")
+            "https://www.google.com/search?q=" + java.net.URLEncoder.encode("${r.name} ski resort official website", "UTF-8")
+        }
+        try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (e: Exception) { toast("No browser found") }
+    }
+
     private fun show(m: ResortMap) {
-        resort = m; graph = SkiGraph(m); current = null; target = null; route = null
+        resort = m; renderFav(); graph = SkiGraph(m); current = null; target = null; route = null
         forecast = null; renderForecast()
         lastRouteFrom = null; BridgeService.nav = null
         map.overlays.removeAll { it is Polyline }

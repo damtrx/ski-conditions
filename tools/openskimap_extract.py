@@ -90,12 +90,15 @@ def main():
                     cc = c
         if "BANSKO" in ascii_name(p.get("name") or "") and not keep:
             print("sample ski area properties:", json.dumps(p)[:800], flush=True)
+        web = ""
+        for w in (p.get("websites") or []):
+            if isinstance(w, str) and w.startswith("http"): web = w; break
         if cc not in COUNTRIES:
             world[p["id"]] = {"id": p["id"], "name": ascii_name((p.get("name") or "").split(",")[0].split(";")[0]),
-                              "lat": round(lat, 4), "lon": round(lon, 4), "country": cc, "runs": 0, "lifts": 0}
+                              "lat": round(lat, 4), "lon": round(lon, 4), "country": cc, "runs": 0, "lifts": 0, "web": web}
             continue
         keep[p["id"]] = {"id": p["id"], "name": ascii_name((p.get("name") or "SKI AREA").split(",")[0].split(";")[0]), "lat": round(lat, 5),
-                         "lon": round(lon, 5), "country": cc, "r": [], "l": []}
+                         "lon": round(lon, 5), "country": cc, "r": [], "l": [], "web": web}
     print("ski areas kept", len(keep), flush=True)
     for kind, key in (("runs.geojson", "r"), ("lifts.geojson", "l")):
         for f in fetch(kind)["features"]:
@@ -137,7 +140,7 @@ def main():
         with open(os.path.join(out, safe + ".json"), "w") as f:
             json.dump({"r": [x[:3] + ([x[4]] if x[4] else []) for x in a["r"]], "l": [x[:3] + ([x[4]] if x[4] else []) for x in a["l"]]}, f, separators=(",", ":"))
         index.append({"id": safe, "name": a["name"], "lat": a["lat"], "lon": a["lon"], "country": a["country"],
-                      "runs": len(a["r"]), "lifts": len(a["l"])})
+                      "runs": len(a["r"]), "lifts": len(a["l"]), **({"web": a["web"]} if a["web"] else {})})
         # Overpass-shaped cache for the watch renderer
         for wname, wid in WATCH.items():
             if wname.upper() in a["name"]:
@@ -157,7 +160,7 @@ def main():
     wl = [w for w in world.values() if w["name"] and (w["runs"] or w["lifts"])]
     wl.sort(key=lambda x: x["name"])
     with open(os.path.join(out, "world.json"), "w") as f:
-        json.dump([[re.sub(r"[^A-Za-z0-9]", "", w["id"])[:40], w["name"], w["lat"], w["lon"], w["country"], w["runs"], w["lifts"]] for w in wl],
+        json.dump([[re.sub(r"[^A-Za-z0-9]", "", w["id"])[:40], w["name"], w["lat"], w["lon"], w["country"], w["runs"], w["lifts"]] + ([w["web"]] if w.get("web") else []) for w in wl],
                   f, separators=(",", ":"))
     print("world index", len(wl), flush=True)
     with open(os.path.join(out, "index.json"), "w") as f:
