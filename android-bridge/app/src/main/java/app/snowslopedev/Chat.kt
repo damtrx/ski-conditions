@@ -219,11 +219,13 @@ object Chat {
     fun names(c: String, uids: List<String>, done: (Map<String, String>) -> Unit) {
         if (uids.isEmpty()) return done(emptyMap())
         val out = HashMap<String, String>(); var left = uids.size
-        for (u in uids) db().collection("people").document(u).get().continueWith { t ->
-            t.result?.getString("name")?.let { out[u] = it }
-            if (out[u] == null) db().collection("groups").document(c).collection("reads").document(u).get().addOnCompleteListener { r ->
-                r.result?.getString("name")?.let { out[u] = it }; if (--left == 0) done(out)
-            } else if (--left == 0) done(out)
+        for (u in uids) db().collection("people").document(u).get().addOnCompleteListener { t ->
+            if (t.isSuccessful) t.result?.getString("name")?.let { out[u] = it }
+            if (out[u] != null) { if (--left == 0) done(out); return@addOnCompleteListener }
+            db().collection("groups").document(c).collection("reads").document(u).get().addOnCompleteListener { r ->
+                if (r.isSuccessful) r.result?.getString("name")?.let { out[u] = it }
+                if (--left == 0) done(out)
+            }
         }
     }
     /** From a push or the group listener: you were added by a moderator / removed. */
