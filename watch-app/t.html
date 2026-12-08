@@ -97,7 +97,7 @@
         }
         setText('#fname', f ? f[0] : 'NO FRIENDS');
         setText('#fdist', f ? f[1] : '');
-        setText('#fclock', f ? hr + ' O\'CLOCK' + (parseInt(f[3], 10) >= 2 ? '  ' + f[3] + ' MIN AGO' : '') : 'JOIN A GROUP IN THE APP');
+        setText('#fclock', f ? hr + ' O\'CLOCK' + (parseInt(f[3], 10) >= 2 ? '  ' + f[3] + ' MIN AGO' : '') : 'NOBODY SHARING');
         for (i = 1; 3 > i; i++) {
           var o = L.length > i ? L[i].split('|') : null;
           setText('#fo' + i, o ? o[0] + '  ' + o[1] + '  ' + o[2] + 'H' : '');
