@@ -325,7 +325,7 @@ var paint = function(output) {
   setText('#fname', q ? q[0] : 'NO FRIENDS');
   setText('#fdist', q ? q[1] : ' ');
   setText('#fclock', q ? hr + " O'CLOCK" + (parseInt(q[3], 10) >= 2 ? '  ' + q[3] + ' MIN AGO' : '') : 'NOBODY SHARING');
-  setText('#fdbg', q ? 'C ' + hdSrc + ' ' + Math.round(hdg) + ' ' + (typeof hdRaw) + ' ' + ('' + hdRaw).substring(0, 8) : 'JS ' + (output.fr || '').substring(1));
+  setText('#fdbg', ' ');
   for (i = 1; i < 3; i++) { p = f.length > i ? f[i].split('|') : null; setText('#fo' + i, p ? p[0] + '  ' + p[1] + '  ' + p[2] + 'H' : ' '); }
 };
 
