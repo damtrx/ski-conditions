@@ -138,7 +138,21 @@ object Chat {
             @Suppress("UNCHECKED_CAST") val l = (d.get("groups") as? List<String>) ?: emptyList()
             if (l.isNotEmpty()) saveCodes(ctx, codes(ctx) + l)
             done()
+            pruneGone(ctx, done)
         }.addOnFailureListener { done() }
+    }
+
+    /** Chats deleted on the server (e.g. the other person's account was removed) drop off this phone's list. */
+    private fun pruneGone(ctx: Context, changed: () -> Unit) {
+        for (c in codes(ctx)) {
+            db().collection("groups").document(c).get(com.google.firebase.firestore.Source.SERVER).addOnSuccessListener { d ->
+                if (!d.exists() && c in codes(ctx)) {
+                    saveCodes(ctx, codes(ctx) - c)
+                    if (prefs(ctx).getString("code", null) == c) prefs(ctx).edit().remove("code").apply()
+                    syncMyGroups(ctx); changed()
+                }
+            }
+        }
     }
 
     fun create(ctx: Context, groupName: String, done: (String?, String?) -> Unit) = signIn(ctx) { uid ->
