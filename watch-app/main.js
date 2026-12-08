@@ -283,9 +283,11 @@ function onLoad(input, output) {
 // keeps the paging. Wrapped in try so a screen problem never breaks the phone link.
 var lastHrDot = 0;
 // Only touch the screen when a value really changed (like Live.tau): fewer UI calls per update.
-var shown = {}, styled = {};
-var T = function(id, v) { v = '' + v; if (shown[id] !== v) { shown[id] = v; setText(id, v); } };
-var S = function(id, p, v) { var k = id + p; v = '' + v; if (styled[k] !== v) { styled[k] = v; setStyle(id, p, v); } };
+// At most UI_BUDGET screen changes per second: a burst of changes (right after the phone links, or a new friend)
+// seemed to make the watch drop the app and its link. What is skipped gets done on the next seconds.
+var shown = {}, styled = {}, uiLeft = 0, UI_BUDGET = 5;
+var T = function(id, v) { v = '' + v; if (shown[id] !== v && uiLeft > 0) { uiLeft--; shown[id] = v; setText(id, v); } };
+var S = function(id, p, v) { var k = id + p; v = '' + v; if (styled[k] !== v && uiLeft > 0) { uiLeft--; styled[k] = v; setStyle(id, p, v); } };
 var paint = function(output) {
   var p, q, f, L, i, hr, km = function(m) { return m >= 1000 ? (Math.round(m / 100) / 10) + ' KM' : m + ' M'; };
   T('#rname', output.name || 'SKI CONDITIONS');
@@ -363,15 +365,15 @@ function evaluate(input, output) {
     }
   }
   // no own fix for 10 s: use the phone's position
-  if (tick - gpsTick > 10 && conOn && phLat !== undefined && tick % 2 === 0 && (phLat !== lastLat || phLon !== lastLon || resId === -2)) {
+  if (tick - gpsTick > 10 && conOn && phLat !== undefined && tick % 10 === 0 &&
+      (resId === -2 || lastLat === undefined || Math.abs(phLat - lastLat) + Math.abs(phLon - lastLon) > 0.0005)) {   // ~50 m, at most every 10 s
     lastLat = phLat; lastLon = phLon;
     navUpdate(phLat, phLon, output);
   }
   } catch (e) { errText = 'NAV ' + e; }
   try { friendsOut(input, output); } catch (e) { errText = 'FR ' + e; }
-  if (tick % 2 === 0) {
-    try { paint(output); } catch (e) { errText = 'UI ' + e; }
-  }
+  uiLeft = UI_BUDGET;
+  try { paint(output); } catch (e) { errText = 'UI ' + e; }
   // Phone link (SnowSlope-DEV)
   switch (state) {
     case 0: loadExt(1); connection = ext(ble); state = WAIT; break;
