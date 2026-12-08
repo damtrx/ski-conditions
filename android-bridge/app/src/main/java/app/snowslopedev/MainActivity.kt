@@ -104,6 +104,7 @@ class MainActivity : Activity() {
     private var lastRot = 0L
     private var headingUp = false             // map turns with the phone
     private lateinit var northBtn: android.widget.ImageView
+    private lateinit var northBox: FrameLayout
     private val compass = object : android.hardware.SensorEventListener {
         private val rot = FloatArray(9); private val ori = FloatArray(3)
         override fun onSensorChanged(e: android.hardware.SensorEvent) {
@@ -207,10 +208,18 @@ class MainActivity : Activity() {
 
         // Round map buttons on the right
         // North arrow: points to north on the rotated map. Tap = north up / turn with the phone.
-        northBtn = fab(R.drawable.ic_route, Color.rgb(255, 92, 92)) { toggleNorth() }
+        // the button stays square; only the arrow inside turns
+        northBtn = Ui.icon(this, R.drawable.ic_route, Color.rgb(255, 92, 92))
+        northBox = fab(R.drawable.ic_route) { toggleNorth() }.let { f ->
+            FrameLayout(this).apply {
+                background = f.background; foreground = f.foreground; elevation = f.elevation; isClickable = true; setOnClickListener { toggleNorth() }
+                layoutParams = f.layoutParams
+                addView(northBtn, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(12), px(12), px(12), px(12)) })
+            }
+        }
         val fabs = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(northBtn)
+            addView(northBox)
             addView(fab(R.drawable.ic_terrain) {
                 startActivity(Intent(this@MainActivity, Map3DActivity::class.java))
             })
@@ -315,6 +324,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Ui.SURFACE); setPadding(px(4), 0, px(4), 0)
             Ui.insets(this, top = false, bottom = true)
             addView(navBtn(R.drawable.ic_route, "Route") { pickLift() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_people, "Friends") { friendsSheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chat, "Chat", chatBadge, main = true) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chart, "Graphs") { openForecast(graphs = true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
@@ -1003,10 +1013,10 @@ class MainActivity : Activity() {
     private fun showNorth() = getSharedPreferences("ui", 0).getBoolean("north", true)
 
     private fun updateNorth() {
-        if (!::northBtn.isInitialized) return
-        northBtn.visibility = if (showNorth() || headingUp || Math.abs(map.mapOrientation % 360) > 0.5f) View.VISIBLE else View.GONE
+        if (!::northBox.isInitialized) return
+        northBox.visibility = if (showNorth() || headingUp || Math.abs(map.mapOrientation % 360) > 0.5f) View.VISIBLE else View.GONE
         northBtn.rotation = map.mapOrientation
-        (northBtn.background as? GradientDrawable)?.setColor(if (headingUp) Ui.PRIMARY_C else Ui.SURFACE_HI)
+        (northBox.background as? GradientDrawable)?.setColor(if (headingUp) Ui.PRIMARY_C else Ui.SURFACE_HI)
     }
 
     /** Rotated or heading-up -> north up. North up -> heading up (map turns with the phone's compass). */
