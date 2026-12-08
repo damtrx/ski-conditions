@@ -209,6 +209,7 @@ class BridgeService : Service() {
             ble.note("to watch: GPS " + (if (here == null) "none" else "ok") + ", resort " + (info?.resort?.name ?: "none") +
                 ", friends " + (near ?: "?") + " of " + friends.size)
         }
+        here?.let { ble.sendChanged(listOf(Packets.position(it.latitude, it.longitude))) }   // watch falls back to it without GPS
         sendFriends(); sendNav()                 // these don't need a resort
         val c = current() ?: return
         ble.sendChanged(listOf(Packets.name(c.info.resort.name), Packets.status(c, System.currentTimeMillis()),

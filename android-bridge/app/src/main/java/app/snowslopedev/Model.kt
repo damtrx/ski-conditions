@@ -91,6 +91,13 @@ object Packets {
         return head + n.toByteArray(Charsets.US_ASCII)
     }
 
+    /** Type 9 POSITION: [9, lat*1e7 int32 LE, lon*1e7 int32 LE]; the watch uses it while it has no GPS fix of its own. */
+    fun position(lat: Double, lon: Double): ByteArray {
+        val a = Math.round(lat * 1e7).toInt(); val o = Math.round(lon * 1e7).toInt()
+        return byteArrayOf(9, a.toByte(), (a shr 8).toByte(), (a shr 16).toByte(), (a shr 24).toByte(),
+            o.toByte(), (o shr 8).toByte(), (o shr 16).toByte(), (o shr 24).toByte())
+    }
+
     /** Type 7 MESSAGE: [7, ascii "NAME: text" (19)] */
     fun message(name: String, text: String): ByteArray {
         val ascii = Translit.toAscii(name.take(8) + ": " + text).uppercase().take(19)

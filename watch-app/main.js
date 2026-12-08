@@ -28,7 +28,8 @@ var opt8 = function(v) { return v === 255 ? undefined : v; };
 var opt16 = function(v) { return v === 65535 ? undefined : v; };
 var tC = function(v) { return v === 255 ? undefined : v - 100; };
 
-var rxN = 0, rx8 = 0;   // packets received, friend packets received (shown on the friends page)
+var rxN = 0, rx8 = 0, phLat, phLon, gpsTick = -999;   // phone position (type 9), last own GPS fix
+var i32 = function(a, i) { return a[i] | (a[i + 1] << 8) | (a[i + 2] << 16) | (a[i + 3] << 24); };   // packets received, friend packets received (shown on the friends page)
 var parsePacket = function(a) {
   var i, s, nf, k;
   if (!a || a.length < 1) return;
@@ -60,6 +61,8 @@ var parsePacket = function(a) {
     nf = [];
     for (k = 0; k < frCount; k++) { nf.push(k === a[1] ? { n: s, m: u16(a, 3), b: a[5] * 2, age: a[6] } : fr[k]); }
     fr = nf;
+  } else if (a[0] === 9 && a.length >= 9) {   // phone position
+    phLat = i32(a, 1) / 1e7; phLon = i32(a, 5) / 1e7;
   } else if (a[0] === 7) {   // chat message "NAME: TEXT"
     s = '';
     for (i = 1; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); }
@@ -280,11 +283,16 @@ function evaluate(input, output) {
   // Watch GPS: latitude/longitude are degrees * 1e7
   g = input.geo;
   if (g && g.latitude !== undefined && (g.latitude !== 0 || g.longitude !== 0) && tick % 2 === 0) {
-    lat = g.latitude / 1e7; lon = g.longitude / 1e7;
+    lat = g.latitude / 1e7; lon = g.longitude / 1e7; gpsTick = tick;
     if (lat !== lastLat || lon !== lastLon || resId === -2) {
       lastLat = lat; lastLon = lon;
       navUpdate(lat, lon, output);
     }
+  }
+  // no own fix for 10 s: use the phone's position
+  if (tick - gpsTick > 10 && conOn && phLat !== undefined && tick % 2 === 0 && (phLat !== lastLat || phLon !== lastLon || resId === -2)) {
+    lastLat = phLat; lastLon = phLon;
+    navUpdate(phLat, phLon, output);
   }
   friendsOut(input, output);
   // Phone link (SnowSlope-DEV)
