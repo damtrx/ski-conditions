@@ -41,7 +41,12 @@ object Chat {
         val old = p.getString("code", null)                    // migrate from one group
         return if (old != null) listOf(old) else emptyList()
     }
-    private fun saveCodes(ctx: Context, l: List<String>) = prefs(ctx).edit().putString("codes", l.distinct().joinToString(",")).apply()
+    private fun saveCodes(ctx: Context, l: List<String>) {
+        prefs(ctx).edit().putString("codes", l.distinct().joinToString(",")).apply()
+        // let the background listener pick up new or left chats
+        if (MessageService.running) try { ctx.startService(android.content.Intent(ctx, MessageService::class.java).setAction("relisten")) } catch (_: Exception) {}
+        else MessageService.start(ctx)
+    }
     fun code(ctx: Context): String? = prefs(ctx).getString("code", null)?.takeIf { it in codes(ctx) } ?: codes(ctx).firstOrNull()
     fun open(ctx: Context, c: String) = prefs(ctx).edit().putString("code", c).apply()
     fun visible(ctx: Context, c: String) = !prefs(ctx).getBoolean("hide_$c", false)

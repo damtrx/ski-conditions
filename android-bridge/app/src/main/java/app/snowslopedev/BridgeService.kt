@@ -98,13 +98,7 @@ class BridgeService : Service() {
             lastMsgTs = m.ts
             if (!Chat.visible(this, code) && Chat.dmPeer(this, code) == null) return@listenAllMessages
             if (::ble.isInitialized && ble.watchCount() > 0) ble.send(listOf(Packets.message(m.name, m.text)))
-            if (!MainActivity.visible && !ChatActivity.visible) {   // app in the background: a heads-up notification
-                val pi = PendingIntent.getActivity(this, 2, Intent(this, ChatActivity::class.java).putExtra("group", code),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                getSystemService(NotificationManager::class.java).notify(2, Notification.Builder(this, MSG_CHANNEL)
-                    .setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle(m.name + " · " + Chat.cachedName(this, code)).setContentText(m.text)
-                    .setContentIntent(pi).setAutoCancel(true).build())
-            }
+            // notifications: MessageService
         } }
     }
 

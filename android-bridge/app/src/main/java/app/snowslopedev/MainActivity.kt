@@ -141,6 +141,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MessageService.start(this)
         CrashLog.install(this); window.decorView.postDelayed({ if (!isFinishing) CrashLog.showIfAny(this) }, 800)
         LiftRadar.cacheDir = cacheDir
         Configuration.getInstance().userAgentValue = "SnowSlope-DEV/0.3 (personal ski map)"
@@ -368,6 +369,8 @@ class MainActivity : Activity() {
         header("Friends")
         box.addView(actionRow(R.drawable.ic_chat, "Friends & chat", null) { go { startActivity(Intent(this, ChatActivity::class.java)) }() })
         box.addView(actionRow(R.drawable.ic_send, "Your status bubble", Chat.myStatus(this).ifBlank { "Auto" }) { go { editStatus() }() })
+        box.addView(actionRow(R.drawable.ic_chat, "Message notifications", if (MessageService.enabled(this)) "On · also when the app is closed" else "Off") {
+            go { MessageService.setEnabled(this, !MessageService.enabled(this)); toast(if (MessageService.enabled(this)) "Message notifications on" else "Message notifications off") }() })
         header("Map")
         box.addView(actionRow(R.drawable.ic_layers, "Map style", MapStyles.current(this).title) { go { pickMapStyle() }() })
         box.addView(actionRow(R.drawable.ic_terrain, "3D map", "Mapbox terrain, pistes and friends") { go { startActivity(Intent(this, Map3DActivity::class.java)) }() })
