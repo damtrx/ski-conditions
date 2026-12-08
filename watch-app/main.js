@@ -324,7 +324,8 @@ var paint = function(output) {
   }
   setText('#fname', q ? q[0] : 'NO FRIENDS');
   setText('#fdist', q ? q[1] : ' ');
-  setText('#fclock', q ? hr + " O'CLOCK" + (parseInt(q[3], 10) >= 2 ? '  ' + q[3] + ' MIN AGO' : '') : 'NOBODY SHARING');
+  i = q ? parseInt(q[3], 10) : 0;   // age in minutes (254 = 4 h or more)
+  setText('#fclock', q ? hr + " O'CLOCK" + (i >= 254 ? '  4H+ AGO' : i >= 60 ? '  ' + Math.floor(i / 60) + 'H AGO' : i >= 2 ? '  ' + i + ' MIN AGO' : '') : 'NOBODY SHARING');
   setText('#fdbg', ' ');
   for (i = 1; i < 3; i++) { p = f.length > i ? f[i].split('|') : null; setText('#fo' + i, p ? p[0] + '  ' + p[1] + '  ' + p[2] + 'H' : ' '); }
 };

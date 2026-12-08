@@ -225,7 +225,9 @@ class BridgeService : Service() {
         val all = Chat.nearest(friends, loc.latitude, loc.longitude)
         val pick = Chat.watchFriend(this)
         // the friend picked in the Friends sheet goes first, then the nearest ones
-        val near = (all.filter { it.f.uid == pick } + all.filter { it.f.uid != pick }).take(3)
+        // the picked friend is sent even when their position is old (up to a day); the watch shows how old
+        val picked = if (pick == null) emptyList() else Chat.nearest(friends.filter { it.uid == pick }, loc.latitude, loc.longitude, 24 * 60)
+        val near = (picked + all.filter { it.f.uid != pick }).take(3)
         if (near.size != lastFriendCount) { lastFriendCount = near.size; ble.note("Friends to watch: " + if (near.isEmpty()) "none" else near.joinToString { it.f.name + " " + it.distM.toInt() + " m" }) }
         if (near.isEmpty()) { ble.sendChanged(listOf(Packets.friend(0, 0, 0, 0.0, 0, ""))); return }
         ble.sendChanged(near.mapIndexed { i, n -> Packets.friend(i, near.size, n.distM.toInt(), n.bearing.toDouble(), n.ageMin, n.f.name) })
