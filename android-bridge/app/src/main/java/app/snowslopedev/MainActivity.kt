@@ -1420,6 +1420,10 @@ class MainActivity : Activity() {
             pl.setOnClickListener { _, _, _ -> liftTapped(e); true }
             map.overlays.add(map.overlays.size.coerceAtMost(map.overlays.indexOfFirst { it !is Polyline }.let { if (it < 0) map.overlays.size else it }), pl)
         }
+        // names along runs and lifts, above the lines and below the markers
+        map.overlays.removeAll { it is PisteLabels }
+        map.overlays.add(map.overlays.indexOfFirst { it !is Polyline && it !is org.osmdroid.views.overlay.MapEventsOverlay && it !== wx }.let { if (it < 0) map.overlays.size else it },
+            PisteLabels(m.elements, { colour(it) }, resources.displayMetrics.density))
         updatePosition(); map.invalidate()
         if (cond?.info?.resort != m.resort) { cond = null; renderLink() }
         loadConditions(m)
