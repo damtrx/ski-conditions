@@ -104,6 +104,7 @@ class BridgeService : Service() {
             val m = msgs.lastOrNull { it.uid != uid && it.ts > lastMsgTs && it.ts > startedAt - 120_000 } ?: return@listenAllMessages
             lastMsgTs = m.ts
             if (!Chat.visible(this, code) && Chat.dmPeer(this, code) == null) return@listenAllMessages
+            if (Chat.muted(this, code)) return@listenAllMessages
             if (::ble.isInitialized && ble.watchCount() > 0) ble.send(listOf(Packets.message(m.name, m.text)))
             // notifications: MessageService
         } }

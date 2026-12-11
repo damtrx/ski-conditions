@@ -268,6 +268,8 @@ class ChatActivity : Activity() {
             }
             val time = Ui.text(this, 12f, Ui.MUTED)
             val badge = Ui.badge(this)
+            val muted = Chat.muted(this, c)
+            if (muted) badge.alpha = 0.45f
             val vis = Chat.visible(this, c)
             val eye = Ui.iconButton(this, if (vis) R.drawable.ic_eye else R.drawable.ic_eye_off, if (vis) Ui.PRIMARY else Ui.MUTED) {
                 Chat.setVisible(this, c, !Chat.visible(this, c))
@@ -294,7 +296,7 @@ class ChatActivity : Activity() {
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 if (peer == null) addView(eye) else addView(View(this@ChatActivity), LinearLayout.LayoutParams(px(12), 1))
             }, lp(8))
-            Chat.groupName(this, c) { n -> name.text = n }
+            Chat.groupName(this, c) { n -> name.text = if (muted) "$n 🔕" else n }
             regs = regs + Chat.listenMessages(this, c, 30) { msgs ->
                 val m = msgs.lastOrNull()
                 if (m != null) {
@@ -357,9 +359,9 @@ class ChatActivity : Activity() {
                     if (meet) action(R.drawable.ic_remove, "Remove meeting point", null) { Chat.clearMeet(this, code) { err -> toast(err?.let { "Couldn't remove: $it" } ?: "Meeting point removed") } }
                 }
             }
-            val m = Chat.muted(this, code)
-            action(if (m) R.drawable.ic_eye_off else R.drawable.ic_eye, if (m) "Turn notifications on" else "Mute notifications", null) {
-                Chat.setMuted(this, code, !m); toast(if (m) "Notifications on" else "Muted"); render()
+            val m = Chat.muteLabel(this, code)
+            action(if (m != null) R.drawable.ic_eye_off else R.drawable.ic_eye, if (m != null) "Turn notifications on" else "Mute notifications", m) {
+                muteSheet(code)
             }
             val v = Chat.visible(this, code)
             if (!dm) action(R.drawable.ic_my_location, if (v) "Hide from map and watch" else "Show on map and watch", null) { Chat.setVisible(this, code, !v); render() }
@@ -509,6 +511,17 @@ class ChatActivity : Activity() {
     }
 
     // ---------------------------------------------------------------- one group's chat
+    /** Mute a noisy chat for a while: no notifications, pop-ups or watch messages (unread counts stay). */
+    private fun muteSheet(code: String) {
+        if (Chat.muted(this, code)) { Chat.muteFor(this, code, 0L); toast("Notifications on"); render(); return }
+        val h = 3_600_000L
+        Ui.menu(this, "Mute ${Chat.cachedName(this, code)}", listOf(
+            "1 hour" to { Chat.muteFor(this, code, h); toast("Muted for 1 hour"); render() },
+            "8 hours" to { Chat.muteFor(this, code, 8 * h); toast("Muted for 8 hours"); render() },
+            "1 day" to { Chat.muteFor(this, code, 24 * h); toast("Muted for 1 day"); render() },
+            "Until I turn it back on" to { Chat.muteFor(this, code, Long.MAX_VALUE); toast("Muted"); render() }))
+    }
+
     private fun renderChat(code: String) {
         Chat.open(this, code); Chat.markSeen(this, code)
         val vis = Chat.visible(this, code)
@@ -516,6 +529,7 @@ class ChatActivity : Activity() {
             val dmMenu = Chat.dmPeer(this, code) != null
             Ui.menu(this, Chat.cachedName(this, code), listOfNotNull(
                 if (!dmMenu) "Members" to { membersSheet(code) } else null,
+                (if (Chat.muted(this, code)) "Turn notifications on" else "Mute notifications") to { muteSheet(code) },
                 (if (Chat.visible(this, code)) "Hide from map and watch" else "Show on map and watch") to { Chat.setVisible(this, code, !Chat.visible(this, code)); render() },
                 "Copy code" to { Chat.inviteToken(code) { t -> (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("code", t)); toast("Code copied") } },
                 if (!dmMenu) "Change group photo" to { pickPhoto(code) } else null,

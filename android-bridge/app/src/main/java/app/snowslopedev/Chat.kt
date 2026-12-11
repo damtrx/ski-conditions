@@ -379,8 +379,27 @@ object Chat {
             .delete(g.collection("pos").document(who)).commit()
             .addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
     }
-    fun muted(ctx: Context, c: String) = prefs(ctx).getBoolean("mute_$c", false)
-    fun setMuted(ctx: Context, c: String, on: Boolean) = prefs(ctx).edit().putBoolean("mute_$c", on).apply()
+    /** Muted chat: no notifications, toasts or watch messages until mute_until_<code> (Long.MAX_VALUE = until turned back on). */
+    fun muted(ctx: Context, c: String): Boolean {
+        val p = prefs(ctx)
+        if (p.getBoolean("mute_$c", false)) return true      // older "always" mute
+        return System.currentTimeMillis() < p.getLong("mute_until_$c", 0L)
+    }
+    fun mutedUntil(ctx: Context, c: String): Long = if (prefs(ctx).getBoolean("mute_$c", false)) Long.MAX_VALUE else prefs(ctx).getLong("mute_until_$c", 0L)
+    fun setMuted(ctx: Context, c: String, on: Boolean) = muteFor(ctx, c, if (on) Long.MAX_VALUE else 0L)
+    /** ms = how long; Long.MAX_VALUE = until turned back on; 0 = unmute. */
+    fun muteFor(ctx: Context, c: String, ms: Long) {
+        val until = when { ms <= 0L -> 0L; ms == Long.MAX_VALUE -> Long.MAX_VALUE; else -> System.currentTimeMillis() + ms }
+        prefs(ctx).edit().remove("mute_$c").putLong("mute_until_$c", until).apply()
+    }
+    /** "Muted for 7 h", "Muted until you turn it on", or null. */
+    fun muteLabel(ctx: Context, c: String): String? {
+        if (!muted(ctx, c)) return null
+        val u = mutedUntil(ctx, c)
+        if (u == Long.MAX_VALUE) return "Muted"
+        val m = (u - System.currentTimeMillis()) / 60_000L
+        return if (m >= 60) "Muted ${(m + 30) / 60} h" else "Muted ${maxOf(1, m)} min"
+    }
     /** Moderator renames the group. */
     fun rename(ctx: Context, c: String, name: String, done: (String?) -> Unit) {
         val n = name.trim().take(40)

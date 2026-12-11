@@ -78,6 +78,7 @@ class MessageService : Service() {
         if (fresh.isEmpty()) return
         prefs.edit().putLong("notified_$code", fresh.maxOf { it.ts }).apply()
         if (MainActivity.visible || ChatActivity.visible) return            // the app shows it itself
+        if (Chat.muted(this, code)) return
         if (Chat.dmDeclined(this, code)) return
         val isDm = Chat.dmPeer(this, code) != null
         val title = Chat.cachedName(this, code)

@@ -1315,6 +1315,7 @@ class MainActivity : Activity() {
                 val fresh = msgs.filter { it.uid != uid && it.ts > lastToastTs }
                 if (fresh.isNotEmpty()) {
                     lastToastTs = fresh.maxOf { it.ts }
+                    if (Chat.muted(this, code)) return@listenAllMessages
                     val m = fresh.last()
                     Toast.makeText(this, "💬 ${m.name} · ${Chat.cachedName(this, code)}\n${m.text.take(80)}", Toast.LENGTH_LONG).show()
                 }
