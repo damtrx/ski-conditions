@@ -725,8 +725,8 @@ class ChatActivity : Activity() {
         val mineNow = m.reactions[Chat.uid()]
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
         box.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(px(16), 0, px(16), px(12))
-            for (e in Chat.REACTIONS) addView(Ui.text(this@ChatActivity, 30f).apply {
+            gravity = Gravity.CENTER; setPadding(px(8), 0, px(8), px(12))
+            for (e in Chat.REACTIONS) addView(Ui.text(this@ChatActivity, 26f).apply {
                 text = e; gravity = Gravity.CENTER
                 background = Ui.pressable(this@ChatActivity, if (e == mineNow) Ui.PRIMARY_C else Color.TRANSPARENT, 28)
                 isClickable = true
@@ -734,7 +734,7 @@ class ChatActivity : Activity() {
                     dlg.dismiss()
                     Chat.react(code, m.id, if (e == mineNow) null else e) { err -> if (err != null) toast("Couldn't react: $err") }
                 }
-            }, LinearLayout.LayoutParams(px(56), px(56)).apply { setMargins(px(3), 0, px(3), 0) })
+            }, LinearLayout.LayoutParams(0, px(52), 1f).apply { setMargins(px(2), 0, px(2), 0) })   // 7 fit any phone width
         })
         if (mineNow != null) box.addView(Ui.row(this, "Remove my reaction", null).apply { isClickable = true; setOnClickListener { dlg.dismiss(); Chat.react(code, m.id, null) } })
         if (m.reactions.isNotEmpty()) box.addView(Ui.row(this, "Who reacted", m.reactions.size.toString() + (if (m.reactions.size == 1) " person" else " people")).apply { isClickable = true; setOnClickListener { dlg.dismiss(); whoReacted(code, m) } })
