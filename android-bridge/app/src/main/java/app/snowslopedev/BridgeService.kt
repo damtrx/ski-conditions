@@ -94,6 +94,22 @@ class BridgeService : Service() {
 
     private var slowGps = false
     private val locListener = LocationListener { loc -> here = loc; refresh(); adaptGps(); share(loc) }
+    /** Watch "Meet me here": meeting point at your GPS position in the groups you moderate, a 📍 message in the others. */
+    private var meetAt = 0L
+    private fun meetMeHere() {
+        val l = here ?: run { ble.send(listOf(Packets.message("PHONE", "NO GPS YET"))); return }
+        if (System.currentTimeMillis() - meetAt < 10_000L) return   // one press = one request
+        meetAt = System.currentTimeMillis()
+        val groups = Chat.visibleCodes(this).filter { Chat.dmPeer(this, it) == null }
+        if (groups.isEmpty()) { ble.send(listOf(Packets.message("PHONE", "NO GROUP"))); return }
+        Chat.signIn(this) { uid ->
+            if (uid == null) return@signIn
+            for (c in groups) Chat.setMeet(this, c, l.latitude, l.longitude, "Meet me here (from the watch)") { err ->
+                if (err != null) Chat.send(this, c, "📍 Meet me here: https://maps.google.com/?q=%.5f,%.5f".format(java.util.Locale.US, l.latitude, l.longitude))
+            }
+            ble.send(listOf(Packets.message("PHONE", "MEET POINT SENT")))
+        }
+    }
     private var sharedAt = 0L
     private var sharedLoc: Location? = null
     /** Background sharing: about every minute (or 50 m) near a resort, every 5 min elsewhere. The map screen posts itself while open. */
@@ -154,6 +170,7 @@ class BridgeService : Service() {
         } else startForeground(1, n)
         ble = BleServer(this) { s -> bleState = s; publish() }
         ble.onSubscribed = { sendNow() }
+        ble.onWrite = { v -> if (v[0].toInt() == 13) meetMeHere() }
         if (linkOn) ble.start() else bleState = "Off"
         startLocation()
         main.post(tick)

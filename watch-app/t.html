@@ -69,6 +69,7 @@
     <!-- Buttons, the way Suunto's Buttons example does it: inside #suuntoplus, events go to onEvent in main.js -->
     <userInput>
       <pushButton name="down" onClick="nextPage();" />
+      <pushButton name="up" onClick="$.put('/Zapp/{zapp_index}/Event', 13, null, 'int32');" />
     </userInput>
   </div>
 </uiView>

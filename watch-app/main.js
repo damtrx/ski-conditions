@@ -9,11 +9,12 @@
  * 10  COURSE [10, friend course deg/2 or 255]
  * 11  WHERE  [11, "NAME|KIND"]
  * 12  MEET   [12, dist lo, hi (65535 none), bearing/2, group name]  group meeting point
+ * Watch -> phone: [13] "Meet me here" (Up button).
  * BLE events: 100 connected, 101 dropped, 106 data, 107 registered, 109 notify on, 110 notify failed, 112 connect failed.
  */
 var state = 0, reg = 0, conn, ext, conOn = 0, tick = 0, downAt = -1, retryAt = 0, WAIT = 99;
 var nav = { st: 0 }, tgt = '', where = '', msg = '', msgUntil = 0;
-var meet = null, fr = null, frTick = -999, frCourse = -1, hdg = 0, err = '';
+var meetReq = 0, meet = null, fr = null, frTick = -999, frCourse = -1, hdg = 0, err = '';
 
 var str = function(a, i) { var s = ''; for (; i < a.length; i++) { if (a[i] > 31 && a[i] < 127) s += String.fromCharCode(a[i]); } return s; };
 var parse = function(a) {
@@ -29,7 +30,7 @@ var parse = function(a) {
 
 var ble = function(charId, ev, data) {
   if (ev === 100) state = reg ? 4 : 1;
-  else if (ev === 107) { reg = 1; state = 4; }
+  else if (ev === 107) { if (!reg) { reg = 1; state = 4; } }
   else if (ev === 101) state = 5;
   else if (ev === 112) state = 7;
   else if (ev === 109) state = 6;
@@ -75,6 +76,7 @@ function evaluate(input, output) {
   tick++;
   left = 5;
   try { paint(); } catch (e) { err = 'UI ' + e; }
+  if (meetReq && conOn) { meetReq = 0; try { appConn.writeChar(conn, 1, [13]); msg = 'MEET ME HERE: SENDING'; } catch (e) { msg = 'MEET FAILED'; } msgUntil = tick + 8; }
   switch (state) {
     case 0: loadExt(1); conn = ext(ble); ext = undefined; state = WAIT; break;
     case 1: loadExt(2); ext(conn); ext = undefined; state = WAIT; break;
@@ -90,7 +92,7 @@ function evaluate(input, output) {
   }
 }
 
-// Compass from t.html: event 1000 + degrees
-function onEvent(input, output, eventId) { if (eventId >= 1000 && eventId < 1360) hdg = eventId - 1000; }
+// Compass from t.html: event 1000 + degrees; event 13 = Up button (Meet me here)
+function onEvent(input, output, eventId) { if (eventId >= 1000 && eventId < 1360) hdg = eventId - 1000; else if (eventId === 13) meetReq = 1; }
 
 function getUserInterface() { return { template: 't' }; }

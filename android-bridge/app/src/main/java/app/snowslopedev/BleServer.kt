@@ -96,6 +96,7 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
                                                   prepared: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray?) {
             if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
             log("watch wrote ${value?.size ?: 0} B " + short(device))
+            value?.takeIf { it.isNotEmpty() }?.let { v -> main.post { onWrite?.invoke(v) } }
         }
 
         override fun onNotificationSent(device: BluetoothDevice, status: Int) {
@@ -104,6 +105,8 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
     }
 
     var onSubscribed: (() -> Unit)? = null
+    /** Packets the watch writes (type 13 = "Meet me here"). */
+    var onWrite: ((ByteArray) -> Unit)? = null
     @Volatile var lastEvent = "advertising"
 
     private var advSet: AdvertisingSet? = null
