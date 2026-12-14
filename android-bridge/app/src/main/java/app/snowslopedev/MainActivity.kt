@@ -398,7 +398,7 @@ class MainActivity : Activity() {
             }, FrameLayout.LayoutParams(MATCH_PARENT, px(72), Gravity.TOP))
             // below the status bar (the map itself runs edge to edge)
             addView(FrameLayout(this@MainActivity).apply {
-                Ui.insets(this, top = true, bottom = false)
+                chrome += this; Ui.insets(this, top = true, bottom = false)
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(topCard)
@@ -410,12 +410,14 @@ class MainActivity : Activity() {
             addView(friendStrip, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.BOTTOM).apply { setMargins(px(12), 0, 0, px(28)) })
             addView(fabs, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, px(12), px(28)) })
         }
+        chrome += fabs; chrome += sheet; chrome += bar
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(BG)
             addView(mapArea, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(sheet, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -px(20) })
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         })
+        applyOrientation(resources.configuration)
         renderLink()
 
         // Offline start: last resort from the phone's cache
@@ -931,7 +933,35 @@ class MainActivity : Activity() {
     }
 
     /** Tap a person on the map: who, status, how fresh, and a private message. */
+    // --- landscape: only the map and the buddies; tapping a buddy goes back to portrait with all controls ---
+    private val chrome = ArrayList<View>()
+    private var portraitWait: android.view.OrientationEventListener? = null
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c); applyOrientation(c)
+    }
+    private fun applyOrientation(c: android.content.res.Configuration) {
+        val land = c.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        for (v in chrome) v.visibility = if (land) View.GONE else View.VISIBLE
+        if (!land && cardHidden) { cardHidden = false; topCard.translationY = 0f; topCard.alpha = 1f; if (!navOn) topCard.visibility = View.VISIBLE }
+        arrows.insetTop = px(if (land) 24 else 150).toFloat()
+    }
+    /** Back to portrait now; the phone's own rotation takes over again once it is held upright. */
+    private fun forcePortrait() {
+        if (resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) return
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        portraitWait?.disable()
+        portraitWait = object : android.view.OrientationEventListener(this) {
+            override fun onOrientationChanged(deg: Int) {
+                if (deg != ORIENTATION_UNKNOWN && (deg < 25 || deg > 335)) {
+                    disable(); portraitWait = null
+                    requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+            }
+        }.also { it.enable() }
+    }
+
     private fun personSheet(f: Chat.Friend) {
+        forcePortrait()
         val now = System.currentTimeMillis()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), 0, px(24), px(24)) }
         val d = here?.let { val r = FloatArray(1); Location.distanceBetween(it.latitude, it.longitude, f.lat, f.lon, r); r[0] }

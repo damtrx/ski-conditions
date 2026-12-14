@@ -90,41 +90,51 @@ class GraphsActivity : Activity() {
         val tot = snowTop.filter { !it.isNaN() }.sum()
         val depthNow = depth.getOrNull(max(nowIdx, 0))?.takeIf { !it.isNaN() } ?: depth.firstOrNull { !it.isNaN() }
         val depthEnd = depth.lastOrNull { !it.isNaN() }
-        col.addView(Ui.text(this, 12f, Ui.MUTED).apply {
-            text = "Pinch with two fingers to zoom in on hours, drag to move. Tap or slide one finger for the values at that time. Double-tap to zoom out."
-            setPadding(px(8), px(2), px(8), px(10)); setLineSpacing(0f, 1.15f)
-        })
+        val gp = getSharedPreferences("ui", 0)
+        if (!gp.getBoolean("graphs_tip", false)) { gp.edit().putBoolean("graphs_tip", true).apply(); android.widget.Toast.makeText(this, "Pinch to zoom · tap for values · double-tap to zoom out", android.widget.Toast.LENGTH_LONG).show() }
         card("❄  Snow and freezing level",
-            "Bars: new snow at the top and base (cm, left). Purple: freezing level (m, right). " +
-            "Snow falls where the purple line is below the dashed top/base lines. " +
-            "${"%.0f".format(tot)} cm expected at the top in 14 days" + (if (depthNow != null && depthEnd != null) "; depth ${depthNow.roundToInt()} → ${depthEnd.roundToInt()} cm." else "."),
+            "+${"%.0f".format(tot)} cm at the top in 14 days" + (if (depthNow != null && depthEnd != null) " · depth ${depthNow.roundToInt()} → ${depthEnd.roundToInt()} cm" else ""),
+            "Bars: new snow at the top and base (cm, left axis). Yellow: rain (mm). Purple line: freezing level (m, right axis). " +
+            "Snow falls where the purple line is below the dashed top/base lines.\n\nModel forecast from Open-Meteo for the resort's top and base. 1 mm of water ≈ 1 cm of snow.",
             Chart(this, times, nowIdx, listOfNotNull(
                 Chart.Bars(snowTop, Color.rgb(125, 211, 252), "snow top", "cm"), Chart.Bars(snowBase, Color.rgb(59, 130, 246), "snow base", "cm"),
                 Chart.Bars(rainTop, Color.rgb(250, 204, 21), "rain top", "mm"),
                 Chart.Line(fz, Color.rgb(167, 139, 250), "freezing level", "m", right = true),
                 tEle?.let { Chart.HLine(it, Color.rgb(125, 211, 252), "top ${it.roundToInt()} m", right = true) },
                 bEle?.let { Chart.HLine(it, Color.rgb(96, 165, 250), "base ${it.roundToInt()} m", right = true) }), unit = "cm  ·  m"))
-        card("🌡  Temperature", "Hourly at the top and at the base. Below the 0° line it stays frozen.",
+        val tt = arr(h, "temperature_2m").getOrNull(max(nowIdx, 0))?.takeIf { !it.isNaN() }
+        val tb = arr(bh, "temperature_2m").getOrNull(max(nowIdx, 0))?.takeIf { !it.isNaN() }
+        card("🌡  Temperature", "Now: top ${tt?.let { "%.0f°".format(it) } ?: "–"} · base ${tb?.let { "%.0f°".format(it) } ?: "–"}",
+            "Hourly temperature at the top and at the base (°C). Below the 0° line it stays frozen.",
             Chart(this, times, nowIdx, listOf(
                 Chart.Line(arr(h, "temperature_2m"), Color.rgb(96, 165, 250), "top", "°C"),
                 Chart.Line(arr(bh, "temperature_2m"), Color.rgb(251, 146, 60), "base", "°C"),
                 Chart.HLine(0.0, Color.argb(160, 255, 255, 255), "0°")), unit = "°C"))
         val compass = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-        card("💨  Wind at the top", "Average wind and gusts each hour, 10 m above the ground at the top station. Above ~50 km/h chairlifts often stop; gondolas a bit later.",
+        val wNow = wind.getOrNull(max(nowIdx, 0))?.takeIf { !it.isNaN() }; val gMax = gust.filter { !it.isNaN() }.maxOrNull()
+        card("💨  Wind at the top", "Now ${wNow?.roundToInt() ?: "–"} km/h · max gust ${gMax?.roundToInt() ?: "–"} km/h",
+            "Average wind and gusts each hour (km/h), 10 m above the ground at the top station. Above ~50 km/h chairlifts often stop; gondolas a bit later.\n\nMountain-top wind in a model is smoothed over several km, so real gusts on ridges can be stronger.",
             Chart(this, times, nowIdx, listOf(
                 Chart.Line(wind, Color.rgb(74, 222, 128), "wind", "km/h"),
                 Chart.Line(gust, Color.rgb(248, 113, 113), "gusts", "km/h", dashed = true),
                 Chart.HLine(50.0, Color.rgb(239, 68, 68), "lifts may stop")), unit = "km/h", minTop = 60.0,
                 extra = { i -> dir.getOrNull(i)?.takeIf { !it.isNaN() }?.let { "from " + compass[((it + 22.5) / 45).toInt() % 8] } }))
         for (c in charts) c.onView = { src -> for (o in charts) if (o !== src) o.copyView(src) }
-        col.addView(Ui.text(this, 11f, Ui.MUTED).apply { text = "Model forecast from Open-Meteo for the resort's top and base. 1 mm of water ≈ 1 cm of snow. Mountain-top wind in a model is smoothed over several km, so real gusts on ridges can be stronger."; setPadding(px(8), px(4), px(8), 0) })
     }
 
-    private fun card(title: String, sub: String, chart: Chart) {
+    /** Chart card: title + ⓘ (explanation in a sheet), one short line of key numbers, the chart and its legend. */
+    private fun card(title: String, sub: String, info: String, chart: Chart) {
         col.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = Ui.shape(this@GraphsActivity, Ui.SURFACE, 24); setPadding(px(14), px(14), px(14), px(10))
-            addView(Ui.text(this@GraphsActivity, 16f, Ui.ON, 600).apply { text = title })
-            addView(Ui.text(this@GraphsActivity, 12f, Ui.MUTED).apply { text = sub; setPadding(0, px(3), 0, px(8)); setLineSpacing(0f, 1.15f) })
+            orientation = LinearLayout.VERTICAL; background = Ui.shape(this@GraphsActivity, Ui.SURFACE, 24); setPadding(px(14), px(8), px(6), px(10))
+            addView(LinearLayout(this@GraphsActivity).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                addView(Ui.text(this@GraphsActivity, 16f, Ui.ON, 600).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(Ui.text(this@GraphsActivity, 18f, Ui.MUTED).apply {
+                    text = "ⓘ"; gravity = android.view.Gravity.CENTER; isClickable = true; background = Ui.pressable(this@GraphsActivity, Ui.SURFACE, 20)
+                    setOnClickListener { Ui.sheet(this@GraphsActivity, title, Ui.text(this@GraphsActivity, 14f, Ui.ON).apply { text = info; setPadding(px(24), 0, px(24), px(24)); setLineSpacing(0f, 1.2f) }).show() }
+                }, LinearLayout.LayoutParams(px(40), px(40)))
+            })
+            addView(Ui.text(this@GraphsActivity, 13f, Ui.MUTED).apply { text = sub; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, 0, px(8), px(8)) })
             charts += chart
             addView(chart, LinearLayout.LayoutParams(MATCH_PARENT, px(220)))
             addView(chart.legend(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -351,9 +361,8 @@ class Chart(c: Context, private val times: List<String>, private val nowIdx: Int
         setPadding(0, (6 * d).toInt(), 0, 0)
         for (s in series.filter { it !is HLine }) {
             addView(TextView(context).apply {
-                text = "●  ${s.name}"; textSize = 11f; setTextColor(s.colour); setPadding(0, 0, (14 * d).toInt(), 0)
+                text = "●  ${s.name}"; textSize = 11f; setTextColor(s.colour); setPadding(0, 0, (14 * d).toInt(), 0); maxLines = 1
             })
         }
-        addView(TextView(context).apply { text = unit; textSize = 11f; setTextColor(Ui.MUTED) })
     }
 }
