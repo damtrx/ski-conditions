@@ -635,10 +635,15 @@ object Chat {
 
     /** "I'm here": your position set by hand (GPS off, wrong or no signal); GPS updates wait 30 min. */
     fun postManual(ctx: Context, lat: Double, lon: Double, note: String) {
-        prefs(ctx).edit().putLong("manual_until", System.currentTimeMillis() + 30 * 60_000L).apply()
+        prefs(ctx).edit().putLong("manual_until", System.currentTimeMillis() + 30 * 60_000L)
+            .putFloat("man_lat", lat.toFloat()).putFloat("man_lon", lon.toFloat()).putString("man_note", note.ifBlank { "I'm here" }).apply()
         postPosition(ctx, lat, lon, "", "📍 " + note.ifBlank { "I'm here" }, manual = true)
     }
     fun manualUntil(ctx: Context) = prefs(ctx).getLong("manual_until", 0L)
+    /** Your own "I'm here" pin while it is active: lat, lon, note. */
+    fun manualPin(ctx: Context): Triple<Double, Double, String>? = prefs(ctx).let { p ->
+        if (System.currentTimeMillis() >= manualUntil(ctx) || !p.contains("man_lat")) null
+        else Triple(p.getFloat("man_lat", 0f).toDouble(), p.getFloat("man_lon", 0f).toDouble(), p.getString("man_note", "") ?: "") }
     fun clearManual(ctx: Context) = prefs(ctx).edit().remove("manual_until").apply()
     /** When your GPS position last went out (for "Synced X min ago"). */
     fun posSentAt(ctx: Context) = prefs(ctx).getLong("pos_sent", 0L)

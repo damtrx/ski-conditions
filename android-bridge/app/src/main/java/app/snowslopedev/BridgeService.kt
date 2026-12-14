@@ -167,6 +167,7 @@ class BridgeService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true; instance = this
+        Tracker.onIdle = { retrack() }
         startedAt = System.currentTimeMillis()
         if (Chat.codes(this).isNotEmpty() || Chat.testFriendOn(this)) Chat.signIn(this) { uid -> if (uid != null || Chat.testFriendOn(this)) friendRegs = Chat.listenFriends(this) { friends = it } }
         startMsgs()
@@ -208,6 +209,7 @@ class BridgeService : Service() {
                 if (lm.isProviderEnabled(p)) {
                     // Battery: full rate only near a resort; far away (home, on the road) once a minute / 250 m
                     if (slowGps) lm.requestLocationUpdates(p, 60_000L, 250f, locListener, Looper.getMainLooper())
+                    else if (Tracker.idle(this)) lm.requestLocationUpdates(p, 10_000L, 15f, locListener, Looper.getMainLooper())   // tracking paused
                     else if (Tracker.on(this)) lm.requestLocationUpdates(p, 3_000L, 0f, locListener, Looper.getMainLooper())   // ski-day tracking
                     else lm.requestLocationUpdates(p, 5_000L, 10f, locListener, Looper.getMainLooper())
                     lm.getLastKnownLocation(p)?.let { if (here == null) here = it }

@@ -15,7 +15,16 @@ import android.location.Location
 object Tracker {
     private fun p(c: Context) = c.getSharedPreferences("track", Context.MODE_PRIVATE)
     fun on(c: Context) = p(c).getBoolean("on", false)
-    fun setOn(c: Context, v: Boolean) { p(c).edit().putBoolean("on", v).apply(); if (!v) stopBaro() }
+    fun setOn(c: Context, v: Boolean) { p(c).edit().putBoolean("on", v).putBoolean("paused", false).apply(); autoPaused = false; anchor = null; if (!v) stopBaro() }
+
+    // --- pause: by hand (button) or automatic (still for 2 min, e.g. hut or queue); paused = nothing counted, GPS slower ---
+    fun paused(c: Context) = p(c).getBoolean("paused", false)
+    fun setPaused(c: Context, v: Boolean) { p(c).edit().putBoolean("paused", v).apply(); autoPaused = false; anchor = null; last = null; refAlt = Double.NaN; onIdle?.invoke() }
+    @Volatile var autoPaused = false; private set
+    /** True when GPS can run slow (paused by hand or automatically). */
+    fun idle(c: Context) = on(c) && (paused(c) || autoPaused)
+    var onIdle: (() -> Unit)? = null
+    private var anchor: Location? = null
 
     data class Day(val skiM: Double, val liftM: Double, val downM: Double, val upM: Double, val rides: Int, val maxKmh: Int,
                    val wDistM: Int, val wUpM: Int, val wDownM: Int, val wAt: Long)
@@ -51,8 +60,16 @@ object Tracker {
 
     /** One GPS fix; `el` = run or lift you are on (null = off piste / not at a resort). */
     fun onFix(c: Context, l: Location, el: Element?) {
-        if (!on(c)) return
+        if (!on(c) || paused(c)) return
         roll(c); startBaro(c)
+        if (l.accuracy <= 30f) {
+            val a = anchor
+            if (a == null || a.distanceTo(l) > (if (autoPaused) 25f else 20f)) {
+                anchor = l
+                if (autoPaused) { autoPaused = false; last = l; refAlt = Double.NaN; onIdle?.invoke() }   // moving again
+            } else if (!autoPaused && el?.isLift != true && l.time - a.time > 120_000L) { autoPaused = true; onIdle?.invoke() }
+        }
+        if (autoPaused) return
         val s = p(c); val e = s.edit()
         val prev = last
         if (l.accuracy <= 30f) {

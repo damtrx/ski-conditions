@@ -666,13 +666,15 @@ class MainActivity : Activity() {
         if (on) hideTopCard()
     }
     private fun imHere() {
+        if (!Chat.sharing(this)) { toast("Location sharing is off (Chat › your card)"); return }
+        if (Chat.visibleCodes(this).isEmpty()) { toast("All your groups are hidden from the map: show one to share a pin"); return }
         val c = map.mapCenter
         val f = Ui.field(this, "Note (optional), e.g. At the chairlift top")
         Ui.ask(this, "📍 I'm here", "Friends see you at the pin instead of your GPS position for 30 minutes.", "Share", content = f) {
             pinMode(false)
             if (!Chat.hasName(this)) { Chat.needName(this); return@ask true }
             Chat.signIn(this) { uid -> if (uid != null) Chat.postManual(this, c.latitude, c.longitude, f.text.toString().trim().ifBlank { autoName(c.latitude, c.longitude, "I'm here") }) }
-            toast(if (online()) "Friends now see you at the pin" else "Saved · it goes out when there's signal"); renderSync(); true
+            toast(if (online()) "Friends now see you at the pin" else "Saved · it goes out when there's signal"); renderSync(); drawMeets(); true
         }
     }
     private fun online(): Boolean {
@@ -767,6 +769,12 @@ class MainActivity : Activity() {
     private fun drawMeets() {
         if (isFinishing || isDestroyed || map.repository == null) return
         meetMarkers.forEach { map.overlays.remove(it) }; meetMarkers.clear()
+        Chat.manualPin(this)?.let { (la, lo, note) -> meetMarkers += Marker(map).apply {
+            position = GeoPoint(la, lo); setInfoWindow(null)
+            icon = android.graphics.drawable.BitmapDrawable(resources, meetPin(Chat.Meet("", "I'm here", la, lo, note, "", 0L))); setAnchor(0.5f, 1f)
+            setOnMarkerClickListener { _, _ ->
+                Ui.confirm(this@MainActivity, "📍 I'm here", "Friends see you here until " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(Chat.manualUntil(this@MainActivity))) + ". Go back to your GPS position now?", "Use GPS") { syncNow(); drawMeets() }; true }
+        } }
         for (m in meets) meetMarkers += Marker(map).apply {
             position = GeoPoint(m.lat, m.lon); setInfoWindow(null)
             icon = android.graphics.drawable.BitmapDrawable(resources, meetPin(m)); setAnchor(0.5f, 1f)
@@ -1094,7 +1102,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 20f); setPadding(px(16), px(10), px(12), px(10))
                 addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL
                     addView(Ui.text(this@MainActivity, 15f, Ui.ON, 600).apply { text = "Track my ski day" })
-                    addView(Ui.text(this@MainActivity, 12f, MUTED).apply { text = if (on) "On · GPS every 3 s at the resort (uses more battery)" else "Off · saves battery" })
+                    addView(Ui.text(this@MainActivity, 12f, MUTED).apply { text = when { !on -> "Off · saves battery"; Tracker.paused(this@MainActivity) -> "Paused · nothing counted, GPS slower"; Tracker.autoPaused -> "Auto-paused · you're not moving"; else -> "On · GPS every 3 s at the resort · pauses itself when you stop" } })
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(Ui.switch(this@MainActivity, on) { v ->
                     Tracker.setOn(this@MainActivity, v); BridgeService.sync(this@MainActivity); BridgeService.instance?.retrack()
@@ -1118,6 +1126,8 @@ class MainActivity : Activity() {
             box.addView(Ui.text(this, 12f, MUTED).apply {
                 text = "Today only, starts again at midnight. Height from the phone's barometer when it has one. The watch adds its own totals while an exercise is recording."
                 setPadding(px(4), px(10), px(4), px(8)); setLineSpacing(0f, 1.15f) })
+            if (on) box.addView(Ui.button(this, if (Tracker.paused(this)) "Resume" else "Pause", 0) {
+                val p = !Tracker.paused(this); Tracker.setPaused(this, p); toast(if (p) "Tracking paused" else "Tracking resumed"); fill() })
             box.addView(Ui.button(this, "Reset today", 3) { Ui.confirm(this, "Reset today's totals?", "Distances, heights and lift rides go back to zero.", "Reset", danger = true) { Tracker.reset(this); fill() } })
         }
         fill()
