@@ -26,7 +26,8 @@ import com.google.firebase.firestore.Query
  */
 object Chat {
     data class Msg(val uid: String, val name: String, val text: String, val ts: Long, val pending: Boolean = false,
-                   val meetLat: Double? = null, val meetLon: Double? = null, val id: String = "", val reactions: Map<String, String> = emptyMap(), val img: String? = null)
+                   val meetLat: Double? = null, val meetLon: Double? = null, val id: String = "", val reactions: Map<String, String> = emptyMap(), val img: String? = null,
+                   val mt: String? = null, val media: String? = null, val gif: String? = null)
     /** The reactions offered on messages (one per person per message; tap again to take it back). */
     val REACTIONS = listOf("🌲", "👍", "👎", "🪨", "💧", "😊", "😠")
     /** Set (or with null remove) my reaction on a message. */
@@ -581,6 +582,31 @@ object Chat {
             .addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
     }
 
+    /** GIF or video message. Small GIFs (<= 500 KB) go inline in the message ("gif" base64); bigger GIFs and all videos
+     *  are uploaded to Firebase Storage chat/<code>/<id> and the message keeps the download URL ("media") + a JPEG thumbnail ("img"). */
+    fun sendMedia(ctx: Context, c: String, kind: String, open: () -> java.io.InputStream?, size: Long, mime: String, thumbB64: String?, done: (String?) -> Unit = {}) {
+        val u = uid() ?: return done("Not signed in")
+        val msg = mutableMapOf<String, Any>("uid" to u, "name" to myName(ctx), "text" to (if (kind == "video") "🎬 Video" else "🎞 GIF"), "mt" to kind, "ts" to System.currentTimeMillis())
+        thumbB64?.let { msg["img"] = it }
+        val col = db().collection("groups").document(c).collection("messages")
+        if (kind == "gif" && size in 1..500_000) {
+            val b = try { open()?.use { it.readBytes() } } catch (e: Exception) { null } ?: return done("Can't read the GIF")
+            msg["gif"] = android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)
+            col.add(msg).addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }; return
+        }
+        val ins = try { open() } catch (e: Exception) { null } ?: return done("Can't read the file")
+        val ext = if (kind == "gif") "gif" else mime.substringAfter('/', "mp4").take(5)
+        val ref = com.google.firebase.storage.FirebaseStorage.getInstance().reference.child("chat/$c/${java.util.UUID.randomUUID()}.$ext")
+        ref.putStream(ins, com.google.firebase.storage.StorageMetadata.Builder().setContentType(mime).build())
+            .continueWithTask { t -> if (!t.isSuccessful) throw t.exception ?: Exception("Upload failed"); ref.downloadUrl }
+            .addOnCompleteListener { t ->
+                try { ins.close() } catch (_: Exception) {}
+                if (!t.isSuccessful) return@addOnCompleteListener done(t.exception?.message ?: "Upload failed")
+                msg["media"] = t.result.toString()
+                col.add(msg).addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
+            }
+    }
+
     fun send(ctx: Context, c: String, text: String, done: (String?) -> Unit = {}) {
         val u = uid() ?: return done("Not signed in")
         db().collection("groups").document(c).collection("messages")
@@ -597,7 +623,8 @@ object Chat {
                     val mt = d.get("meet") as? Map<*, *>
                     Msg(d.getString("uid") ?: return@mapNotNull null, d.getString("name") ?: "?", d.getString("text") ?: "",
                         d.getLong("ts") ?: 0, d.metadata.hasPendingWrites(), (mt?.get("lat") as? Number)?.toDouble(), (mt?.get("lon") as? Number)?.toDouble(),
-                        d.id, (d.get("r") as? Map<*, *>)?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }?.toMap() ?: emptyMap(), d.getString("img"))
+                        d.id, (d.get("r") as? Map<*, *>)?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }?.toMap() ?: emptyMap(), d.getString("img"),
+                        d.getString("mt"), d.getString("media"), d.getString("gif"))
                 }.reversed()
                 if (!s.metadata.isFromCache) markGot(ctx, c, list.filter { it.uid != uid() }.maxOfOrNull { it.ts } ?: 0)
                 onMsgs(list)

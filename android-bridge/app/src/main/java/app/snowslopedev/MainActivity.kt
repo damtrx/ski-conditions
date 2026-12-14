@@ -565,6 +565,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.34 · Chat: send videos and GIFs (+ button: Photo or video, GIF, record a video)",
         "0.4.33 · 3D map snows only when it's really snowing at the resort",
         "0.4.32 · Hide friends on the map (Settings); save chat pictures to your gallery",
         "0.4.31 · Faster when no resort is nearby (no slow online search)",
