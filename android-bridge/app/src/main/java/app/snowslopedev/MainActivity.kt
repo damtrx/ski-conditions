@@ -416,7 +416,7 @@ class MainActivity : Activity() {
             addView(navBtn(R.drawable.ic_people, "Friends") { friendsSheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chat, "Chat", chatBadge, main = true) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chart, "Graphs") { openForecast(graphs = true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn(if (Chat.snowboard(this)) R.drawable.ic_snowboard else R.drawable.ic_track, "My day") { daySheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(if (Chat.snowboard(this@MainActivity)) R.drawable.ic_snowboard else R.drawable.ic_track, "My day") { daySheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
         setExpanded(expanded())
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
