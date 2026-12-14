@@ -231,7 +231,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             // falling snow on the map (Mapbox style "snow", experimental)
             addView(LinearLayout(this@Map3DActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(4), px(16), px(12))
-                addView(Ui.text(this@Map3DActivity, 16f, Ui.ON, 500).apply { text = "❄ Falling snow" }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(Ui.text(this@Map3DActivity, 16f, Ui.ON, 500).apply { text = "❄ Snow when it's snowing at the resort" }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(Ui.switch(this@Map3DActivity, snowOn()) { v -> getSharedPreferences("ui", 0).edit().putBoolean("snow3d", v).apply(); styleReady?.let { applySnow(it) } })
             })
             for (l in looks) addView(Ui.row(this@Map3DActivity, l.title, l.sub, selected = l.id == cur.id).apply {
@@ -242,10 +242,27 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         dlg = Ui.sheet(this, "3D map colours", android.widget.ScrollView(this).apply { addView(box) }, tall = true); dlg.show()
     }
     private fun snowOn() = getSharedPreferences("ui", 0).getBoolean("snow3d", true)
+    /** Falling snow only when it is snowing at the resort now (Open-Meteo current weather); heavier snow = denser flakes. */
+    @Volatile private var snowNow: Double? = null   // cm/h now; null = not checked yet
     @OptIn(com.mapbox.maps.MapboxExperimental::class)
     private fun applySnow(style: Style) {
+        val cm = snowNow
+        if (cm == null && snowOn()) {
+            val r = SkiData.lastResort(this)
+            if (r != null) io.execute {
+                val v = try {
+                    val c = org.json.JSONObject(Http.get("https://api.open-meteo.com/v1/forecast?latitude=${r.lat}&longitude=${r.lon}&current=snowfall,weather_code")).getJSONObject("current")
+                    val code = c.optInt("weather_code", 0)
+                    maxOf(c.optDouble("snowfall", 0.0), if (code in 71..77 || code == 85 || code == 86) 0.1 else 0.0)
+                } catch (e: Exception) { 0.0 }
+                snowNow = v
+                runOnUiThread { styleReady?.let { applySnow(it) } }
+            }
+        }
         try {
-            if (snowOn()) style.setSnow(com.mapbox.maps.extension.style.precipitations.generated.Snow().density(0.5).intensity(0.7).opacity(0.9).vignette(0.3))
+            val k = cm ?: 0.0
+            if (snowOn() && k > 0) style.setSnow(com.mapbox.maps.extension.style.precipitations.generated.Snow()
+                .density((0.35 + k * 0.4).coerceAtMost(0.9)).intensity((0.5 + k * 0.5).coerceAtMost(1.0)).opacity(0.9).vignette(0.3))
             else style.removeSnow()
         } catch (_: Throwable) {}
     }
