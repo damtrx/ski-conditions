@@ -702,8 +702,14 @@ class MainActivity : Activity() {
     private fun autoName(lat: Double, lon: Double, what: String): String {
         val e = resort?.let { SkiData.locate(it, lat, lon, null, 150.0) }
         if (e != null && e.name.isNotBlank()) return (if (e.isLift) "At lift " else "At run ") + e.name.trim()
-        return what + " " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+        // off the slopes: something silly
+        return OFF_PISTE.random()
     }
+    private val OFF_PISTE = listOf(
+        "Just hit a tree 🌲", "Buried alive ❄️", "Found a shortcut (it wasn't)", "Hugging a pine 🌲", "Snow angel in progress",
+        "Lost a ski, send help", "Off piste, on purpose (no)", "Waiting for the St Bernard 🐕", "Making friends with a snowdrift",
+        "Taking the scenic route", "Yeti spotted 🦶", "Powder day, face first", "Stuck in a tree well", "Following the fox 🦊",
+        "Pretending this was the plan", "Ski school dropout", "Somewhere in Narnia", "Mid-air, back soon")
 
     /** All meeting points in one list: look, route, or remove one by one (moderators of that group). */
     private fun meetsSheet() {
