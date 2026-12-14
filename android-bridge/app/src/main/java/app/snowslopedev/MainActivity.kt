@@ -2034,6 +2034,7 @@ class MainActivity : Activity() {
         dlg = Ui.sheet(this, "Runs and lifts", box, tall = true); dlg.show()
     }
 
+    private val eleCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
     private fun liftTapped(e: Element) {
         val m = resort ?: return
         val s = liftOpen(e, cond?.status)
@@ -2051,6 +2052,21 @@ class MainActivity : Activity() {
             when (s) { 1 -> "Open"; 0 -> if (e.osmStatus.isNotBlank()) "Out of service" else "Closed"; else -> "Status —" })
         (info.getChildAt(info.childCount - 1) as? TextView)?.setTextColor(col)
         box.addView(info)
+        // top / bottom height (Open-Meteo elevation of the ends; cached per run/lift)
+        val heights = Ui.text(this, 14f, Ui.ON).apply { setPadding(px(24), px(2), px(24), px(6)) }
+        box.addView(heights)
+        fun showH(h: Pair<Int, Int>?) { heights.text = if (h == null) "Top / bottom: no data" else "▲ Top ${h.first} m · ▼ Bottom ${h.second} m · ↕ ${h.first - h.second} m" }
+        val key = e.name + "|" + e.kind + "|" + e.isLift + "|" + e.id.takeIf { e.name == "LIFT" || e.name == "RUN" }
+        if (eleCache.containsKey(key)) showH(eleCache[key]) else {
+            heights.text = "Top / bottom: loading…"
+            val segs = if (e.name == "LIFT" || e.name == "RUN") listOf(e) else m.elements.filter { it.name == e.name && it.kind == e.kind && it.isLift == e.isLift }
+            val ends = segs.flatMap { listOf(it.lat.first() to it.lon.first(), it.lat.last() to it.lon.last()) }.distinct().take(40)
+            io.execute {
+                val h = try { OpenMeteo.elevations(ends).let { l -> l.max().toInt() to l.min().toInt() } } catch (x: Exception) { null }
+                if (h != null) eleCache[key] = h
+                main.post { showH(h) }
+            }
+        }
         box.addView(View(this).apply { setBackgroundColor(Ui.OUTLINE) }, LinearLayout.LayoutParams(MATCH_PARENT, 1).apply { setMargins(px(24), px(4), px(24), px(4)) })
         box.addView(actionRow(R.drawable.ic_route, "Route here", "Lifts and runs to get you there") { dlg.dismiss(); setTarget(e) })
         box.addView(actionRow(R.drawable.ic_cam, "Webcams", "Live cameras at ${m.resort.name}") { dlg.dismiss(); openWebcams(m.resort) })
