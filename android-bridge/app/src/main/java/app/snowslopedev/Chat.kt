@@ -754,7 +754,8 @@ object Chat {
     fun listenFriends(ctx: Context, all: Boolean = false, onFriends: (List<Friend>) -> Unit): List<ListenerRegistration> {
         val per = HashMap<String, List<Friend>>()
         fun emit() {
-            per.flatMap { (c, l) -> l.map { it.uid to c } }.groupBy({ it.first }, { it.second }).forEach { (u, cs) -> friendCodes[u] = cs.toSet() } onFriends(per.values.flatten().groupBy { it.uid }.map { (_, l) -> l.maxBy { it.ts }.let { f -> nameCache[f.uid]?.let { n -> f.copy(name = n) } ?: f } } + listOfNotNull(testFriend(ctx))) }
+            per.flatMap { (c, l) -> l.map { it.uid to c } }.groupBy({ it.first }, { it.second }).forEach { (u, cs) -> friendCodes[u] = cs.toSet() }
+            onFriends(per.values.flatten().groupBy { it.uid }.map { (_, l) -> l.maxBy { it.ts }.let { f -> nameCache[f.uid]?.let { n -> f.copy(name = n) } ?: f } } + listOfNotNull(testFriend(ctx))) }
         val h = android.os.Handler(android.os.Looper.getMainLooper())
         val tick = object : Runnable { override fun run() { if (testFriendOn(ctx)) { emit(); h.postDelayed(this, 15_000) } } }
         if (testFriendOn(ctx)) h.post(tick)
