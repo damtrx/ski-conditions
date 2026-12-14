@@ -1147,8 +1147,20 @@ class MainActivity : Activity() {
             })
             if (d.wAt > 0) box.addView(Ui.text(this, 13f, Ui.ON).apply {
                 text = "⌚ Watch exercise: ${km(d.wDistM.toDouble())} · ↑ ${d.wUpM} m · ↓ ${d.wDownM} m"; setPadding(px(4), px(12), px(4), 0) })
+            // last 7 days
+            val hist = Tracker.history(this)
+            if (hist.isNotEmpty()) {
+                box.addView(Ui.text(this, 13f, MUTED, 600).apply { text = "LAST 7 DAYS"; letterSpacing = 0.08f; setPadding(px(4), px(16), px(4), px(6)) })
+                val f = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US); val out = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.getDefault())
+                for ((k, h) in hist) box.addView(LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 16f); setPadding(px(14), px(10), px(14), px(10))
+                    addView(Ui.text(this@MainActivity, 14f, Ui.ON, 600).apply { text = try { out.format(f.parse(k)!!) } catch (e: Exception) { k } }, LinearLayout.LayoutParams(px(96), WRAP_CONTENT))
+                    addView(Ui.text(this@MainActivity, 13f, Ui.ON).apply {
+                        text = listOfNotNull(km(h.skiM) + " skied", "↓ ${h.downM.toInt()} m", "${h.rides} lifts", if (h.maxKmh > 0) "${h.maxKmh} km/h" else null).joinToString(" · ") }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, px(3), 0, px(3)) })
+            }
             box.addView(Ui.text(this, 12f, MUTED).apply {
-                text = "Today only, starts again at midnight. Height from the phone's barometer when it has one. The watch adds its own totals while an exercise is recording."
+                text = "Today starts again at midnight; the last 7 days are kept. Height from the phone's barometer when it has one. The watch adds its own totals while an exercise is recording."
                 setPadding(px(4), px(10), px(4), px(8)); setLineSpacing(0f, 1.15f) })
             if (on) box.addView(Ui.button(this, if (Tracker.paused(this)) "Resume" else "Pause", 0) {
                 val p = !Tracker.paused(this); Tracker.setPaused(this, p); toast(if (p) "Tracking paused" else "Tracking resumed"); fill() })

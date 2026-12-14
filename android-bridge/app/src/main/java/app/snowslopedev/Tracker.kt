@@ -31,12 +31,28 @@ object Tracker {
     private fun today() = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
     private fun roll(c: Context) {
         val t = today()
-        if (p(c).getString("day", "") != t) p(c).edit().clear().putBoolean("on", on(c)).putString("day", t).apply()
+        val prev = p(c).getString("day", "") ?: ""
+        if (prev != t) {
+            // keep the finished day (if anything was skied) for the 7-day history
+            val hist = history(c).filter { it.first != prev }.toMutableList()
+            val d = rawDay(c)
+            if (prev.isNotBlank() && (d.skiM > 0 || d.liftM > 0 || d.wDistM > 0)) hist += prev to d
+            val keep = hist.sortedByDescending { it.first }.take(7)
+            val arr = org.json.JSONArray(); for ((k, v) in keep) arr.put(org.json.JSONArray(listOf(k, v.skiM, v.liftM, v.downM, v.upM, v.rides, v.maxKmh, v.wDistM, v.wUpM, v.wDownM)))
+            p(c).edit().clear().putBoolean("on", on(c)).putBoolean("paused", paused(c)).putString("day", t).putString("hist", arr.toString()).apply()
+        }
     }
-    fun day(c: Context): Day { roll(c); val s = p(c)
+    /** Past days, newest first: (yyyyMMdd, totals). */
+    fun history(c: Context): List<Pair<String, Day>> = try {
+        val a = org.json.JSONArray(p(c).getString("hist", "[]"))
+        List(a.length()) { i -> val r = a.getJSONArray(i)
+            r.getString(0) to Day(r.getDouble(1), r.getDouble(2), r.getDouble(3), r.getDouble(4), r.getInt(5), r.getInt(6), r.getInt(7), r.getInt(8), r.getInt(9), 0L) }
+    } catch (e: Exception) { emptyList() }
+    fun day(c: Context): Day { roll(c); return rawDay(c) }
+    private fun rawDay(c: Context): Day { val s = p(c)
         return Day(s.getFloat("ski", 0f).toDouble(), s.getFloat("lift", 0f).toDouble(), s.getFloat("down", 0f).toDouble(), s.getFloat("up", 0f).toDouble(),
             s.getInt("rides", 0), s.getInt("vmax", 0), s.getInt("wd", 0), s.getInt("wu", 0), s.getInt("wdn", 0), s.getLong("wat", 0L)) }
-    fun reset(c: Context) { p(c).edit().clear().putBoolean("on", on(c)).putString("day", today()).apply(); last = null; refAlt = Double.NaN }
+    fun reset(c: Context) { val h = p(c).getString("hist", "[]"); p(c).edit().clear().putBoolean("on", on(c)).putString("day", today()).putString("hist", h).apply(); last = null; refAlt = Double.NaN }
 
     // --- barometer height ---
     @Volatile private var baroAlt = Double.NaN
