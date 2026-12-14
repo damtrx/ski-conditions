@@ -186,8 +186,9 @@ object Ui {
         val d = com.google.android.material.bottomsheet.BottomSheetDialog(a)
         val box = android.widget.LinearLayout(a).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            addView(com.google.android.material.bottomsheet.BottomSheetDragHandleView(a))
-            addView(text(a, 22f, ON, 400).apply { text = title; setPadding(dp(a, 24), 0, dp(a, 24), dp(a, 16)) })
+            // tap the handle or the title = close
+            addView(com.google.android.material.bottomsheet.BottomSheetDragHandleView(a).apply { setOnClickListener { d.dismiss() } })
+            addView(text(a, 22f, ON, 400).apply { text = title; setPadding(dp(a, 24), 0, dp(a, 24), dp(a, 16)); setOnClickListener { d.dismiss() } })
             addView(content, android.widget.LinearLayout.LayoutParams(-1, if (tall) 0 else -2, 1f))
         }
         // keyboard: lift the content above it (the sheet itself already pads for the navigation bar)
