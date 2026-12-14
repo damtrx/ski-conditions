@@ -231,7 +231,7 @@ class ForecastActivity : Activity() {
         line("Feels °C", 34) { _, _, c -> if (c == null || c.feels > 98) t("·") else t(c.feels.roundToInt().toString(), 14f, Color.WHITE, tempBg(c.feels)) }
         line("Humid %", 30) { _, _, c -> if (c == null) t("·") else t("${(c.hum / c.n).roundToInt()}%", 12f, MainActivity.MUTED) }
         line("Freeze m", 30) { _, _, c -> if (c == null || c.fzN == 0) t("·") else t("${((c.fz / c.fzN) / 50).roundToInt() * 50}", 12f, Ui.ON) }
-        line("Sun", 40) { d, p, _ -> when (p) { 0 -> t(if (d.sunrise.isBlank()) "–" else "☀↑\n" + d.sunrise, 11f); 1 -> t(if (d.sunset.isBlank()) "–" else "☀↓\n" + d.sunset, 11f); else -> t("", 11f) } }
+        line("Sun", 52) { d, p, _ -> when (p) { 0 -> t(if (d.sunrise.isBlank()) "–" else "☀↑\n" + d.sunrise, 11f); 1 -> t(if (d.sunset.isBlank()) "–" else "☀↓\n" + d.sunset, 11f); else -> t("", 11f) } }
         return LinearLayout(this).apply {
             background = round(MainActivity.CARD, 16f); setPadding(px(8), px(10), px(4), px(10))
             isBaselineAligned = false
