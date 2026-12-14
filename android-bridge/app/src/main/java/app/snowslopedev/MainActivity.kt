@@ -506,7 +506,7 @@ class MainActivity : Activity() {
         header("Friends")
         box.addView(actionRow(R.drawable.ic_eye, if (Chat.friendsHidden(this)) "Show friends on the map" else "Hide friends on the map",
             if (Chat.friendsHidden(this)) "Hidden on your map · they still see you if you share" else null) { go {
-                Chat.setFriendsHidden(this, !Chat.friendsHidden(this)); arrows.friends = if (Chat.friendsHidden(this)) emptyList() else friendList
+                Chat.setFriendsHidden(this, !Chat.friendsHidden(this)); arrows.friends = Chat.onMap(this, friendList) { it.uid }
                 drawFriendMarkers(); renderFriendStrip(); toast(if (Chat.friendsHidden(this)) "Friends hidden on the map" else "Friends shown on the map") }() })
         box.addView(actionRow(R.drawable.ic_near_me, "Friends on the map", friendList.size.let { if (it == 0) "Nobody sharing right now" else "$it sharing their position" }) { go { friendsSheet() }() })
         box.addView(actionRow(R.drawable.ic_chat, "Friends & chat", null) { go { startActivity(Intent(this, ChatActivity::class.java)) }() })
@@ -565,6 +565,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.41 · Friends: eye button hides or shows one person on your map",
         "0.4.40 · Chat: clearer message when a video or GIF can't be sent",
         "0.4.39 · Chat: camera and GIF buttons right in the message bar",
         "0.4.38 · Chat videos play inside the app",
@@ -1084,7 +1085,7 @@ class MainActivity : Activity() {
         val l = here
         // only friends you can't see on the map right now (the pin already shows the others)
         val bb = map.boundingBox
-        val near = if (l == null || Chat.friendsHidden(this)) emptyList() else Chat.nearest(friendList, l.latitude, l.longitude)
+        val near = if (l == null) emptyList() else Chat.nearest(Chat.onMap(this, friendList) { it.uid }, l.latitude, l.longitude)
             .filter { !bb.contains(it.f.lat, it.f.lon) }.take(3)
         // fade the chips out when everyone is on screen, back in when someone leaves it
         if (near.isEmpty()) {
@@ -1146,6 +1147,13 @@ class MainActivity : Activity() {
             fun small(icon: Int, cb: () -> Unit) = Ui.icon(this, icon, Ui.PRIMARY).apply {
                 setPadding(px(10), px(10), px(10), px(10)); background = Ui.pressable(this@MainActivity, Ui.SURFACE_TOP, 20); isClickable = true; setOnClickListener { cb() }
             }
+            // eye: hide / show just this person on my map
+            val hid = Chat.personHidden(this, f.uid)
+            row.addView(small(if (hid) R.drawable.ic_eye_off else R.drawable.ic_eye) {
+                Chat.setPersonHidden(this, f.uid, !hid); arrows.friends = Chat.onMap(this, friendList) { it.uid }
+                drawFriendMarkers(); renderFriendStrip(); dlg.dismiss(); friendsSheet()
+                toast(if (hid) "${f.name} shown on your map" else "${f.name} hidden on your map")
+            }.apply { if (hid) alpha = 0.5f }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
             row.addView(small(R.drawable.ic_my_location) { dlg.dismiss(); focusOn(f.lat, f.lon) }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
             row.addView(small(R.drawable.ic_route) { dlg.dismiss(); routeToFriend(f) }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
             // watch: show this friend first on the watch (tap again for the nearest ones)
@@ -1178,7 +1186,7 @@ class MainActivity : Activity() {
         Chat.signIn(this) { uid ->
             if (uid == null && !Chat.testFriendOn(this)) return@signIn
             friendsRegs = Chat.listenFriends(this) { list ->
-                friendList = list; renderFriendStrip(); updateCompass(); followFriend(list); arrows.friends = if (Chat.friendsHidden(this)) emptyList() else list
+                friendList = list; renderFriendStrip(); updateCompass(); followFriend(list); arrows.friends = Chat.onMap(this, list) { it.uid }
                 drawFriendMarkers()
             }
         }
@@ -1189,7 +1197,7 @@ class MainActivity : Activity() {
         if (isFinishing || isDestroyed || map.repository == null) return   // map already torn down (activity closing / rebuilt)
         friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear()
         val now = System.currentTimeMillis()
-        for (f in if (Chat.friendsHidden(this)) emptyList() else friendList) {
+        for (f in Chat.onMap(this, friendList) { it.uid }) {
             if (now - f.ts > 6 * 3600_000L) continue   // older than 6 h: not on the hill any more
             friendMarkers += Marker(map).apply {
                 position = GeoPoint(f.lat, f.lon); title = f.name

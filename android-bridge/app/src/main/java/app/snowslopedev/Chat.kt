@@ -173,6 +173,15 @@ object Chat {
     fun sharing(ctx: Context) = prefs(ctx).getBoolean("share", true)
     /** Friends hidden on your own maps (they still see you if you share). */
     fun friendsHidden(ctx: Context) = prefs(ctx).getBoolean("hide_map", false)
+    /** One person hidden on my maps (eye in the Friends sheet), whatever groups they are in. */
+    fun personHidden(ctx: Context, uid: String) = uid in (prefs(ctx).getStringSet("hide_uids", emptySet()) ?: emptySet())
+    fun setPersonHidden(ctx: Context, uid: String, h: Boolean) {
+        val cur = (prefs(ctx).getStringSet("hide_uids", emptySet()) ?: emptySet()).toMutableSet()
+        if (h) cur += uid else cur -= uid
+        prefs(ctx).edit().putStringSet("hide_uids", cur).apply()
+    }
+    /** Friends to draw on my maps: none when all are hidden, else without the hidden people. */
+    fun <T> onMap(ctx: Context, list: List<T>, uid: (T) -> String): List<T> = if (friendsHidden(ctx)) emptyList() else list.filter { !personHidden(ctx, uid(it)) }
     fun setFriendsHidden(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("hide_map", on).apply()
     fun setSharing(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("share", on).apply()
     // ---- status bubble ("what's on your mind"); empty = auto-generated ski/snowboard line ----

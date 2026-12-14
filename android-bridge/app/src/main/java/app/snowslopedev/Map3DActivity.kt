@@ -353,7 +353,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         if (Chat.visibleCodes(this).isEmpty() && !Chat.testFriendOn(this)) return
         Chat.signIn(this) { uid ->
             if (uid == null && !Chat.testFriendOn(this)) return@signIn
-            friendsRegs = Chat.listenFriends(this) { all -> val list = if (Chat.friendsHidden(this)) emptyList() else all
+            friendsRegs = Chat.listenFriends(this) { all -> val list = Chat.onMap(this, all) { it.uid }
                 friends = list; drawFriends(); arrows?.friends = list; renderStrip(true) } +
                 Chat.listenMeets(this) { list -> meets = list; drawMeets() }
         }
