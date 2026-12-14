@@ -485,6 +485,17 @@ class MainActivity : Activity() {
         fun go(f: () -> Unit) = { dlg.dismiss(); f() }
         fun header(t: String) = box.addView(Ui.text(this, 13f, Ui.MUTED, 600).apply { text = t.uppercase(); letterSpacing = 0.08f; setPadding(px(24), px(12), px(24), px(4)) })
         val ver = packageManager.getPackageInfo(packageName, 0).versionName
+        // profile at the top: photo, name, ski / snowboard
+        box.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; background = Ui.pressable(this@MainActivity, Ui.SURFACE_HI, 20); setPadding(px(12), px(12), px(16), px(12))
+            isClickable = true; setOnClickListener { dlg.dismiss(); profileSheet() }
+            val av = Ui.avatar(this@MainActivity, Chat.myName(this@MainActivity), 48, Chat.uid())
+            addView(av, LinearLayout.LayoutParams(px(48), px(48)).apply { marginEnd = px(12) })
+            addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL
+                addView(Ui.text(this@MainActivity, 16f, Ui.ON, 600).apply { text = if (Chat.hasName(this@MainActivity)) Chat.myName(this@MainActivity) else "Set up your profile" })
+                addView(Ui.text(this@MainActivity, 12f, MUTED).apply { text = (if (Chat.snowboard(this@MainActivity)) "🏂 Snowboard" else "⛷️ Ski") + " · tap to edit your profile" })
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(16), 0, px(16), px(8)) })
         header("Ski")
         box.addView(actionRow(R.drawable.ic_search, "Ski resorts", resort?.resort?.name?.let { "Now: $it" }) { go { pickResort() }() })
         box.addView(actionRow(R.drawable.ic_route, "Route to a lift or run", null, resort != null) { go { pickLift() }() })
@@ -901,6 +912,54 @@ class MainActivity : Activity() {
         val c = current
         val run = if (c != null && !c.isLift) c.name.ifBlank { (if (c.kind.isBlank()) "a" else (if (c.kind.first().lowercaseChar() in "aeiou") "an " else "a ") + c.kind) + " run" } else null
         return Chat.statusLine(this, if (c?.isLift == true) c.name.ifBlank { "the lift" } else null, run, l?.speed ?: 0f)
+    }
+
+    /** Profile: photo, name, ski or snowboard, status bubble. */
+    private fun profileSheet() {
+        lateinit var dlg: android.app.Dialog
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
+        fun go(f: () -> Unit) = { dlg.dismiss(); f() }
+        val av = Ui.avatar(this, Chat.myName(this), 88, Chat.uid())
+        box.addView(FrameLayout(this).apply {
+            addView(av, FrameLayout.LayoutParams(px(88), px(88), Gravity.CENTER))
+            isClickable = true; setOnClickListener { dlg.dismiss(); pickMyPhoto() }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, px(96)))
+        box.addView(Ui.text(this, 12f, MUTED).apply { text = "Tap the photo to change it"; gravity = Gravity.CENTER; setPadding(0, px(4), 0, px(12)) })
+        box.addView(actionRow(R.drawable.ic_send, "Name", if (Chat.hasName(this)) Chat.myName(this) else "Not set") { go {
+            val f = Ui.field(this, "Your name", if (Chat.hasName(this)) Chat.myName(this) else "").apply { filters = arrayOf(android.text.InputFilter.LengthFilter(30)) }
+            Ui.ask(this, "Your name", "Friends see it on the map, next to your messages, and when they search for you.", "Save", content = f) {
+                val n = f.text.toString().trim(); if (n.isEmpty()) { toast("Enter a name"); false } else { Chat.setName(this, n); toast("You're now $n"); true }
+            }
+        }() })
+        // ski or snowboard: saved at once; the My snow day icon follows
+        val ski = Ui.text(this, 14f, Ui.ON, 600); val snb = Ui.text(this, 14f, Ui.ON, 600)
+        fun paint() { val b = Chat.snowboard(this)
+            for ((v, on) in listOf(ski to !b, snb to b)) { v.background = round(if (on) Ui.PRIMARY_C else Ui.SURFACE_TOP, 18f); v.setTextColor(if (on) Ui.ON_PRIMARY_C else Ui.ON) } }
+        ski.apply { text = "⛷️  Ski"; gravity = Gravity.CENTER; setPadding(px(14), px(10), px(14), px(10)); setOnClickListener { Chat.setSnowboard(this@MainActivity, false); paint(); sportChanged = true } }
+        snb.apply { text = "🏂  Snowboard"; gravity = Gravity.CENTER; setPadding(px(14), px(10), px(14), px(10)); setOnClickListener { Chat.setSnowboard(this@MainActivity, true); paint(); sportChanged = true } }
+        paint()
+        box.addView(Ui.text(this, 13f, MUTED, 600).apply { text = "I RIDE"; letterSpacing = 0.08f; setPadding(px(24), px(12), px(24), px(8)) })
+        box.addView(LinearLayout(this).apply { setPadding(px(24), 0, px(24), px(8))
+            addView(ski, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) }); addView(snb, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) })
+        box.addView(actionRow(R.drawable.ic_chat, "Status bubble", Chat.myStatus(this).ifBlank { "Auto" }) { go { editStatus() }() })
+        box.addView(actionRow(R.drawable.ic_eye, "Share my location", if (Chat.sharing(this)) "On · friends in your groups see you" else "Off") { go {
+            Chat.setSharing(this, !Chat.sharing(this)); toast(if (Chat.sharing(this)) "Sharing your location" else "Location sharing off"); BridgeService.sync(this) }() })
+        box.addView(actionRow(R.drawable.ic_chat, "Account, groups and Google sign-in", null) { go { startActivity(Intent(this, ChatActivity::class.java)) }() })
+        dlg = Ui.sheet(this, "Profile", androidx.core.widget.NestedScrollView(this).apply { addView(box) })
+        dlg.setOnDismissListener { if (sportChanged) { sportChanged = false; recreate() } }   // bottom-bar icon follows ski / snowboard
+        dlg.show()
+    }
+    private var sportChanged = false
+    private fun pickMyPhoto() {
+        val i = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*"; addCategory(Intent.CATEGORY_OPENABLE) }
+        try { startActivityForResult(Intent.createChooser(i, "Your photo"), 77) } catch (e: Exception) { toast("No photo picker on this phone") }
+    }
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (requestCode != 77 || resultCode != RESULT_OK || uri == null) return
+        Chat.signIn(this) { _ -> Avatars.setMine(this, uri) { err -> toast(err ?: "Photo updated") } }
     }
 
     private fun editStatus() {
