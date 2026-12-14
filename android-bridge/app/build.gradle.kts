@@ -12,8 +12,8 @@ android {
         applicationId = "app.snowslopedev"   // matches the Firebase app (google-services.json)
         minSdk = 26
         targetSdk = 34
-        versionCode = 194
-        versionName = "0.4.37"
+        versionCode = 195
+        versionName = "0.4.38"
         // Mapbox ships native code per CPU; phones are ARM, so leave out the x86 emulator builds (smaller APK)
         // Mapbox public token comes from the CI variable MAPBOX_TOKEN (never committed: the repo is public)
         buildConfigField("String", "KLIPY_KEY", "\"" + (System.getenv("KLIPY_KEY") ?: "") + "\"")
@@ -53,6 +53,10 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.3.4")
     implementation("androidx.camera:camera-video:1.3.4")
     implementation("androidx.camera:camera-view:1.3.4")
+    implementation("com.google.guava:listenablefuture:1.0")
+    // chat videos play inside the app (streams from Firebase Storage)
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
     implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")

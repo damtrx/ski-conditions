@@ -337,20 +337,26 @@ class ChatActivity : Activity() {
             background = Ui.shape(this@ChatActivity, 0x88000000.toInt(), 32) }, FrameLayout.LayoutParams(px(64), px(64), Gravity.CENTER))
         setOnClickListener { m.media?.let { playVideo(it) } ?: toast("Video still uploading") }
     }
+    /** Full-screen player inside the app (ExoPlayer streams the video; loops; tap for controls). */
     private fun playVideo(url: String) {
         val d = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val vv = android.widget.VideoView(this)
+        val player = androidx.media3.exoplayer.ExoPlayer.Builder(this).build().apply {
+            setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+            playWhenReady = true; prepare()
+            addListener(object : androidx.media3.common.Player.Listener {
+                override fun onPlayerError(e: androidx.media3.common.PlaybackException) { toast("Can't play this video: ${e.errorCodeName}") }
+            })
+        }
+        val pv = androidx.media3.ui.PlayerView(this).apply { this.player = player; setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_ALWAYS); setBackgroundColor(Color.BLACK) }
         d.setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            addView(vv, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+            addView(pv, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(Ui.button(this@ChatActivity, "Save", 0, R.drawable.ic_download) { saveVideo(url) },
                 FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { setMargins(px(16), px(48), px(16), px(16)) })
+            addView(Ui.iconButton(this@ChatActivity, R.drawable.ic_close, Color.WHITE) { d.dismiss() },
+                FrameLayout.LayoutParams(px(48), px(48), Gravity.TOP or Gravity.START).apply { setMargins(px(12), px(48), 0, 0) })
         })
-        vv.setMediaController(android.widget.MediaController(this).apply { setAnchorView(vv) })
-        vv.setVideoURI(android.net.Uri.parse(url))
-        vv.setOnPreparedListener { it.isLooping = true; vv.start() }
-        vv.setOnErrorListener { _, _, _ -> toast("Can't play this video"); true }
-        d.setOnDismissListener { vv.stopPlayback() }
+        d.setOnDismissListener { player.release() }
         d.show()
     }
     private fun saveVideo(url: String) {

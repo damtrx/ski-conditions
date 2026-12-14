@@ -97,7 +97,7 @@ class CameraActivity : androidx.activity.ComponentActivity() {
     }
 
     @Deprecated("Deprecated in Java")
-    override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
+    override fun onRequestPermissionsResult(rc: Int, p: Array<String>, r: IntArray) {
         super.onRequestPermissionsResult(rc, p, r)
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) bind()
         else android.widget.Toast.makeText(this, "Camera permission is off: you can still pick from the gallery", android.widget.Toast.LENGTH_LONG).show()
