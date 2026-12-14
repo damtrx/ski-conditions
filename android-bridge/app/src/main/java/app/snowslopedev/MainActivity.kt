@@ -561,6 +561,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.30 · Chat: send pictures from the gallery or the camera (+ button)",
         "0.4.29 · New friends and groups see your position right away",
         "0.4.28 · Chat: links open in your browser, with a preview card",
         "0.4.27 · Weather: 14-day forecast and graphs in one place (bottom bar)",

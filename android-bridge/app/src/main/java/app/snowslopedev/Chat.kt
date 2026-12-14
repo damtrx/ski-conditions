@@ -26,7 +26,7 @@ import com.google.firebase.firestore.Query
  */
 object Chat {
     data class Msg(val uid: String, val name: String, val text: String, val ts: Long, val pending: Boolean = false,
-                   val meetLat: Double? = null, val meetLon: Double? = null, val id: String = "", val reactions: Map<String, String> = emptyMap())
+                   val meetLat: Double? = null, val meetLon: Double? = null, val id: String = "", val reactions: Map<String, String> = emptyMap(), val img: String? = null)
     /** The reactions offered on messages (one per person per message; tap again to take it back). */
     val REACTIONS = listOf("🌲", "👍", "👎", "🪨", "💧", "😊", "😠")
     /** Set (or with null remove) my reaction on a message. */
@@ -570,6 +570,14 @@ object Chat {
         }
     }
 
+    /** Picture message: JPEG as base64 in the message (max ~700 KB, fits a Firestore document); text = caption or "📷 Photo". */
+    fun sendPhoto(ctx: Context, c: String, jpegB64: String, caption: String, done: (String?) -> Unit = {}) {
+        val u = uid() ?: return done("Not signed in")
+        db().collection("groups").document(c).collection("messages")
+            .add(mapOf("uid" to u, "name" to myName(ctx), "text" to caption.ifBlank { "📷 Photo" }.take(500), "img" to jpegB64, "ts" to System.currentTimeMillis()))
+            .addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
+    }
+
     fun send(ctx: Context, c: String, text: String, done: (String?) -> Unit = {}) {
         val u = uid() ?: return done("Not signed in")
         db().collection("groups").document(c).collection("messages")
@@ -586,7 +594,7 @@ object Chat {
                     val mt = d.get("meet") as? Map<*, *>
                     Msg(d.getString("uid") ?: return@mapNotNull null, d.getString("name") ?: "?", d.getString("text") ?: "",
                         d.getLong("ts") ?: 0, d.metadata.hasPendingWrites(), (mt?.get("lat") as? Number)?.toDouble(), (mt?.get("lon") as? Number)?.toDouble(),
-                        d.id, (d.get("r") as? Map<*, *>)?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }?.toMap() ?: emptyMap())
+                        d.id, (d.get("r") as? Map<*, *>)?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }?.toMap() ?: emptyMap(), d.getString("img"))
                 }.reversed()
                 if (!s.metadata.isFromCache) markGot(ctx, c, list.filter { it.uid != uid() }.maxOfOrNull { it.ts } ?: 0)
                 onMsgs(list)

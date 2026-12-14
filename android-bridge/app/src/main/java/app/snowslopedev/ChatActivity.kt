@@ -40,6 +40,8 @@ class ChatActivity : Activity() {
     companion object {
         const val LINK = "https://snowslope-dev.web.app/j/"
         private const val PICK_PHOTO = 41
+        private const val CHAT_GALLERY = 42
+        private const val CHAT_CAMERA = 43
         @Volatile var visible = false
         fun codeFrom(i: Intent?): String? {
             val u = i?.data ?: return null
@@ -211,6 +213,64 @@ class ChatActivity : Activity() {
         }
     }
 
+    // ---- pictures in chat ----
+    private var photoTo: String? = null
+    private var cameraUri: android.net.Uri? = null
+    private fun pickChatPhoto(code: String) {
+        photoTo = code
+        val i = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*"; addCategory(Intent.CATEGORY_OPENABLE) }
+        try { startActivityForResult(Intent.createChooser(i, "Send a picture"), CHAT_GALLERY) } catch (e: Exception) { toast("No photo picker on this phone") }
+    }
+    private fun takeChatPhoto(code: String) {
+        photoTo = code
+        val dir = java.io.File(cacheDir, "photos").apply { mkdirs() }
+        val f = java.io.File(dir, "cam.jpg")
+        cameraUri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
+        val i = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraUri)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try { startActivityForResult(i, CHAT_CAMERA) } catch (e: Exception) { toast("No camera app found") }
+    }
+    /** Shrink to max 1280 px, JPEG, under ~700 KB, upright (EXIF), then send. */
+    private fun sendPicture(uri: android.net.Uri) {
+        val code = photoTo ?: return
+        toast("Sending picture…")
+        Thread {
+            val b64 = try {
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+                var sample = 1; while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 1280) sample *= 2
+                var bmp = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
+                    ?: throw Exception("Can't read the picture")
+                val rot = try { contentResolver.openInputStream(uri)?.use { androidx.exifinterface.media.ExifInterface(it).rotationDegrees } ?: 0 } catch (e: Exception) { 0 }
+                val scale = minOf(1f, 1280f / maxOf(bmp.width, bmp.height))
+                val mtx = android.graphics.Matrix().apply { postScale(scale, scale); postRotate(rot.toFloat()) }
+                bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, mtx, true)
+                var q = 80; var bytes: ByteArray
+                do { val out = java.io.ByteArrayOutputStream(); bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, out); bytes = out.toByteArray(); q -= 10 } while (bytes.size > 700_000 && q >= 30)
+                android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+            } catch (e: Exception) { runOnUiThread { toast("Couldn't send: ${e.message}") }; null }
+            if (b64 != null) runOnUiThread { Chat.sendPhoto(this, code, b64, "") { err -> if (err != null) toast("Not sent: $err") } }
+        }.start()
+    }
+    private val photoCache = android.util.LruCache<Int, android.graphics.Bitmap>(24)
+    private fun photoView(b64: String): View? {
+        val key = b64.hashCode()
+        val bmp = photoCache.get(key) ?: try {
+            val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also { photoCache.put(key, it) }
+        } catch (e: Exception) { null } ?: return null
+        return android.widget.ImageView(this).apply {
+            setImageBitmap(bmp); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, px(12).toFloat()) } }
+            setOnClickListener { showFullPhoto(bmp) }
+        }
+    }
+    private fun showFullPhoto(bmp: android.graphics.Bitmap) {
+        val d = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        d.setContentView(android.widget.ImageView(this).apply { setImageBitmap(bmp); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK); setOnClickListener { d.dismiss() } })
+        d.show()
+    }
+
     /** Photo picker target: null = my photo, else a group code. */
     private var photoFor: String? = null
     private fun renameDialog() {
@@ -229,6 +289,8 @@ class ChatActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == CHAT_CAMERA) { if (resultCode == RESULT_OK) cameraUri?.let { sendPicture(it) }; return }
+        if (requestCode == CHAT_GALLERY) { if (resultCode == RESULT_OK) data?.data?.let { sendPicture(it) }; return }
         val uri = data?.data
         if (requestCode != PICK_PHOTO || resultCode != RESULT_OK || uri == null) return
         val g = photoFor
@@ -619,6 +681,12 @@ class ChatActivity : Activity() {
                 })
                 addView(LinearLayout(this@ChatActivity).apply {
                     gravity = Gravity.BOTTOM; setPadding(px(10), px(8), px(10), px(8))
+                    // + = photo from the gallery or the camera
+                    addView(Ui.iconButton(this@ChatActivity, R.drawable.ic_add, Ui.PRIMARY) {
+                        Chat.needName(this@ChatActivity, "Set your name before your first message.") {
+                            Ui.menu(this@ChatActivity, "Send a picture", listOf("🖼  From the gallery" to { pickChatPhoto(code) }, "📷  Take a photo" to { takeChatPhoto(code) }))
+                        }
+                    }, LinearLayout.LayoutParams(px(44), px(48)))
                     addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
                     addView(send, LinearLayout.LayoutParams(px(48), px(48)))
                 })
@@ -678,6 +746,7 @@ class ChatActivity : Activity() {
                         }
                     })
                     LinkPreview.firstUrl(m.text)?.let { url -> addView(linkCard(url, mine)) }
+                    m.img?.let { b64 -> photoView(b64)?.let { v -> addView(v, LinearLayout.LayoutParams(px(220), px(220)).apply { topMargin = px(4) }) } }
                     if (m.meetLat != null && m.meetLon != null) {   // meeting point: tap for the route
                         isClickable = true; foreground = Ui.pressable(this@ChatActivity, Color.TRANSPARENT, 18)
                         setOnClickListener {

@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="routes" path="routes/" />
     <cache-path name="update" path="update/" />
+    <cache-path name="photos" path="photos/" />
 </paths>
