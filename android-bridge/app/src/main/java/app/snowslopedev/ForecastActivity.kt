@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -26,10 +27,12 @@ import kotlin.math.roundToInt
 class ForecastActivity : Activity() {
     data class Level(val label: String, val lat: Double, val lon: Double, val ele: Int)
     /** One period (AM/PM/night) at one level. */
-    class Cell { var snow = 0.0; var rain = 0.0; var tMin = 99.0; var tMax = -99.0; var wind = 0.0; var gust = 0.0; var code = -1; var n = 0 }
+    class Cell { var snow = 0.0; var rain = 0.0; var tMin = 99.0; var tMax = -99.0; var wind = 0.0; var gust = 0.0; var code = -1; var n = 0
+        var feels = 99.0; var hum = 0.0; var dir = -1.0; var fz = 0.0; var fzN = 0 }
     class DayFc(val date: String) {
         val cells = HashMap<Pair<Int, Int>, Cell>()          // (level, period) -> cell
         var fzMin = Double.MAX_VALUE; var fzMax = 0.0
+        var sunrise = ""; var sunset = ""
         fun cell(l: Int, p: Int) = cells.getOrPut(l to p) { Cell() }
     }
 
@@ -89,8 +92,8 @@ class ForecastActivity : Activity() {
         fun j(f: (Level) -> String) = levels.joinToString(",") { f(it) }
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${j { "%.5f".format(java.util.Locale.US, it.lat) }}" +
             "&longitude=${j { "%.5f".format(java.util.Locale.US, it.lon) }}&elevation=${j { "${it.ele}" }}" +
-            "&hourly=temperature_2m,precipitation,freezing_level_height,wind_speed_10m,wind_gusts_10m,weather_code" +
-            "&forecast_days=14&timezone=auto"
+            "&hourly=temperature_2m,precipitation,freezing_level_height,wind_speed_10m,wind_gusts_10m,weather_code,apparent_temperature,relative_humidity_2m,wind_direction_10m" +
+            "&daily=sunrise,sunset&forecast_days=14&timezone=auto"
         val body = Http.get(url).trim()
         val arr = if (body.startsWith("[")) JSONArray(body) else JSONArray().put(JSONObject(body))
         val days = LinkedHashMap<String, DayFc>()
@@ -114,11 +117,21 @@ class ForecastActivity : Activity() {
                     else -> c.rain += pr
                 }
                 c.tMin = min(c.tMin, temp); c.tMax = max(c.tMax, temp)
-                c.wind = max(c.wind, v("wind_speed_10m", i) ?: 0.0); c.gust = max(c.gust, v("wind_gusts_10m", i) ?: 0.0)
+                val w = v("wind_speed_10m", i) ?: 0.0
+                if (w >= c.wind) v("wind_direction_10m", i)?.let { c.dir = it }
+                v("apparent_temperature", i)?.let { c.feels = min(c.feels, it) }
+                c.hum += v("relative_humidity_2m", i) ?: 0.0
+                v("freezing_level_height", i)?.let { c.fz += it; c.fzN++ }
+                c.wind = max(c.wind, w); c.gust = max(c.gust, v("wind_gusts_10m", i) ?: 0.0)
                 val code = v("weather_code", i)?.toInt() ?: -1
                 if (code > c.code) c.code = code                   // most significant weather in the period
                 c.n++
                 if (li == 0) v("freezing_level_height", i)?.let { d.fzMin = min(d.fzMin, it); d.fzMax = max(d.fzMax, it) }
+            }
+            if (li == 0) arr.getJSONObject(li).optJSONObject("daily")?.let { dl ->
+                val dt = dl.optJSONArray("time"); val sr = dl.optJSONArray("sunrise"); val ss = dl.optJSONArray("sunset")
+                if (dt != null) for (k in 0 until dt.length()) days[dt.getString(k)]?.let { d ->
+                    d.sunrise = sr?.optString(k)?.drop(11) ?: ""; d.sunset = ss?.optString(k)?.drop(11) ?: "" }
             }
         }
         // Drop a first day that started too late to have anything but night, and empty tails
@@ -143,27 +156,84 @@ class ForecastActivity : Activity() {
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
             }
         })
+        // level picker: the table below shows one height
+        val tableBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val chips = LinearLayout(this).apply { setPadding(0, px(6), 0, px(8)) }
+        fun pick(li: Int) {
+            for (i in 0 until chips.childCount) (chips.getChildAt(i) as TextView).apply {
+                val on = i == li; background = round(if (on) Ui.PRIMARY_C else MainActivity.TILE, 16f); setTextColor(if (on) Ui.ON_PRIMARY_C else Ui.ON) }
+            tableBox.removeAllViews(); tableBox.addView(table(levels, days, li))
+        }
+        levels.forEachIndexed { li, l -> chips.addView(text(13f, Ui.ON, true).apply {
+            text = "${l.label.lowercase().replaceFirstChar { it.uppercase() }} ${l.ele} m"; setPadding(px(14), px(7), px(14), px(7)); setOnClickListener { pick(li) }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) }) }
+        list.addView(chips); list.addView(tableBox)
+        pick(0)
+    }
+
+    /** Sideways-scrolling table: AM / PM / night per day; snow+rain bars for every height on top, details for the picked height below. */
+    private fun table(levels: List<Level>, days: List<DayFc>, li: Int): android.view.View {
+        val colW = px(54); val gap = px(6); val labW = px(64)
         val names = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-        days.forEachIndexed { di, d ->
-            val ld = try { java.time.LocalDate.parse(d.date) } catch (e: Exception) { null }
-            val title = when (di) { 0 -> "Today"; 1 -> "Tomorrow"; else -> ld?.let { "${names[it.dayOfWeek.value - 1]} ${it.dayOfMonth}" } ?: d.date }
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; background = round(MainActivity.CARD, 16f); setPadding(px(10), px(10), px(10), px(10))
-            }
-            val dayTotal = (0..2).sumOf { d.cells[0 to it]?.snow ?: 0.0 }
-            card.addView(LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(text(16f, Ui.ON, true).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                if (d.fzMax > 0) addView(text(11f, MainActivity.MUTED).apply {
-                    text = "❄ line ${(d.fzMin / 100).roundToInt() * 100}–${(d.fzMax / 100).roundToInt() * 100} m" })
-                if (dayTotal >= 1) addView(text(14f, SNOW, true).apply { text = "  ${dayTotal.roundToInt()} cm"; })
+        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun line(label: String, h: Int, bold: Boolean = false, cell: (DayFc, Int, Cell?) -> android.view.View) {
+            labels.addView(text(11f, if (bold) Ui.ON else MainActivity.MUTED, bold).apply { text = label; gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(labW, px(h)))
+            grid.addView(LinearLayout(this).apply {
+                days.forEach { d -> for (p in 0..2) addView(cell(d, p, d.cells[li to p]?.takeIf { it.n > 0 }),
+                    LinearLayout.LayoutParams(colW, px(h)).apply { if (p == 2) marginEnd = gap }) }
             })
-            // header row
-            card.addView(row("", PERIODS.map { text(10f, MainActivity.MUTED).apply { text = it; gravity = Gravity.CENTER; letterSpacing = 0.06f } }))
-            levels.forEachIndexed { li, l ->
-                card.addView(row("${l.label}\n${l.ele}", (0..2).map { p -> cellView(d.cells[li to p], li == 0) }))
+        }
+        fun t(v: String, size: Float = 13f, col: Int = Ui.ON, bg: Int? = null) = text(size, col, true).apply {
+            text = v; gravity = Gravity.CENTER; if (bg != null) background = round(bg, 6f) }
+        fun tempBg(x: Double) = when { x <= -15 -> Color.rgb(76, 29, 149); x <= -8 -> Color.rgb(49, 46, 129); x <= -3 -> Color.rgb(30, 64, 175)
+            x <= 0 -> Color.rgb(14, 116, 144); x <= 5 -> Color.rgb(21, 128, 61); else -> Color.rgb(180, 83, 9) }
+        // day names (only over the AM column, spanning visually)
+        labels.addView(android.view.View(this), LinearLayout.LayoutParams(labW, px(26)))
+        grid.addView(LinearLayout(this).apply {
+            days.forEachIndexed { di, d ->
+                val ld = try { java.time.LocalDate.parse(d.date) } catch (e: Exception) { null }
+                addView(text(14f, Ui.ON, true).apply { text = if (di == 0) "Today" else ld?.let { "${names[it.dayOfWeek.value - 1]} ${it.dayOfMonth}" } ?: d.date; setPadding(px(6), 0, 0, 0) },
+                    LinearLayout.LayoutParams(colW * 3, px(26)).apply { marginEnd = gap })
             }
-            list.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, px(5), 0, px(5)) })
+        })
+        line("", 22) { _, p, _ -> t(arrayOf("AM", "PM", "night")[p], 11f, MainActivity.MUTED) }
+        // snow / rain bars at every height
+        levels.forEachIndexed { lv, l ->
+            labels.addView(text(11f, if (lv == li) Ui.ON else MainActivity.MUTED, lv == li).apply { text = "${l.ele} m"; gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(labW, px(30)))
+            grid.addView(LinearLayout(this).apply {
+                days.forEach { d -> for (p in 0..2) {
+                    val c = d.cells[lv to p]
+                    addView(FrameLayout(this@ForecastActivity).apply {
+                        background = round(MainActivity.TILE, 4f)
+                        val snow = c?.snow ?: 0.0; val rain = c?.rain ?: 0.0
+                        val v = max(snow, rain)
+                        if (v >= 0.3) addView(android.view.View(this@ForecastActivity).apply { background = round(if (snow >= rain) SNOW else RAIN, 3f) },
+                            FrameLayout.LayoutParams(px(14), px((4 + min(v, 20.0) * 1.1).roundToInt()), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+                    }, LinearLayout.LayoutParams(colW - px(2), px(28)).apply { setMargins(px(1), px(1), px(1), px(1)); if (p == 2) marginEnd = gap + px(1) })
+                } }
+            })
+        }
+        labels.addView(text(10f, MainActivity.MUTED).apply { text = "▮ snow  ▮ rain"; gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(labW, px(18)))
+        grid.addView(android.view.View(this), LinearLayout.LayoutParams(1, px(18)))
+        line("", 44) { _, p, c -> t(if (c == null) "·" else if (p == 2 && c.code in 0..2) "🌙" else Forecast.icon(c.code), 24f) }
+        line("km/h", 48) { _, _, c ->
+            if (c == null) t("·") else LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                addView(t(c.wind.roundToInt().toString(), 13f, if (c.wind >= 50) Color.rgb(239, 68, 68) else if (c.wind >= 30) Color.rgb(245, 158, 11) else Ui.ON))
+                if (c.dir >= 0) addView(t("↓", 15f, MainActivity.MUTED).apply { rotation = c.dir.toFloat() })   // arrow = where the wind blows to
+            } }
+        line("❄ cm", 34, true) { _, _, c -> val v = c?.snow ?: 0.0; t(if (v < 0.5) "–" else if (v < 1) "<1" else v.roundToInt().toString(), 14f, if (v >= 0.5) SNOW else MainActivity.MUTED) }
+        line("💧 mm", 30) { _, _, c -> val v = c?.rain ?: 0.0; t(if (v < 0.5) "–" else v.roundToInt().toString(), 13f, if (v >= 0.5) RAIN else MainActivity.MUTED) }
+        line("Max °C", 34) { _, _, c -> if (c == null) t("·") else t(c.tMax.roundToInt().toString(), 14f, Color.WHITE, tempBg(c.tMax)) }
+        line("Feels °C", 34) { _, _, c -> if (c == null || c.feels > 98) t("·") else t(c.feels.roundToInt().toString(), 14f, Color.WHITE, tempBg(c.feels)) }
+        line("Humid %", 30) { _, _, c -> if (c == null) t("·") else t("${(c.hum / c.n).roundToInt()}%", 12f, MainActivity.MUTED) }
+        line("Freeze m", 30) { _, _, c -> if (c == null || c.fzN == 0) t("·") else t("${((c.fz / c.fzN) / 50).roundToInt() * 50}", 12f, Ui.ON) }
+        line("Sun", 40) { d, p, _ -> when (p) { 0 -> t(if (d.sunrise.isBlank()) "–" else "☀↑\n" + d.sunrise, 11f); 1 -> t(if (d.sunset.isBlank()) "–" else "☀↓\n" + d.sunset, 11f); else -> t("", 11f) } }
+        return LinearLayout(this).apply {
+            background = round(MainActivity.CARD, 16f); setPadding(px(8), px(10), px(4), px(10))
+            addView(labels)
+            addView(android.widget.HorizontalScrollView(this@ForecastActivity).apply { isHorizontalScrollBarEnabled = false; addView(grid) },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
     }
 
