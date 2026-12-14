@@ -561,6 +561,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.25 · Exit explains what stops (watch link, sharing, day tracking)",
         "0.4.24 · Settings: Mute notifications for all chats; clearer About and update icons",
         "0.4.22 · Navigation banner: black Exit button, white text",
         "0.4.21 · No internet: route on the slopes still works, Retry and auto-retry for the way there",
@@ -650,7 +651,7 @@ class MainActivity : Activity() {
 
     /** Exit: stops the watch link and background chat listener and closes the app (push notifications still arrive). */
     private fun confirmExit() {
-        Ui.confirm(this, "Exit SnowSlope-DEV?", "The watch link and location sharing stop until you open the app again. Chat notifications still arrive.", "Exit", danger = true) { exitApp() }
+        Ui.confirm(this, "Exit SnowSlope-DEV?", "The watch link, location sharing and My snow day tracking stop until you open the app again. Chat notifications still arrive (use Mute notifications to stop them).", "Exit", danger = true) { exitApp() }
     }
     private fun exitApp() {
         if (navOn) stopNav(false)
