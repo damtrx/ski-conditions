@@ -921,7 +921,7 @@ class MainActivity : Activity() {
                     text = "➤"; textSize = 20f; setTextColor(Color.rgb(255, 60, 240)); gravity = Gravity.CENTER
                 }, LinearLayout.LayoutParams(px(30), px(30)))
                 addView(View(this@MainActivity), LinearLayout.LayoutParams(px(26), px(26)).apply { marginEnd = px(8) })
-                addView(text(13f, Color.WHITE, bold = true))
+                addView(text(13f, Ui.ON, bold = true))
                 friendStrip.addView(this, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(6) })
             }
             val arrow = chip.getChildAt(0) as TextView; val label = chip.getChildAt(2) as TextView
