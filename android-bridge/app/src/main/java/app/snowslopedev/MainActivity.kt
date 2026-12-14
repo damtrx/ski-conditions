@@ -540,7 +540,7 @@ class MainActivity : Activity() {
             renderLink()
         } as LinearLayout).apply { addView(sw) })
         if (linkWanted()) box.addView(actionRow(R.drawable.ic_more, "Watch link log", null) { go { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }() })
-        box.addView(actionRow(R.drawable.ic_eye, "About", "Version $ver · what's new · updates") { go { showAbout(ver) }() })
+        box.addView(actionRow(R.drawable.ic_info, "About", "Version $ver · what's new · updates") { go { showAbout(ver) }() })
         box.addView(actionRow(R.drawable.ic_back, "Exit", "Close the app and stop the watch link", tint = Ui.DANGER) { go { confirmExit() }() })
         dlg = Ui.sheet(this, "Settings", android.widget.ScrollView(this).apply { addView(box) }, tall = true); dlg.show()
     }
@@ -548,7 +548,7 @@ class MainActivity : Activity() {
     private fun showAbout(ver: String?) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), 0, px(24), px(24)) }
         lateinit var dlg: android.app.Dialog
-        box.addView(Ui.button(this, "Check for updates", 0, R.drawable.ic_share) { dlg.dismiss(); Updater.check(this, manual = true) },
+        box.addView(Ui.button(this, "Check for updates", 0, R.drawable.ic_update) { dlg.dismiss(); Updater.check(this, manual = true) },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = px(16) })
         box.addView(Ui.text(this, 13f, MUTED, 600).apply { text = "WHAT'S NEW"; letterSpacing = 0.08f; setPadding(0, 0, 0, px(6)) })
         box.addView(Ui.text(this, 14f, Ui.ON).apply { text = WHATS_NEW.joinToString("\n") { "• $it" }; setLineSpacing(0f, 1.3f) })
@@ -561,6 +561,10 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.24 · Settings: Mute notifications for all chats; clearer About and update icons",
+        "0.4.22 · Navigation banner: black Exit button, white text",
+        "0.4.21 · No internet: route on the slopes still works, Retry and auto-retry for the way there",
+        "0.4.20 · Profile in Settings: photo, name, ski or snowboard, status",
         "My snow day: 7-day history, tap a day for top runs and time on slopes / lifts",
         "Track my snow day with pause and autopause",
         "14-day forecast as a sideways table: AM / PM / night, wind, feels-like, freezing level",
