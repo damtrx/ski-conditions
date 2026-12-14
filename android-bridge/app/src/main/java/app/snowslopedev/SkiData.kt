@@ -239,10 +239,16 @@ class SkiGraph(private val m: ResortMap) {
     init {
         val n = m.elements.size
         adj = List(n) { ArrayList<Pair<Int, Double>>() }
+        // bounding box per element, grown by WALK, so far-away pairs skip the per-point distance (big resorts froze the app here)
+        val g = WALK / 111_320.0
+        val box = m.elements.map { e -> doubleArrayOf(e.lat.min() - g, e.lat.max() + g,
+            e.lon.min() - g / Math.cos(Math.toRadians(e.lat[0])).coerceAtLeast(0.2), e.lon.max() + g / Math.cos(Math.toRadians(e.lat[0])).coerceAtLeast(0.2)) }
         for (a in m.elements) {
             val eLat = a.lat.last(); val eLon = a.lon.last()
             for (b in m.elements) {
                 if (a === b) continue
+                val bb = box[b.id]
+                if (eLat < bb[0] || eLat > bb[1] || eLon < bb[2] || eLon > bb[3]) continue
                 val d = if (b.isLift) distanceM(eLat, eLon, b.lat[0], b.lon[0]) else distToLine(eLat, eLon, b)
                 if (d <= JOIN) (adj[a.id] as ArrayList).add(b.id to (b.length * (if (b.isLift) 0.3 else 1.0) + d))
                 else if (b.isLift && d <= WALK) (adj[a.id] as ArrayList).add(b.id to (b.length * 0.3 + d * 6))

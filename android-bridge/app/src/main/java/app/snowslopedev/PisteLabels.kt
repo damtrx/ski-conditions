@@ -23,19 +23,37 @@ class PisteLabels(els: List<Element>, private val colour: (Element) -> Int, dens
     var minZoom = 14.5
     /** Open (1) / closed (0) per element from the live status; unknown ones get no dot (never guessed). */
     var status: Map<Element, Int> = emptyMap()
+        set(v) { field = v; dotItems = items + v.keys.filter { it.name.isBlank() } }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.8f * density; color = Color.WHITE }
     private val dotR = 5f * density
+    // per-item lat/lon box: lines off screen are skipped without projecting every point (big resorts were slow to pan/rotate)
+    private val boxes = items.map { e -> doubleArrayOf(e.lat.min(), e.lat.max(), e.lon.min(), e.lon.max()) }
+    private var dotItems: List<Element> = items
+    /** While a finger is on the map only the dots are drawn; names come back when it lifts. */
+    private var touching = false
+
+    override fun onTouchEvent(ev: android.view.MotionEvent, mv: MapView): Boolean {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> touching = true
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { touching = false; mv.postDelayed({ mv.invalidate() }, 50) }
+        }
+        return false
+    }
 
     override fun draw(c: Canvas, mv: MapView, shadow: Boolean) {
         if (shadow) return
         if (mv.zoomLevelDouble >= 13.5 && status.isNotEmpty()) drawDots(c, mv)
-        if (mv.zoomLevelDouble < minZoom) return
+        if (mv.zoomLevelDouble < minZoom || touching) return
         val pj = mv.projection
+        val bb = pj.boundingBox
+        val mLat = (bb.latNorth - bb.latSouth) * 0.2; val mLon = (bb.lonEast - bb.lonWest) * 0.2
         val screen = RectF(0f, 0f, mv.width.toFloat(), mv.height.toFloat()).apply { inset(-mv.width * 0.2f, -mv.height * 0.2f) }
         val placed = ArrayList<RectF>()
         val p = Point()
-        for (e in items) {
+        for ((k, e) in items.withIndex()) {
+            val b = boxes[k]
+            if (b[1] < bb.latSouth - mLat || b[0] > bb.latNorth + mLat || b[3] < bb.lonWest - mLon || b[2] > bb.lonEast + mLon) continue
             val n = e.lat.size
             val xs = FloatArray(n); val ys = FloatArray(n)
             for (i in 0 until n) { pj.toPixels(GeoPoint(e.lat[i], e.lon[i]), p); xs[i] = p.x.toFloat(); ys[i] = p.y.toFloat() }
@@ -82,7 +100,7 @@ class PisteLabels(els: List<Element>, private val colour: (Element) -> Int, dens
     /** Green/red dot in the middle of each run and lift (one per name; OSM splits long runs into pieces). */
     private fun drawDots(c: Canvas, mv: MapView) {
         val pj = mv.projection; val p = Point(); val done = HashSet<String>()
-        for (e in items + status.keys.filter { it.name.isBlank() }) {
+        for (e in dotItems) {
             val st = status[e] ?: continue
             if (st < 0) continue
             val key = if (e.name.isBlank()) "#${e.id}" else e.name + "|" + e.isLift

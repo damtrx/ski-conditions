@@ -148,6 +148,7 @@ class MainActivity : Activity() {
     private var camMarker: Marker? = null
     private var cond: Conditions? = null
     private var condLoading = false
+    private var condFor: Resort? = null   // resort whose conditions are loading (a new pick must not wait for the old one)
 
     private val perms: Array<String> get() {
         val p = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -282,7 +283,7 @@ class MainActivity : Activity() {
         }
         val logBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; addView(logText) }
         logPanel = logBox
-        val labels = listOf("LIFTS", "RUNS", "SNOW", "TOP", "BASE", "NEW SNOW")
+        val labels = listOf("LIFTS", "RUNS", "SNOW TOP/BASE", "TOP", "BASE", "NEW SNOW")
         tiles = labels.map { text(20f, Color.WHITE, bold = true).apply { text = "–"; maxLines = 1 } to Ui.text(this, 11f, MUTED, 600).apply { text = it; letterSpacing = 0.08f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END } }
         val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(0, px(10), 0, px(4))
@@ -298,8 +299,11 @@ class MainActivity : Activity() {
         }
         (tiles[0].first.parent as View).apply { isClickable = true; background = Ui.pressable(this@MainActivity, Ui.SURFACE_HI, 20); setOnClickListener { showStatusList(true) } }
         (tiles[1].first.parent as View).apply { isClickable = true; background = Ui.pressable(this@MainActivity, Ui.SURFACE_HI, 20); setOnClickListener { showStatusList(false) } }
+        tiles[2].first.apply { setAutoSizeTextTypeUniformWithConfiguration(12, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP) }
+        // weather tiles and the "Updated …" line: tap to fetch the conditions again
+        for (k in 2..5) (tiles[k].first.parent as View).apply { isClickable = true; background = Ui.pressable(this@MainActivity, Ui.SURFACE_HI, 20); setOnClickListener { refreshConditions() } }
         fcRow = LinearLayout(this).apply { setPadding(0, px(2), 0, px(4)); visibility = View.GONE }
-        hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Loading conditions…"; setPadding(px(3), 0, 0, px(4)) }
+        hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Loading conditions…"; setPadding(px(3), px(6), 0, px(6)); setOnClickListener { refreshConditions() } }
         // Collapsible conditions: header (summary + ▾) always visible, the rest folds away
         condSummary = text(14f, Color.WHITE, bold = true).apply { text = "Conditions"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         condArrow = text(16f, MUTED).apply { gravity = Gravity.CENTER }
@@ -657,7 +661,10 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) startLocation()
         resort?.let { m -> if (cond?.info?.resort != m.resort || System.currentTimeMillis() - (cond?.fetchedAtMs ?: 0) > 30 * 60_000L) loadConditions(m) }
         renderLink()
+        main.removeCallbacks(ageTick); main.postDelayed(ageTick, 60_000L)
     }
+    /** Keeps "Updated X min ago" current while the screen is open. */
+    private val ageTick = object : Runnable { override fun run() { if (visible) { renderLink(); main.postDelayed(this, 60_000L) } } }
     override fun onPause() {
         visible = false; wx.paused = true; BridgeService.listener = null; friendsRegs.forEach { it.remove() }; friendsRegs = emptyList(); meetRegs.forEach { it.remove() }; meetRegs = emptyList(); msgRegs.forEach { it.remove() }; msgRegs = emptyList()
         updateCompass()
@@ -1052,7 +1059,7 @@ class MainActivity : Activity() {
     private fun showPicker(all: List<Pair<Resort, Double>>) {
         fun favFirst(l: List<Pair<Resort, Double>>): List<Pair<Resort, Double>> {
             val f = SkiData.favs(this)
-            return all.filter { it.first.osmType in f } + l.filter { it.first.osmType !in f }.take(60)
+            return all.filter { it.first.osmType in f }.sortedBy { it.first.name } + l.filter { it.first.osmType !in f }.take(60)
         }
         var shown: List<Pair<Resort, Double>> = favFirst(all)
         lateinit var dlg: android.app.Dialog
@@ -1175,8 +1182,13 @@ class MainActivity : Activity() {
         // Newest of: what the watch link fetched for this resort, or the phone's own fetch
         val linkCond = sn?.cond?.takeIf { it.info.resort == resort?.resort }
         val c = if (linkCond != null && linkCond.fetchedAtMs >= (cond?.fetchedAtMs ?: 0)) linkCond else cond
-        hint.visibility = if (c == null) View.VISIBLE else View.GONE
-        hint.text = if (resort == null) "Pick a resort to see conditions." else if (condLoading) "Loading conditions…" else "Couldn't load conditions. Check your internet."
+        hint.visibility = View.VISIBLE
+        hint.text = when {
+            resort == null -> "Pick a resort to see conditions."
+            condLoading -> if (c == null) "Loading conditions…" else "Refreshing…"
+            c == null -> "Couldn't load conditions. Tap to try again."
+            else -> ((System.currentTimeMillis() - c.fetchedAtMs) / 60_000L).let { m -> "Updated " + (if (m < 1) "just now" else if (m < 60) "$m min ago" else "${m / 60} h ago") + "  ·  tap to refresh" }
+        }
         summarize(c)
         fun t(i: Int, s: String) { tiles[i].first.text = s }
         if (c == null) { for (i in tiles.indices) t(i, "–"); return }
@@ -1186,7 +1198,8 @@ class MainActivity : Activity() {
         t(1, if (live?.kmOpen != null) "${live.kmOpen}/${live.kmTotal} km" else "${i.runsTotal}")
         tiles[0].second.text = if (live?.liftsOpen != null) "LIFTS OPEN" else "LIFTS"
         tiles[1].second.text = if (live?.kmOpen != null) "SLOPES OPEN" else "RUNS"
-        t(2, (live?.snowTopCm ?: c.top?.snowDepthCm)?.let { "$it cm" } ?: "–")
+        val sTop = live?.snowTopCm ?: c.top?.snowDepthCm; val sBase = live?.snowBaseCm ?: c.base?.snowDepthCm
+        t(2, if (sTop == null && sBase == null) "–" else "${sTop ?: "–"}/${sBase ?: "–"} cm")
         t(3, c.top?.tempC?.let { "%.0f°".format(it) } ?: "–")
         t(4, c.base?.tempC?.let { "%.0f°".format(it) } ?: "–")
         t(5, c.top?.newSnow24hCm?.let { "$it cm" } ?: "–")
@@ -1406,7 +1419,8 @@ class MainActivity : Activity() {
     }
 
     private fun show(m: ResortMap) {
-        resort = m; renderFav(); graph = SkiGraph(m);
+        resort = m; renderFav(); graph = null
+        io.execute { val g = SkiGraph(m); main.post { if (resort === m) { graph = g; updatePosition() } } }   // heavy for big resorts: off the main thread
         // the watch link follows the resort shown here (it used to keep its own, so the watch could get another one)
         if (BridgeService.chosen != m.resort) { BridgeService.chosen = m.resort; BridgeService.chosenChanged = true }
         current = null; target = null; route = null
@@ -1443,10 +1457,16 @@ class MainActivity : Activity() {
         findWebcams(m)
     }
 
+    private fun refreshConditions() {
+        val m = resort ?: return
+        if (condLoading && condFor == m.resort) return
+        loadConditions(m); toast("Refreshing conditions…")
+    }
+
     /** Fetches weather (Open-Meteo) and lift/slope status straight from the phone: no watch link needed. */
     private fun loadConditions(m: ResortMap) {
-        if (condLoading) return
-        condLoading = true; renderLink()
+        if (condLoading && condFor == m.resort) return
+        condLoading = true; condFor = m.resort; renderLink()
         io.execute {
             val info = infoFromMap(m)
             val top = try { OpenMeteo.weather(info.topLat, info.topLon, info.topEle) } catch (e: Exception) { null }
@@ -1456,7 +1476,7 @@ class MainActivity : Activity() {
             val live = statusProviders.firstNotNullOfOrNull { p -> try { p.status(m.resort) } catch (e: Exception) { null } }
             val d = here?.let { distanceM(it.latitude, it.longitude, m.resort.lat, m.resort.lon) } ?: 0.0
             val c = Conditions(info, top, base, live, d, System.currentTimeMillis())
-            main.post { condLoading = false; if (resort?.resort == m.resort) cond = c; renderLink(); refreshStatusDots() }
+            main.post { if (condFor == m.resort) condLoading = false; if (resort?.resort == m.resort) cond = c; renderLink(); refreshStatusDots() }
             SnowWidget.save(this, resort = m.resort.name,
                 lifts = if (live?.liftsOpen != null) "${live.liftsOpen}/${live.liftsTotal ?: info.liftsTotal}" else "${info.liftsTotal}",
                 snowCm = live?.snowTopCm ?: top?.snowDepthCm, topC = top?.tempC, newCm = top?.newSnow24hCm, days = fc,
@@ -1709,7 +1729,7 @@ class MainActivity : Activity() {
     private fun setTarget(t: Element) {
         followUid = null
         val l = here ?: run { toast("Waiting for GPS"); return }
-        val g = graph ?: return
+        val g = graph ?: run { toast("Still preparing routes, try again in a moment"); return }
         target = t
         val from = current ?: g.nearest(l.latitude, l.longitude)
         route = from?.let { if (it === t) emptyList() else g.route(it, t) }
