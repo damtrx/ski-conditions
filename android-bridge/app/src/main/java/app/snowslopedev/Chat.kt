@@ -607,6 +607,14 @@ object Chat {
             }
     }
 
+    /** GIF from the online library: sent as its URL. */
+    fun sendGifUrl(ctx: Context, c: String, url: String, done: (String?) -> Unit = {}) {
+        val u = uid() ?: return done("Not signed in")
+        db().collection("groups").document(c).collection("messages")
+            .add(mapOf("uid" to u, "name" to myName(ctx), "text" to "🎞 GIF", "mt" to "gif", "media" to url, "ts" to System.currentTimeMillis()))
+            .addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
+    }
+
     /** Small preview picture of a photo / video / GIF message (for notifications and toasts); may download a GIF. Not on the main thread for URL GIFs. */
     fun preview(img: String?, gif: String?, media: String?, mt: String?, maxPx: Int = 720): android.graphics.Bitmap? = try {
         val bytes = (img ?: gif)?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }

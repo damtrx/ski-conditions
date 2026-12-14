@@ -836,7 +836,8 @@ class ChatActivity : Activity() {
                     // + = photo from the gallery or the camera
                     addView(Ui.iconButton(this@ChatActivity, R.drawable.ic_add, Ui.PRIMARY) {
                         Chat.needName(this@ChatActivity, "Set your name before your first message.") {
-                            Ui.menu(this@ChatActivity, "Send", listOf("🖼  Photo or video" to { pickChatPhoto(code) }, "🎞  GIF" to { pickChatPhoto(code, gif = true) },
+                            Ui.menu(this@ChatActivity, "Send", listOf("🖼  Photo or video" to { pickChatPhoto(code) }, "🎞  GIF" to { GifPicker.show(this@ChatActivity) { url -> Chat.sendGifUrl(this@ChatActivity, code, url) { err -> if (err != null) toast("Not sent: $err") } } },
+                                "📁  GIF from the gallery" to { pickChatPhoto(code, gif = true) },
                                 "📷  Take a photo" to { takeChatPhoto(code) }, "🎥  Record a video" to { recordChatVideo(code) }))
                         }
                     }, LinearLayout.LayoutParams(px(44), px(48)))

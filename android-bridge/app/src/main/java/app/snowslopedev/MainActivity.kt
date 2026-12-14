@@ -565,6 +565,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.36 · Chat: GIF library with search and categories (like WhatsApp)",
         "0.4.35 · Photos, videos and GIFs show their picture in notifications and chat toasts",
         "0.4.34 · Chat: send videos and GIFs (+ button: Photo or video, GIF, record a video)",
         "0.4.33 · 3D map snows only when it's really snowing at the resort",
