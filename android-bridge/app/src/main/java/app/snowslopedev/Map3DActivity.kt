@@ -25,6 +25,8 @@ import com.mapbox.maps.RenderedQueryGeometry
 import com.mapbox.maps.RenderedQueryOptions
 import com.mapbox.maps.ScreenCoordinate
 import com.mapbox.maps.Style
+import com.mapbox.maps.extension.style.precipitations.generated.setSnow
+import com.mapbox.maps.extension.style.precipitations.generated.removeSnow
 import com.mapbox.maps.extension.style.expressions.generated.Expression
 import com.mapbox.maps.extension.style.layers.addLayer
 import com.mapbox.maps.extension.style.layers.generated.lineLayer
@@ -226,12 +228,26 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         val cur = currentLook()
         lateinit var dlg: android.app.Dialog
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16))
+            // falling snow on the map (Mapbox style "snow", experimental)
+            addView(LinearLayout(this@Map3DActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(4), px(16), px(12))
+                addView(Ui.text(this@Map3DActivity, 16f, Ui.ON, 500).apply { text = "❄ Falling snow" }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(Ui.switch(this@Map3DActivity, snowOn()) { v -> getSharedPreferences("ui", 0).edit().putBoolean("snow3d", v).apply(); styleReady?.let { applySnow(it) } })
+            })
             for (l in looks) addView(Ui.row(this@Map3DActivity, l.title, l.sub, selected = l.id == cur.id).apply {
                 isClickable = true
                 setOnClickListener { dlg.dismiss(); getSharedPreferences("ui", 0).edit().putString("map3d", l.id).apply(); loadMapStyle(l) }
             })
         }
         dlg = Ui.sheet(this, "3D map colours", android.widget.ScrollView(this).apply { addView(box) }, tall = true); dlg.show()
+    }
+    private fun snowOn() = getSharedPreferences("ui", 0).getBoolean("snow3d", true)
+    @OptIn(com.mapbox.maps.MapboxExperimental::class)
+    private fun applySnow(style: Style) {
+        try {
+            if (snowOn()) style.setSnow(com.mapbox.maps.extension.style.precipitations.generated.Snow().density(0.5).intensity(0.7).opacity(0.9).vignette(0.3))
+            else style.removeSnow()
+        } catch (_: Throwable) {}
     }
     private fun loadMapStyle(look: Look) {
         mapView.mapboxMap.loadStyle(look.uri) { style ->
@@ -241,6 +257,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             } catch (_: Exception) {}
 
             styleReady = style
+            applySnow(style)
             // 3D terrain
             style.addSource(rasterDemSource("dem") { url("mapbox://mapbox.mapbox-terrain-dem-v1"); tileSize(514) })
             style.setTerrain(terrain("dem") { exaggeration(1.4) })
