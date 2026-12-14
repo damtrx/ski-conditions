@@ -237,7 +237,7 @@ class MainActivity : Activity() {
         where = text(14f, MUTED).apply { maxLines = 2 }
         routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { chooseMode() } }
         navBtn = pill("Navigate", ACCENT, R.drawable.ic_navigation) { startNav() }.apply { visibility = View.GONE }
-        menuBtn = Ui.iconButton(this, R.drawable.ic_settings) { v -> openMenu(v) }
+        menuBtn = Ui.iconButton(this, R.drawable.ic_settings) { v -> if (cardHidden) showTopCard() else openMenu(v) }
         camBtn = Ui.iconButton(this, R.drawable.ic_cam) { openWebcams() }.apply { visibility = View.GONE }
         favBtn = Ui.iconButton(this, R.drawable.ic_star_border, Ui.MUTED) {
             val r = resort?.resort ?: return@iconButton
@@ -533,14 +533,14 @@ class MainActivity : Activity() {
 
     /** Camera button + map marker when the resort has a webcam page. */
     private fun findWebcams(m: ResortMap) {
-        camUrl = null; camBtn.visibility = View.GONE
+        camUrl = null; if (!cardHidden) camBtn.visibility = View.GONE
         camMarker?.let { map.overlays.remove(it) }; camMarker = null
         io.execute {
             // the resort's own website first (its webcam page), else skiresort.info
             val url = try { officialWebcams(m.resort) } catch (e: Exception) { null } ?: try { SkiresortInfo.webcams(m.resort) } catch (e: Exception) { null }
             main.post {
                 if (url == null || resort?.resort != m.resort) return@post
-                camUrl = url; camBtn.visibility = View.VISIBLE
+                camUrl = url; if (!cardHidden) camBtn.visibility = View.VISIBLE
                 camMarker = Marker(map).apply {
                     position = GeoPoint(m.resort.lat, m.resort.lon); title = "Webcams"
                     icon = android.graphics.drawable.BitmapDrawable(resources, camBitmap())
@@ -1431,18 +1431,27 @@ class MainActivity : Activity() {
     private fun hideTopCard() {
         if (cardHidden || navOn || topCard.visibility != View.VISIBLE) return
         cardHidden = true
-        // slide off to the left; the ⚙ settings button moves to the end and stays on screen
-        topCard.removeView(menuBtn); topCard.addView(menuBtn)
-        val keep = px(4) + px(6) + px(48)
-        topCard.animate().translationX(-(topCard.width - keep).toFloat()).setDuration(180).start()
+        // slide off to the left, then come back as a small round ⚙ pill (tap it = card back)
+        topCard.animate().translationX(-(topCard.width + px(16)).toFloat()).setDuration(160).withEndAction {
+            if (!cardHidden) return@withEndAction
+            cardKids.clear()
+            for (i in 0 until topCard.childCount) topCard.getChildAt(i).let { c -> if (c !== menuBtn) { cardKids += c to c.visibility; c.visibility = View.GONE } }
+            topCard.layoutParams = topCard.layoutParams.apply { width = WRAP_CONTENT }
+            topCard.translationX = -px(60).toFloat()
+            topCard.animate().translationX(0f).setDuration(140).start()
+        }.start()
     }
+    private val cardKids = ArrayList<Pair<View, Int>>()
     private fun showTopCard() {
         if (!cardHidden) return
         cardHidden = false
         if (navOn) return
         topCard.visibility = View.VISIBLE
-        topCard.removeView(menuBtn); topCard.addView(menuBtn, 0)
-        topCard.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(180).start()
+        topCard.animate().cancel()
+        for ((c, v) in cardKids) c.visibility = when (c) { favBtn -> if (resort == null) View.GONE else View.VISIBLE; camBtn -> if (camUrl == null) View.GONE else View.VISIBLE; else -> v }
+        cardKids.clear()
+        topCard.layoutParams = topCard.layoutParams.apply { width = MATCH_PARENT }
+        topCard.translationX = 0f; topCard.translationY = 0f; topCard.alpha = 1f
     }
 
     private fun fitResort() {
@@ -1660,7 +1669,7 @@ class MainActivity : Activity() {
 
     private fun renderFav() {
         val r = resort?.resort
-        favBtn.visibility = if (r == null) View.GONE else View.VISIBLE
+        if (!cardHidden) favBtn.visibility = if (r == null) View.GONE else View.VISIBLE
         if (r == null) return
         val on = SkiData.isFav(this, r)
         favBtn.setImageResource(if (on) R.drawable.ic_star else R.drawable.ic_star_border)
