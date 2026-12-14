@@ -101,8 +101,8 @@ class GraphsActivity : Activity() {
                 Chart.Bars(snowTop, Color.rgb(125, 211, 252), "snow top", "cm"), Chart.Bars(snowBase, Color.rgb(59, 130, 246), "snow base", "cm"),
                 Chart.Bars(rainTop, Color.rgb(250, 204, 21), "rain top", "mm"),
                 Chart.Line(fz, Color.rgb(167, 139, 250), "freezing level", "m", right = true),
-                tEle?.let { Chart.HLine(it, Color.rgb(125, 211, 252), "top ${it.roundToInt()} m", right = true) },
-                bEle?.let { Chart.HLine(it, Color.rgb(96, 165, 250), "base ${it.roundToInt()} m", right = true) }), unit = "cm  ·  m"))
+                tEle?.let { Chart.HLine(it, if (Ui.day) Color.rgb(2, 132, 199) else Color.rgb(125, 211, 252), "top ${it.roundToInt()} m", right = true) },
+                bEle?.let { Chart.HLine(it, if (Ui.day) Color.rgb(29, 78, 216) else Color.rgb(96, 165, 250), "base ${it.roundToInt()} m", right = true) }), unit = "cm  ·  m"))
         val tt = arr(h, "temperature_2m").getOrNull(max(nowIdx, 0))?.takeIf { !it.isNaN() }
         val tb = arr(bh, "temperature_2m").getOrNull(max(nowIdx, 0))?.takeIf { !it.isNaN() }
         card("🌡  Temperature", "Now: top ${tt?.let { "%.0f°".format(it) } ?: "–"} · base ${tb?.let { "%.0f°".format(it) } ?: "–"}",
@@ -110,7 +110,7 @@ class GraphsActivity : Activity() {
             Chart(this, times, nowIdx, listOf(
                 Chart.Line(arr(h, "temperature_2m"), Color.rgb(96, 165, 250), "top", "°C"),
                 Chart.Line(arr(bh, "temperature_2m"), Color.rgb(251, 146, 60), "base", "°C"),
-                Chart.HLine(0.0, Color.argb(160, 255, 255, 255), "0°")), unit = "°C"))
+                Chart.HLine(0.0, Ui.ON, "0°")), unit = "°C"))
         val compass = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         val wNow = wind.getOrNull(max(nowIdx, 0))?.takeIf { !it.isNaN() }; val gMax = gust.filter { !it.isNaN() }.maxOrNull()
         card("💨  Wind at the top", "Now ${wNow?.roundToInt() ?: "–"} km/h · max gust ${gMax?.roundToInt() ?: "–"} km/h",
@@ -158,6 +158,8 @@ class Chart(c: Context, private val times: List<String>, private val nowIdx: Int
     private val n = times.size
     private val d = resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** Text colour of the theme (dark by day, light at night) with alpha: grid and guide lines visible in both. */
+    private fun fg(a: Int) = Color.argb(a, Color.red(Ui.ON), Color.green(Ui.ON), Color.blue(Ui.ON))
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.MUTED; textSize = 10 * d }
     private val hourOf = IntArray(n) { times[it].substring(11, 13).toIntOrNull() ?: 0 }
     private val dayName = List(n) {
@@ -261,7 +263,7 @@ class Chart(c: Context, private val times: List<String>, private val nowIdx: Int
 
         // grid + left axis
         val step = niceStep((hi - lo) / 4)
-        p.color = Color.argb(40, 255, 255, 255); p.strokeWidth = d; p.style = Paint.Style.STROKE; p.pathEffect = null
+        p.color = fg(40); p.strokeWidth = d; p.style = Paint.Style.STROKE; p.pathEffect = null
         var g = lo; txt.textAlign = Paint.Align.RIGHT
         while (g <= hi + 1e-9) { cv.drawLine(left, y(g), left + w, y(g), p); cv.drawText(fmt(g), left - 4 * d, y(g) + 3.5f * d, txt); g += step }
         // x labels: days when zoomed out, hours when zoomed in
@@ -270,14 +272,14 @@ class Chart(c: Context, private val times: List<String>, private val nowIdx: Int
         txt.textAlign = Paint.Align.CENTER
         for (i in i0..i1) {
             val x = xOf(i.toDouble())
-            if (hourOf[i] == 0) { p.color = Color.argb(28, 255, 255, 255); cv.drawLine(x, top, x, bottom, p) }
+            if (hourOf[i] == 0) { p.color = fg(28); cv.drawLine(x, top, x, bottom, p) }
             if (x < left - 1 || x > left + w + 1) continue
             if (lstep >= 24) { if (hourOf[i] == 0 && (i / 24) % (lstep / 24) == 0) cv.drawText(dayName[i], xOf(i + 12.0).coerceIn(left + 14 * d, left + w - 14 * d), height - 5 * d, txt) }
             else if (hourOf[i] % lstep == 0) cv.drawText(if (hourOf[i] == 0) dayName[i] else "%02d".format(hourOf[i]), x, height - 5 * d, txt)
         }
         cv.save(); cv.clipRect(left, 0f, left + w, height.toFloat())
         // now
-        if (nowIdx >= 0) { p.color = Color.argb(110, 255, 255, 255); p.pathEffect = DashPathEffect(floatArrayOf(2 * d, 3 * d), 0f)
+        if (nowIdx >= 0) { p.color = fg(110); p.pathEffect = DashPathEffect(floatArrayOf(2 * d, 3 * d), 0f)
             val x = xOf(nowIdx + 0.5); cv.drawLine(x, top, x, bottom, p); p.pathEffect = null }
         // bars, side by side within each bucket
         if (bars.isNotEmpty()) {
@@ -310,8 +312,8 @@ class Chart(c: Context, private val times: List<String>, private val nowIdx: Int
             val yy = if (s.right) ry(s.y) else y(s.y)
             p.style = Paint.Style.STROKE; p.color = s.colour; p.strokeWidth = 1.5f * d; p.pathEffect = DashPathEffect(floatArrayOf(5 * d, 4 * d), 0f)
             cv.drawLine(left, yy, left + w, yy, p); p.pathEffect = null
-            txt.textAlign = Paint.Align.RIGHT; val c0 = txt.color; txt.color = s.colour
-            cv.drawText(s.name, left + w - 2 * d, yy - 3 * d, txt); txt.color = c0
+            txt.textAlign = Paint.Align.RIGHT; val c0 = txt.color; txt.color = s.colour; txt.isFakeBoldText = true
+            cv.drawText(s.name, left + w - 2 * d, yy - 3 * d, txt); txt.color = c0; txt.isFakeBoldText = false
         }
         cv.restore()
         // right axis
@@ -329,7 +331,7 @@ class Chart(c: Context, private val times: List<String>, private val nowIdx: Int
     private fun drawReadout(cv: Canvas, top: Float, bottom: Float, b: Int, bars: List<Bars>) {
         val x = xOf(cursor + 0.5)
         if (x < left - 1 || x > left + plotW + 1) return
-        p.style = Paint.Style.STROKE; p.color = Color.WHITE; p.strokeWidth = 1.2f * d; p.pathEffect = null
+        p.style = Paint.Style.STROKE; p.color = Ui.ON; p.strokeWidth = 1.2f * d; p.pathEffect = null
         cv.drawLine(x, top, x, bottom, p)
         val rows = ArrayList<Pair<Int, String>>()
         val head = dayName[cursor] + "  " + times[cursor].substring(11, 16)
