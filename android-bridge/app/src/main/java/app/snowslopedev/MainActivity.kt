@@ -487,7 +487,7 @@ class MainActivity : Activity() {
         box.addView(actionRow(R.drawable.ic_chat, "Always-on message listener", if (MessageService.enabled(this)) "On · backup if push notifications don't arrive" else "Off · push notifications are used") {
             go { MessageService.setEnabled(this, !MessageService.enabled(this)); toast(if (MessageService.enabled(this)) "Listener on" else "Listener off") }() })
         header("Map")
-        box.addView(actionRow(R.drawable.ic_pin, "Meeting points", if (meets.isEmpty()) "None set" else "${meets.size} · show, route or remove") { go { meetsSheet() }() })
+        box.addView(actionRow(R.drawable.ic_pin, "Pins", if (meets.isEmpty() && Chat.manualPin(this) == null) "None set" else "Show, route or remove") { go { meetsSheet() }() })
         box.addView(actionRow(R.drawable.ic_layers, "Map colours", MapStyles.chosen(this).title) { go { pickMapStyle() }() })
         box.addView(actionRow(R.drawable.ic_eye, "Day / night", when (Ui.dayMode(this)) { "day" -> "Day (light)"; "night" -> "Night (dark)"; else -> "Auto · sunrise to sunset" }) { go {
             Ui.menu(this, "Day / night", listOf(
@@ -717,10 +717,23 @@ class MainActivity : Activity() {
 
     /** All meeting points in one list: look, route, or remove one by one (moderators of that group). */
     private fun meetsSheet() {
-        if (meets.isEmpty()) { toast("No meeting points. Use Pin › Meet here to set one."); return }
+        val mine = Chat.manualPin(this)
+        if (meets.isEmpty() && mine == null) { toast("No pins yet. Tap Pin to set one."); return }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
         lateinit var dlg: android.app.Dialog
         val now = System.currentTimeMillis()
+        if (mine != null) box.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(px(16), px(6), px(8), px(6))
+            addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL
+                isClickable = true; setOnClickListener { dlg.dismiss(); focusOn(mine.first, mine.second) }
+                addView(Ui.text(this@MainActivity, 15f, Ui.ON, 600).apply { text = "📍 I'm here (you)" })
+                addView(Ui.text(this@MainActivity, 12f, MUTED).apply { text = mine.third + " · until " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(Chat.manualUntil(this@MainActivity))) })
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(Ui.iconButton(this@MainActivity, R.drawable.ic_close, Ui.DANGER) {
+                Ui.confirm(this@MainActivity, "Remove your I'm here pin?", "Friends see your GPS position again.", "Remove", danger = true) {
+                    Chat.clearManual(this@MainActivity); syncNow(); drawMeets(); dlg.dismiss() }
+            })
+        })
         for (m in meets.sortedByDescending { it.ts }) {
             val dist = here?.let { val d = distanceM(it.latitude, it.longitude, m.lat, m.lon); if (d >= 1000) "%.1f km".format(d / 1000) else "${(d / 10).toInt() * 10} m" }
             val age = ((now - m.ts) / 60_000L).let { if (it < 60) "$it min ago" else "${it / 60} h ago" }
@@ -740,7 +753,7 @@ class MainActivity : Activity() {
                 })
             })
         }
-        dlg = Ui.sheet(this, "Meeting points", android.widget.ScrollView(this).apply { addView(box) }, tall = meets.size > 4); dlg.show()
+        dlg = Ui.sheet(this, "Pins", android.widget.ScrollView(this).apply { addView(box) }, tall = meets.size > 3); dlg.show()
     }
 
     /** Long-press on the map: pick the group (moderators only) and an optional note. */
