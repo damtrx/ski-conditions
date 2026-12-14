@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     // ---- turn-by-turn ----
     private lateinit var navBtn: TextView
     private lateinit var topCard: LinearLayout
+    private lateinit var menuBtn: View
     private lateinit var navBanner: LinearLayout
     private lateinit var navArrow: TextView; private lateinit var navDist: TextView; private lateinit var navText: TextView
     private lateinit var navRest: TextView; private lateinit var navVoice: TextView
@@ -236,7 +237,7 @@ class MainActivity : Activity() {
         where = text(14f, MUTED).apply { maxLines = 2 }
         routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { chooseMode() } }
         navBtn = pill("Navigate", ACCENT, R.drawable.ic_navigation) { startNav() }.apply { visibility = View.GONE }
-        val menuBtn = Ui.iconButton(this, R.drawable.ic_settings) { v -> openMenu(v) }
+        menuBtn = Ui.iconButton(this, R.drawable.ic_settings) { v -> openMenu(v) }
         camBtn = Ui.iconButton(this, R.drawable.ic_cam) { openWebcams() }.apply { visibility = View.GONE }
         favBtn = Ui.iconButton(this, R.drawable.ic_star_border, Ui.MUTED) {
             val r = resort?.resort ?: return@iconButton
@@ -1430,14 +1431,18 @@ class MainActivity : Activity() {
     private fun hideTopCard() {
         if (cardHidden || navOn || topCard.visibility != View.VISIBLE) return
         cardHidden = true
-        topCard.animate().translationY(-(topCard.height + px(40)).toFloat()).alpha(0f).setDuration(180).withEndAction { if (cardHidden) topCard.visibility = View.GONE }.start()
+        // slide off to the left; the ⚙ settings button moves to the end and stays on screen
+        topCard.removeView(menuBtn); topCard.addView(menuBtn)
+        val keep = px(4) + px(6) + px(48)
+        topCard.animate().translationX(-(topCard.width - keep).toFloat()).setDuration(180).start()
     }
     private fun showTopCard() {
         if (!cardHidden) return
         cardHidden = false
         if (navOn) return
         topCard.visibility = View.VISIBLE
-        topCard.animate().translationY(0f).alpha(1f).setDuration(180).start()
+        topCard.removeView(menuBtn); topCard.addView(menuBtn, 0)
+        topCard.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(180).start()
     }
 
     private fun fitResort() {
