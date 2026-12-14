@@ -1486,7 +1486,7 @@ class MainActivity : Activity() {
             setSpan(ForegroundColorSpan(dotColour), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); append("Watch link")
         }
         linkBtn.text = label + "  ·  tap for log"
-        if (linkSwitch.isChecked != on && on) linkSwitch.isChecked = true
+        if (linkSwitch.isChecked != linkWanted()) linkSwitch.isChecked = linkWanted()   // follow the saved choice, never the service state
         linkRow.visibility = if (linkWanted()) View.VISIBLE else View.GONE
         if (!linkWanted()) logPanel.visibility = View.GONE
         logText.text = (listOf(lines.firstOrNull() ?: "") + lines.drop(1) + listOfNotNull(sn?.error?.let { "note: $it" }))
