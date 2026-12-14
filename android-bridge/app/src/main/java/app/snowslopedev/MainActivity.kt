@@ -1145,6 +1145,7 @@ class MainActivity : Activity() {
             box.addView(Ui.button(this, "Reset today", 3) { Ui.confirm(this, "Reset today's totals?", "Distances, heights and lift rides go back to zero.", "Reset", danger = true) { Tracker.reset(this); fill() } })
         }
         fill()
+        box.setOnClickListener { dlg.dismiss() }   // tap the open sheet (not a button) = close it
         dlg = Ui.sheet(this, "My ski day", android.widget.ScrollView(this).apply { addView(box) }); dlg.show()
     }
 
