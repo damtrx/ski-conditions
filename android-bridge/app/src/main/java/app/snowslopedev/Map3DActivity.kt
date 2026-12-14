@@ -265,7 +265,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             style.addSource(geoJsonSource("ski") { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
             style.addLayer(lineLayer("lifts", "ski") {
                 filter(Expression.eq(Expression.get("lift"), Expression.literal(true)))
-                lineColor(Color.rgb(25, 25, 30)); lineWidth(2.2); lineDasharray(listOf(2.0, 1.0))
+                lineColor(Color.rgb(25, 25, 30)); lineWidth(2.2); lineDasharray(listOf(2.0, 1.0)); lineOpacity(closedFade())
             })
             style.addLayer(lineLayer("runs-case", "ski") {
                 filter(Expression.eq(Expression.get("lift"), Expression.literal(false)))
@@ -273,7 +273,13 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             })
             style.addLayer(lineLayer("runs", "ski") {
                 filter(Expression.eq(Expression.get("lift"), Expression.literal(false)))
-                lineColor(Expression.get("color")); lineWidth(3.6); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
+                lineColor(Expression.get("color")); lineWidth(3.6); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND); lineOpacity(closedFade())
+            })
+            // open / closed dots (green / red) in the middle of each run and lift, like the 2D map
+            style.addSource(geoJsonSource("status") { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
+            style.addLayer(com.mapbox.maps.extension.style.layers.generated.circleLayer("status", "status") {
+                circleColor(Expression.match(Expression.get("st"), Expression.literal(1L), Expression.color(Color.rgb(46, 204, 113)), Expression.color(Color.rgb(239, 68, 68))))
+                circleRadius(5.0); circleStrokeColor(Color.WHITE); circleStrokeWidth(1.5); circlePitchAlignment(com.mapbox.maps.extension.style.layers.properties.generated.CirclePitchAlignment.VIEWPORT)
             })
             // names along runs and lifts (placed by Mapbox so they don't overlap; runs in their colour, lifts dark)
             style.addLayer(symbolLayer("ski-names", "ski") {
@@ -304,6 +310,8 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         "novice" -> "#00a854"; "easy" -> "#145aff"; "intermediate" -> "#eb1e2d"; "advanced", "expert" -> "#0f0f12"; "freeride" -> "#ff8200"; else -> "#6e6e78"
     }
 
+    /** Closed runs and lifts (st 0) faded, open and unknown at full strength. */
+    private fun closedFade() = Expression.match(Expression.get("st"), Expression.literal(0L), Expression.literal(0.35), Expression.literal(1.0))
     private fun loadPistes() {
         val r = SkiData.lastResort(this) ?: return
         io.execute {
@@ -311,9 +319,15 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             val fc = FeatureCollection.fromFeatures(m.elements.map { e ->
                 Feature.fromGeometry(LineString.fromLngLats(e.lat.indices.map { Point.fromLngLat(e.lon[it], e.lat[it]) })).apply {
                     addBooleanProperty("lift", e.isLift); addStringProperty("color", colour(e)); addStringProperty("name", e.name.trim())
+                    addNumberProperty("st", MainActivity.liveById[e.id] ?: -1)
                 }
             })
-            runOnUiThread { styleReady?.getSourceAs<GeoJsonSource>("ski")?.featureCollection(fc) }
+            val dots = FeatureCollection.fromFeatures(m.elements.mapNotNull { e ->
+                val st = MainActivity.liveById[e.id] ?: return@mapNotNull null
+                val k = e.lat.size / 2
+                Feature.fromGeometry(Point.fromLngLat(e.lon[k], e.lat[k])).apply { addNumberProperty("st", st) }
+            })
+            runOnUiThread { styleReady?.getSourceAs<GeoJsonSource>("ski")?.featureCollection(fc); styleReady?.getSourceAs<GeoJsonSource>("status")?.featureCollection(dots) }
         }
     }
 

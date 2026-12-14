@@ -45,6 +45,8 @@ class MainActivity : Activity() {
         val BG get() = Ui.BG; val CARD get() = Ui.SURFACE; val TILE get() = Ui.SURFACE_HI
         val MUTED get() = Ui.MUTED; val ACCENT get() = Ui.PRIMARY
         @Volatile var visible = false
+        /** Open (1) / closed (0) per element id, shared with the 3D map. */
+        @Volatile var liveById: Map<Int, Int> = emptyMap()
         private var askedName = false
     }
     private val io = Executors.newSingleThreadExecutor()
@@ -1918,9 +1920,10 @@ class MainActivity : Activity() {
     private fun refreshStatusDots() {
         val l = labels ?: return; val m = resort ?: return
         val live = cond?.status
-        if (live == null) { l.status = emptyMap(); map.invalidate(); return }
+        if (live == null) { l.status = emptyMap(); liveById = emptyMap(); map.invalidate(); return }
         io.execute {   // name matching for thousands of lines: not on the main thread
             val st = m.elements.associateWith { liftOpen(it, live) }.filterValues { it >= 0 }
+            liveById = st.mapKeys { it.key.id }
             main.post { if (labels === l) { l.status = st; map.invalidate() } }
         }
     }
