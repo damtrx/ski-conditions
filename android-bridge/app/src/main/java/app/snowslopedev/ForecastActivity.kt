@@ -41,8 +41,8 @@ class ForecastActivity : Activity() {
     private lateinit var status: TextView
     private val io = Executors.newSingleThreadExecutor()
     private val PERIODS = arrayOf("AM", "PM", "NIGHT")
-    private val SNOW = Color.rgb(125, 211, 252)
-    private val RAIN = Color.rgb(96, 165, 250)
+    private val SNOW get() = if (Ui.day) Color.rgb(3, 105, 161) else Color.rgb(125, 211, 252)   // dark blue by day
+    private val RAIN get() = if (Ui.day) Color.rgb(30, 64, 175) else Color.rgb(96, 165, 250)
 
     private fun px(v: Int) = (v * dp).toInt()
     private fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r * dp }
