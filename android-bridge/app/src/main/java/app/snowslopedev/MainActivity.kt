@@ -245,13 +245,22 @@ class MainActivity : Activity() {
         }.apply { visibility = View.GONE }
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, px(6), 0)
-            addView(title); addView(where); addView(routeText)
-            addView(navBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(8) })
+            addView(title); addView(where)
             setOnClickListener { pickResort() }
         }
+        // route text + Navigate get the card's full width, under the header row
+        val routeBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(px(16), 0, px(12), px(4))
+            addView(routeText)
+            addView(navBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(8) })
+        }
+        navBtn.maxLines = 1
         topCard = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 28f)
+            orientation = LinearLayout.VERTICAL; background = round(Ui.SURFACE_HI, 28f)
             setPadding(px(4), px(8), px(6), px(8)); elevation = px(6).toFloat()
+        }
+        topCard.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
             addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(Ui.iconButton(this@MainActivity, R.drawable.ic_search, Ui.ON) { searchPistes() })
             // day / night in one tap (long-press: Auto by sunrise and sunset)
             addView(Ui.text(this@MainActivity, 20f, Ui.ON).apply {
@@ -261,7 +270,8 @@ class MainActivity : Activity() {
                 setOnLongClickListener { Ui.setDayMode(this@MainActivity, "auto"); toast("Auto: light from sunrise to sunset"); recreate(); true }
             }, LinearLayout.LayoutParams(px(40), px(40)))
             addView(favBtn); addView(camBtn)
-        }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        topCard.addView(routeBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         // Round map buttons on the right
         // North arrow: points to north on the rotated map. Tap = north up / turn with the phone.
