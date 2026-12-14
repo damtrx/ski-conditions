@@ -1934,10 +1934,13 @@ class MainActivity : Activity() {
             if (!lifts) row.addView(View(this).apply { background = Ui.shape(this@MainActivity, colour(e), 3) }, 1, LinearLayout.LayoutParams(px(6), px(36)).apply { marginEnd = px(12) })
             (row.getChildAt(row.childCount - 1) as? TextView)?.setTextColor(col)
             row.isClickable = true; row.setOnClickListener { dlg.dismiss(); setTarget(e) }
+            row.tag = (name + " " + sub).lowercase()
             list.addView(row)
         }
         val title = if (lifts) "Lifts · $open open" + (if (closed > 0) " · $closed closed" else "") else "Slopes · $open open" + (if (closed > 0) " · $closed closed" else "")
-        dlg = Ui.sheet(this, title, android.widget.ScrollView(this).apply { addView(list) }, tall = true); dlg.show()
+        dlg = Ui.sheet(this, title, android.widget.ScrollView(this).apply { addView(list) }, tall = true, onSearch = { q ->
+            for (i in 1 until list.childCount) list.getChildAt(i).let { v -> v.visibility = if (q.isEmpty() || (v.tag as? String)?.contains(q.lowercase()) == true) View.VISIBLE else View.GONE }
+        }); dlg.show()
     }
     private fun diffOrder(k: String) = listOf("novice", "easy", "intermediate", "advanced", "expert", "freeride", "extreme").indexOf(k).let { if (it < 0) 9 else it }
 

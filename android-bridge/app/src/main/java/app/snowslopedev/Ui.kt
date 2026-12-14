@@ -182,13 +182,34 @@ object Ui {
      * Modal bottom sheet (Material 3): rounded top, drag handle, title, then [content].
      * Returns the dialog; [tall] = 85 % of the screen (lists), else wraps its content.
      */
-    fun sheet(a: android.app.Activity, title: String, content: View, tall: Boolean = false): android.app.Dialog {
+    fun sheet(a: android.app.Activity, title: String, content: View, tall: Boolean = false, onSearch: ((String) -> Unit)? = null): android.app.Dialog {
         val d = com.google.android.material.bottomsheet.BottomSheetDialog(a)
         val box = android.widget.LinearLayout(a).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             // tap the handle or the title = close
             addView(com.google.android.material.bottomsheet.BottomSheetDragHandleView(a).apply { setOnClickListener { d.dismiss() } })
-            addView(text(a, 22f, ON, 400).apply { text = title; setPadding(dp(a, 24), 0, dp(a, 24), dp(a, 16)); setOnClickListener { d.dismiss() } })
+            val head = text(a, 22f, ON, 400).apply { text = title; setPadding(dp(a, 24), 0, dp(a, 24), dp(a, 16)); setOnClickListener { d.dismiss() } }
+            if (onSearch == null) addView(head)
+            else {
+                // 🔍 at the top right opens a search bar under the title
+                val f = field(a, "Search").apply { visibility = View.GONE; isSingleLine = true
+                    addTextChangedListener(object : android.text.TextWatcher {
+                        override fun afterTextChanged(e: android.text.Editable?) { onSearch(e?.toString()?.trim() ?: "") }
+                        override fun beforeTextChanged(x: CharSequence?, b: Int, c: Int, e: Int) {}
+                        override fun onTextChanged(x: CharSequence?, b: Int, c: Int, e: Int) {}
+                    }) }
+                addView(android.widget.LinearLayout(a).apply {
+                    gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, dp(a, 12), 0)
+                    addView(head, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(iconButton(a, R.drawable.ic_search) {
+                        if (f.visibility == View.VISIBLE) { f.setText(""); f.visibility = View.GONE
+                            (a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(f.windowToken, 0) }
+                        else { f.visibility = View.VISIBLE; f.requestFocus()
+                            (a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(f, 0) }
+                    }.apply { (layoutParams as android.widget.LinearLayout.LayoutParams).bottomMargin = dp(a, 16) })
+                }, android.widget.LinearLayout.LayoutParams(-1, -2))
+                addView(f, android.widget.LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(a, 24), 0, dp(a, 24), dp(a, 12)) })
+            }
             addView(content, android.widget.LinearLayout.LayoutParams(-1, if (tall) 0 else -2, 1f))
         }
         // keyboard: lift the content above it (the sheet itself already pads for the navigation bar)
