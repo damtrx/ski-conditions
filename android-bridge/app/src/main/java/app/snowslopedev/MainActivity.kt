@@ -237,7 +237,7 @@ class MainActivity : Activity() {
         where = text(14f, MUTED).apply { maxLines = 2 }
         routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { chooseMode() } }
         navBtn = pill("Navigate", ACCENT, R.drawable.ic_navigation) { startNav() }.apply { visibility = View.GONE }
-        menuBtn = Ui.iconButton(this, R.drawable.ic_settings) { v -> if (cardHidden) showTopCard() else openMenu(v) }
+        menuBtn = Ui.iconButton(this, R.drawable.ic_settings) { v -> openMenu(v) }
         camBtn = Ui.iconButton(this, R.drawable.ic_cam) { openWebcams() }.apply { visibility = View.GONE }
         favBtn = Ui.iconButton(this, R.drawable.ic_star_border, Ui.MUTED) {
             val r = resort?.resort ?: return@iconButton
@@ -423,7 +423,7 @@ class MainActivity : Activity() {
                 chrome += this; Ui.insets(this, top = true, bottom = false)
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(topCard)
+                    addView(gearPill); addView(topCard)
                     addView(buildNavBanner())
                     addView(wxPanel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8) })
                 }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(12), px(8), px(12), 0) })
@@ -533,14 +533,14 @@ class MainActivity : Activity() {
 
     /** Camera button + map marker when the resort has a webcam page. */
     private fun findWebcams(m: ResortMap) {
-        camUrl = null; if (!cardHidden) camBtn.visibility = View.GONE
+        camUrl = null; camBtn.visibility = View.GONE
         camMarker?.let { map.overlays.remove(it) }; camMarker = null
         io.execute {
             // the resort's own website first (its webcam page), else skiresort.info
             val url = try { officialWebcams(m.resort) } catch (e: Exception) { null } ?: try { SkiresortInfo.webcams(m.resort) } catch (e: Exception) { null }
             main.post {
                 if (url == null || resort?.resort != m.resort) return@post
-                camUrl = url; if (!cardHidden) camBtn.visibility = View.VISIBLE
+                camUrl = url; camBtn.visibility = View.VISIBLE
                 camMarker = Marker(map).apply {
                     position = GeoPoint(m.resort.lat, m.resort.lon); title = "Webcams"
                     icon = android.graphics.drawable.BitmapDrawable(resources, camBitmap())
@@ -1158,7 +1158,7 @@ class MainActivity : Activity() {
     private fun applyOrientation(c: android.content.res.Configuration) {
         val land = c.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         for (v in chrome) v.visibility = if (land) View.GONE else View.VISIBLE
-        if (!land && cardHidden) { cardHidden = false; topCard.translationY = 0f; topCard.alpha = 1f; if (!navOn) topCard.visibility = View.VISIBLE }
+        if (!land && cardHidden) { cardHidden = false; topCard.translationX = 0f; topCard.translationY = 0f; topCard.alpha = 1f; gearPill.visibility = View.GONE; if (!navOn) topCard.visibility = View.VISIBLE }
         arrows.insetTop = px(if (land) 24 else 150).toFloat()
     }
     /** Back to portrait now; the phone's own rotation takes over again once it is held upright. */
@@ -1432,27 +1432,25 @@ class MainActivity : Activity() {
     private fun hideTopCard() {
         if (cardHidden || navOn || topCard.visibility != View.VISIBLE) return
         cardHidden = true
-        // slide off to the left, then come back as a small round ⚙ pill (tap it = card back)
-        topCard.animate().translationX(-(topCard.width + px(16)).toFloat()).setDuration(160).withEndAction {
+        // slide off to the left; a small round ⚙ pill stays (tap it = card back)
+        topCard.animate().translationX(-(topCard.width + px(16)).toFloat()).setDuration(180).withEndAction {
             if (!cardHidden) return@withEndAction
-            cardKids.clear()
-            for (i in 0 until topCard.childCount) topCard.getChildAt(i).let { c -> if (c !== menuBtn) { cardKids += c to c.visibility; c.visibility = View.GONE } }
-            topCard.layoutParams = topCard.layoutParams.apply { width = WRAP_CONTENT }
-            topCard.translationX = -px(60).toFloat()
-            topCard.animate().translationX(0f).setDuration(140).start()
+            topCard.visibility = View.GONE; gearPill.visibility = View.VISIBLE
         }.start()
     }
-    private val cardKids = ArrayList<Pair<View, Int>>()
+    private val gearPill by lazy {
+        Ui.iconButton(this, R.drawable.ic_settings) { showTopCard() }.apply {
+            background = round(Ui.SURFACE_HI, 28f); elevation = px(6).toFloat(); visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(px(56), px(56))
+        }
+    }
     private fun showTopCard() {
         if (!cardHidden) return
         cardHidden = false
         if (navOn) return
+        gearPill.visibility = View.GONE
         topCard.visibility = View.VISIBLE
-        topCard.animate().cancel()
-        for ((c, v) in cardKids) c.visibility = when (c) { favBtn -> if (resort == null) View.GONE else View.VISIBLE; camBtn -> if (camUrl == null) View.GONE else View.VISIBLE; else -> v }
-        cardKids.clear()
-        topCard.layoutParams = topCard.layoutParams.apply { width = MATCH_PARENT }
-        topCard.translationX = 0f; topCard.translationY = 0f; topCard.alpha = 1f
+        topCard.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(180).start()
     }
 
     private fun fitResort() {
@@ -1670,7 +1668,7 @@ class MainActivity : Activity() {
 
     private fun renderFav() {
         val r = resort?.resort
-        if (!cardHidden) favBtn.visibility = if (r == null) View.GONE else View.VISIBLE
+        favBtn.visibility = if (r == null) View.GONE else View.VISIBLE
         if (r == null) return
         val on = SkiData.isFav(this, r)
         favBtn.setImageResource(if (on) R.drawable.ic_star else R.drawable.ic_star_border)
@@ -2135,7 +2133,7 @@ class MainActivity : Activity() {
         if (target == null) return
         navOn = true; navSrc = null; navIdx = 0; navSaidFar = -1; navSaidNear = -1; navOff = 0
         Nav.startVoice(this); renderVoice()
-        topCard.visibility = View.GONE; navBanner.visibility = View.VISIBLE; navBtn.visibility = View.GONE
+        topCard.visibility = View.GONE; gearPill.visibility = View.GONE; navBanner.visibility = View.VISIBLE; navBtn.visibility = View.GONE
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         headingUp = false
         map.controller.setZoom(if (approach != null && effMode(approach!!.distM) == "car") 16.5 else 17.5)
@@ -2146,7 +2144,7 @@ class MainActivity : Activity() {
     private fun stopNav(byUser: Boolean) {
         if (!navOn) return
         navOn = false
-        cardHidden = false; topCard.translationY = 0f; topCard.alpha = 1f
+        cardHidden = false; topCard.translationX = 0f; topCard.translationY = 0f; topCard.alpha = 1f; gearPill.visibility = View.GONE
         topCard.visibility = View.VISIBLE; navBanner.visibility = View.GONE
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         map.mapOrientation = 0f; updateNorth()
