@@ -276,8 +276,7 @@ class ChatActivity : Activity() {
                 { p -> runOnUiThread { showUp("video", p) } }, done) }
         }.start()
     }
-    private fun mediaError(err: String) =
-        if (err.contains("permission", true) || err.contains("not exist", true) || err.contains("bucket", true)) toast("Not sent: video/GIF storage isn't switched on yet") else toast("Not sent: $err")
+    private fun mediaError(err: String) { android.util.Log.w("ChatMedia", err); toast("Not sent: $err") }
 
     // ---- GIFs and videos in the bubbles ----
     private val mediaCache = android.util.LruCache<String, ByteArray>(8)
