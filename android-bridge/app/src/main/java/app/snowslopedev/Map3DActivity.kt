@@ -77,6 +77,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Ui.applyTheme(this)
         super.onCreate(savedInstanceState)
         val token = MapStyles.token(this)
         if (token == null) { toast("This build has no Mapbox token"); finish(); return }
@@ -165,7 +166,8 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
     )
     private fun currentLook(): Look {
         val id = getSharedPreferences("ui", 0).getString("map3d", null)
-        return looks.find { it.id == id } ?: looks.find { "mapbox://styles/" + MapStyles.current(this).style3d == it.uri && it.light == null } ?: looks[0]
+        val l = looks.find { it.id == id } ?: looks.find { "mapbox://styles/" + MapStyles.current(this).style3d == it.uri && it.light == null } ?: looks[0]
+        return if (!Ui.day && l.light != null && l.theme == null) looks.first { it.id == "night" } else l   // night mode: Standard at night
     }
     private fun pickLook() {
         val cur = currentLook()

@@ -53,6 +53,7 @@ class ChatActivity : Activity() {
     private fun lp(bottom: Int = 0) = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(bottom) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Ui.applyTheme(this)
         super.onCreate(savedInstanceState)
         Ui.edgeToEdge(this)
         root = FrameLayout(this).apply { setBackgroundColor(Ui.BG) }

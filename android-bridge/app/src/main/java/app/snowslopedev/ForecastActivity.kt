@@ -48,6 +48,7 @@ class ForecastActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Ui.applyTheme(this)
         super.onCreate(savedInstanceState)
         dp = resources.displayMetrics.density
         Ui.edgeToEdge(this)
@@ -57,7 +58,7 @@ class ForecastActivity : Activity() {
         var tEle = intent.getDoubleExtra("topEle", Double.NaN); var bEle = intent.getDoubleExtra("baseEle", Double.NaN)
 
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(12), px(12), px(24)) }
-        list.addView(text(22f, Color.WHITE, true).apply { text = name })
+        list.addView(text(22f, Ui.ON, true).apply { text = name })
         list.addView(text(12f, MainActivity.MUTED).apply { text = "14-day snow forecast by elevation · Open-Meteo"; setPadding(0, px(2), 0, px(10)) })
         status = text(14f, MainActivity.MUTED).apply { text = "Loading…" }
         list.addView(status)
@@ -152,7 +153,7 @@ class ForecastActivity : Activity() {
             val dayTotal = (0..2).sumOf { d.cells[0 to it]?.snow ?: 0.0 }
             card.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(text(16f, Color.WHITE, true).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(text(16f, Ui.ON, true).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 if (d.fzMax > 0) addView(text(11f, MainActivity.MUTED).apply {
                     text = "❄ line ${(d.fzMin / 100).roundToInt() * 100}–${(d.fzMax / 100).roundToInt() * 100} m" })
                 if (dayTotal >= 1) addView(text(14f, SNOW, true).apply { text = "  ${dayTotal.roundToInt()} cm"; })
@@ -172,7 +173,7 @@ class ForecastActivity : Activity() {
         for (c in cells) addView(c, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(2), 0, px(2), 0) })
     }
 
-    private fun cellView(c: Cell?, top: Boolean): TextView = text(12f, Color.WHITE).apply {
+    private fun cellView(c: Cell?, top: Boolean): TextView = text(12f, Ui.ON).apply {
         gravity = Gravity.CENTER; setPadding(px(2), px(5), px(2), px(5))
         if (c == null || c.n == 0) { text = "·"; setTextColor(MainActivity.MUTED); return@apply }
         val sb = StringBuilder(Forecast.icon(c.code))

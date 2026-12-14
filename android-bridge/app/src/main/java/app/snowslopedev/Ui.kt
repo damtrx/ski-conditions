@@ -14,23 +14,59 @@ import android.widget.TextView
 
 /** One look for every screen: Material 3 style dark surfaces, rounded shapes, tonal buttons. */
 object Ui {
-    // Surfaces (darkest -> lightest)
-    val BG = Color.rgb(13, 16, 21)
-    val SURFACE = Color.rgb(20, 24, 31)
-    val SURFACE_HI = Color.rgb(29, 34, 43)
-    val SURFACE_TOP = Color.rgb(39, 45, 56)
-    val OUTLINE = Color.rgb(52, 59, 72)
+    /** Day (light) or night (dark) palette; set by applyTheme() before an activity builds its views. */
+    @Volatile var day = false
+    private fun dn(d: Int, n: Int) = if (day) d else n
+    // Surfaces (darkest -> lightest at night)
+    val BG get() = dn(Color.rgb(246, 248, 252), Color.rgb(13, 16, 21))
+    val SURFACE get() = dn(Color.rgb(255, 255, 255), Color.rgb(20, 24, 31))
+    val SURFACE_HI get() = dn(Color.rgb(236, 240, 247), Color.rgb(29, 34, 43))
+    val SURFACE_TOP get() = dn(Color.rgb(222, 228, 238), Color.rgb(39, 45, 56))
+    val OUTLINE get() = dn(Color.rgb(196, 203, 214), Color.rgb(52, 59, 72))
     // Content
-    val ON = Color.rgb(232, 236, 243)
-    val MUTED = Color.rgb(154, 163, 178)
+    val ON get() = dn(Color.rgb(20, 24, 31), Color.rgb(232, 236, 243))
+    val MUTED get() = dn(Color.rgb(84, 93, 108), Color.rgb(154, 163, 178))
     // Brand
-    val PRIMARY = Color.rgb(96, 165, 250)
-    val PRIMARY_C = Color.rgb(28, 54, 92)
-    val ON_PRIMARY_C = Color.rgb(214, 230, 255)
+    val PRIMARY get() = dn(Color.rgb(21, 101, 192), Color.rgb(96, 165, 250))
+    val PRIMARY_C get() = dn(Color.rgb(214, 230, 255), Color.rgb(28, 54, 92))
+    val ON_PRIMARY_C get() = dn(Color.rgb(8, 40, 90), Color.rgb(214, 230, 255))
     val FRIEND = Color.rgb(255, 79, 216)
-    val SNOW = Color.rgb(125, 211, 252)
-    val DANGER = Color.rgb(255, 138, 128)
-    val DANGER_C = Color.rgb(74, 30, 34)
+    val SNOW get() = dn(Color.rgb(2, 132, 199), Color.rgb(125, 211, 252))
+    val DANGER get() = dn(Color.rgb(186, 26, 26), Color.rgb(255, 138, 128))
+    val DANGER_C get() = dn(Color.rgb(255, 218, 214), Color.rgb(74, 30, 34))
+
+    // --- Day / Night / Auto (sunrise-sunset where you are) ---
+    fun dayMode(c: Context) = c.getSharedPreferences("ui", 0).getString("daynight", "auto") ?: "auto"
+    fun setDayMode(c: Context, m: String) = c.getSharedPreferences("ui", 0).edit().putString("daynight", m).apply()
+    fun wantDay(c: Context): Boolean = when (dayMode(c)) {
+        "day" -> true; "night" -> false
+        else -> {
+            val p = c.getSharedPreferences("ui", 0)
+            sunUp(p.getFloat("lat", 42.7f).toDouble(), p.getFloat("lon", 23.3f).toDouble(), System.currentTimeMillis())
+        }
+    }
+    /** Remember roughly where you are, for Auto. */
+    fun rememberPlace(c: Context, lat: Double, lon: Double) = c.getSharedPreferences("ui", 0).edit().putFloat("lat", lat.toFloat()).putFloat("lon", lon.toFloat()).apply()
+    /** Sun above the horizon (simple solar position, good to a few minutes). */
+    fun sunUp(lat: Double, lon: Double, ms: Long): Boolean {
+        val d = ms / 86_400_000.0 - 10_957.5                       // days since J2000
+        val g = Math.toRadians((357.529 + 0.98560028 * d) % 360); val q = (280.459 + 0.98564736 * d) % 360
+        val l = Math.toRadians(q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)); val e = Math.toRadians(23.439 - 0.00000036 * d)
+        val dec = Math.asin(Math.sin(e) * Math.sin(l))
+        val ra = Math.toDegrees(Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)))
+        val gmst = (18.697374558 + 24.06570982441908 * d) % 24
+        val ha = Math.toRadians(((gmst * 15 + lon - ra) % 360 + 360) % 360)
+        val la = Math.toRadians(lat)
+        val alt = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha))
+        return Math.toDegrees(alt) > -0.83
+    }
+    /** Call first in onCreate: picks the palette and the Material theme. */
+    fun applyTheme(a: android.app.Activity) {
+        day = wantDay(a)
+        a.setTheme(if (day) R.style.Theme_SnowSlope_Light else R.style.Theme_SnowSlope)
+        a.window.decorView.setBackgroundColor(BG)
+        androidx.core.view.WindowCompat.getInsetsController(a.window, a.window.decorView).apply { isAppearanceLightStatusBars = day; isAppearanceLightNavigationBars = day }
+    }
 
     fun weight(w: Int): Typeface =
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.create("sans-serif", Typeface.NORMAL), w, false)

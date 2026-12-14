@@ -30,6 +30,7 @@ class GraphsActivity : Activity() {
     private fun px(v: Int) = Ui.dp(this, v)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Ui.applyTheme(this)
         super.onCreate(savedInstanceState)
         Ui.edgeToEdge(this)
         val name = intent.getStringExtra("name") ?: "Resort"

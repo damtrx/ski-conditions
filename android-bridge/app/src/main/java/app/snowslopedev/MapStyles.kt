@@ -33,7 +33,13 @@ object MapStyles {
     private fun prefs(c: Context) = c.getSharedPreferences("ui", 0)
     /** Baked in by the build (CI variable MAPBOX_TOKEN); there is no token setting in the app. */
     fun token(@Suppress("UNUSED_PARAMETER") c: Context): String? = BuildConfig.MAPBOX_TOKEN.takeIf { it.startsWith("pk.") }
-    fun current(c: Context): Style = ALL.find { it.id == prefs(c).getString("map_style", "outdoors") }?.takeIf { it.mapbox == null || token(c) != null } ?: ALL[0]
+    /** The map follows night mode: a light style becomes a dark one (Mapbox dark with a token, else the OSM night filter). */
+    fun current(c: Context): Style {
+        val s = chosen(c)
+        if (Ui.day || s.id in setOf("osm-night", "dark", "nav-night", "satellite", "satellite-plain")) return s
+        return ALL.find { it.id == "dark" }?.takeIf { s.mapbox != null && token(c) != null } ?: ALL.first { it.id == "osm-night" }
+    }
+    fun chosen(c: Context): Style = ALL.find { it.id == prefs(c).getString("map_style", "outdoors") }?.takeIf { it.mapbox == null || token(c) != null } ?: ALL[0]
     fun setCurrent(c: Context, id: String) = prefs(c).edit().putString("map_style", id).apply()
 
     private class Mapbox(style: String, private val token: String) :

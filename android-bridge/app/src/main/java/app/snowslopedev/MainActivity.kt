@@ -42,8 +42,8 @@ import java.util.concurrent.Executors
 /** Piste map with you on it, which run/lift you're on, conditions, and a route to any lift. */
 class MainActivity : Activity() {
     companion object {
-        val BG = Ui.BG; val CARD = Ui.SURFACE; val TILE = Ui.SURFACE_HI
-        val MUTED = Ui.MUTED; val ACCENT = Ui.PRIMARY
+        val BG get() = Ui.BG; val CARD get() = Ui.SURFACE; val TILE get() = Ui.SURFACE_HI
+        val MUTED get() = Ui.MUTED; val ACCENT get() = Ui.PRIMARY
         @Volatile var visible = false
         private var askedName = false
     }
@@ -151,6 +151,7 @@ class MainActivity : Activity() {
     private var lastPosPost = 0L
     private var lastPosAt: Location? = null
     private var speedRun: Element? = null
+    private var lastPlaceLat = -999.0
     private lateinit var camBtn: View
     private lateinit var favBtn: android.widget.ImageView
     private lateinit var linkSwitch: com.google.android.material.materialswitch.MaterialSwitch
@@ -170,6 +171,7 @@ class MainActivity : Activity() {
     private val locListener = LocationListener { onLocation(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Ui.applyTheme(this)
         super.onCreate(savedInstanceState)
         MessageService.start(this)   // only if the always-on listener was turned on
         Push.register(this)
@@ -230,7 +232,7 @@ class MainActivity : Activity() {
         buildWxPanel()
 
         // Top bar: menu, resort (tap to change) + where you are + route, webcams
-        title = text(19f, Color.WHITE, bold = true).apply { text = "Finding you…  ▾"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        title = text(19f, Ui.ON, bold = true).apply { text = "Finding you…  ▾"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         where = text(14f, MUTED).apply { maxLines = 2 }
         routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { chooseMode() } }
         navBtn = pill("Navigate", ACCENT, R.drawable.ic_navigation) { startNav() }.apply { visibility = View.GONE }
@@ -290,7 +292,7 @@ class MainActivity : Activity() {
         }
 
         // Bottom sheet: watch link, conditions, actions
-        linkPill = text(15f, Color.WHITE, bold = true).apply { setOnClickListener { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE } }
+        linkPill = text(15f, Ui.ON, bold = true).apply { setOnClickListener { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE } }
         linkBtn = text(12f, MUTED)   // status line under the title
         linkSwitch = Ui.switch(this, linkWanted()) { on -> setLinkWanted(on) }
         linkRow = LinearLayout(this).apply {
@@ -311,7 +313,7 @@ class MainActivity : Activity() {
         val logBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; addView(logText) }
         logPanel = logBox
         val labels = listOf("LIFTS", "RUNS", "SNOW TOP/BASE", "TOP", "BASE", "NEW SNOW")
-        tiles = labels.map { text(20f, Color.WHITE, bold = true).apply { text = "–"; maxLines = 1 } to Ui.text(this, 11f, MUTED, 600).apply { text = it; letterSpacing = 0.08f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END } }
+        tiles = labels.map { text(20f, Ui.ON, bold = true).apply { text = "–"; maxLines = 1 } to Ui.text(this, 11f, MUTED, 600).apply { text = it; letterSpacing = 0.08f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END } }
         val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(0, px(10), 0, px(4))
             for (r in 0..1) addView(LinearLayout(this@MainActivity).apply {
@@ -332,7 +334,7 @@ class MainActivity : Activity() {
         fcRow = LinearLayout(this).apply { setPadding(0, px(2), 0, px(4)); visibility = View.GONE }
         hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Loading conditions…"; setPadding(px(3), px(6), 0, px(6)); setOnClickListener { refreshConditions() } }
         // Collapsible conditions: header (summary + ▾) always visible, the rest folds away
-        condSummary = text(14f, Color.WHITE, bold = true).apply { text = "Conditions"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        condSummary = text(14f, Ui.ON, bold = true).apply { text = "Conditions"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         condArrow = text(16f, MUTED).apply { gravity = Gravity.CENTER }
         val condHead = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(px(4), px(2), px(4), px(8))
@@ -476,7 +478,13 @@ class MainActivity : Activity() {
         box.addView(actionRow(R.drawable.ic_chat, "Always-on message listener", if (MessageService.enabled(this)) "On · backup if push notifications don't arrive" else "Off · push notifications are used") {
             go { MessageService.setEnabled(this, !MessageService.enabled(this)); toast(if (MessageService.enabled(this)) "Listener on" else "Listener off") }() })
         header("Map")
-        box.addView(actionRow(R.drawable.ic_layers, "Map colours", MapStyles.current(this).title) { go { pickMapStyle() }() })
+        box.addView(actionRow(R.drawable.ic_layers, "Map colours", MapStyles.chosen(this).title) { go { pickMapStyle() }() })
+        box.addView(actionRow(R.drawable.ic_eye, "Day / night", when (Ui.dayMode(this)) { "day" -> "Day (light)"; "night" -> "Night (dark)"; else -> "Auto · sunrise to sunset" }) { go {
+            Ui.menu(this, "Day / night", listOf(
+                "Day (light, for sunlight)" to { Ui.setDayMode(this, "day"); recreate() },
+                "Night (dark)" to { Ui.setDayMode(this, "night"); recreate() },
+                "Auto (sunrise to sunset)" to { Ui.setDayMode(this, "auto"); recreate() }))
+        }() })
         box.addView(actionRow(R.drawable.ic_terrain, "3D map", "Mapbox terrain, pistes and friends") { go { startActivity(Intent(this, Map3DActivity::class.java)) }() })
         box.addView(actionRow(R.drawable.ic_near_me, if (showNorth()) "Hide north arrow" else "Show north arrow", null) {
             go { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }() })
@@ -774,6 +782,7 @@ class MainActivity : Activity() {
         renderLink()
         main.removeCallbacks(ageTick); main.postDelayed(ageTick, 60_000L)
         autoLink()
+        if (Ui.wantDay(this) != Ui.day) { recreate(); return }   // Auto: sunrise / sunset passed
     }
     /** Keeps "Updated X min ago" current while the screen is open. */
     private val ageTick = object : Runnable { override fun run() { if (visible) { renderLink(); renderSync(); main.postDelayed(this, 60_000L) } } }
@@ -1156,6 +1165,7 @@ class MainActivity : Activity() {
         // keep the dot above pistes, routes and friends
         if (map.overlays.lastOrNull() !== m) { map.overlays.remove(m); map.overlays.add(m) }
         if (!centred) { map.controller.setCenter(p); centred = true }
+        if (Math.abs(l.latitude - lastPlaceLat) > 0.5) { lastPlaceLat = l.latitude; Ui.rememberPlace(this, l.latitude, l.longitude) }
         // top speed on the run you're on (GPS speed; spikes and poor fixes ignored); starts again on the next run
         val onRun = current?.takeIf { !it.isLift }
         if (onRun !== speedRun) { speedRun = onRun; Chat.topSpeed = 0; Chat.topSpeedWatch = false }
@@ -1387,8 +1397,8 @@ class MainActivity : Activity() {
                 setPadding(px(4), px(8), px(4), px(8))
                 addView(Ui.text(this@MainActivity, 11f, if (i == 0) ACCENT else if (weekend) Ui.ON else MUTED, 600).apply { text = day.uppercase(); letterSpacing = 0.06f })
                 addView(Ui.text(this@MainActivity, 15f, Ui.ON, 600).apply { text = date; setPadding(0, px(2), 0, 0) })
-                addView(text(18f, Color.WHITE).apply { text = Forecast.icon(d.code) })
-                addView(text(12f, Color.WHITE, bold = true).apply { text = d.tMax?.let { "%.0f°".format(it) } ?: "–" })
+                addView(text(18f, Ui.ON).apply { text = Forecast.icon(d.code) })
+                addView(text(12f, Ui.ON, bold = true).apply { text = d.tMax?.let { "%.0f°".format(it) } ?: "–" })
                 addView(text(11f, MUTED).apply { text = d.tMin?.let { "%.0f°".format(it) } ?: "" })
                 addView(text(11f, if (snow != null) Color.rgb(125, 211, 252) else MUTED).apply {
                     text = snow?.let { "❄ %.0f".format(it) } ?: "–" })
@@ -1535,7 +1545,7 @@ class MainActivity : Activity() {
 
     /** Map colours: a grid of preview cards; tap one to switch at once. */
     private fun pickMapStyle() {
-        val cur = MapStyles.current(this)
+        val cur = MapStyles.chosen(this)
         lateinit var dlg: android.app.Dialog
         val grid = android.widget.GridLayout(this).apply { columnCount = 2; setPadding(px(16), 0, px(16), px(20)) }
         for (st in MapStyles.available(this)) {
