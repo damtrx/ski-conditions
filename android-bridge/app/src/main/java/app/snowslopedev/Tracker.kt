@@ -42,6 +42,19 @@ object Tracker {
             p(c).edit().clear().putBoolean("on", on(c)).putBoolean("paused", paused(c)).putString("day", t).putString("hist", arr.toString()).apply()
         }
     }
+    // TEMPORARY demo (remove later): fake past days to preview the list
+    fun demoHistory(c: Context, on: Boolean) {
+        if (!on) { p(c).edit().remove("hist").apply(); return }
+        val f = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US); val cal = java.util.Calendar.getInstance()
+        val r = java.util.Random(7); val arr = org.json.JSONArray()
+        for (i in 1..7) {
+            cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+            if (i == 4) continue   // a rest day
+            val ski = 18000.0 + r.nextInt(22000); val rides = 9 + r.nextInt(14)
+            arr.put(org.json.JSONArray(listOf(f.format(cal.time), ski, rides * 1300.0, ski * 0.17, ski * 0.17, rides, 58 + r.nextInt(30), 0, 0, 0)))
+        }
+        p(c).edit().putString("hist", arr.toString()).apply()
+    }
     /** Past days, newest first: (yyyyMMdd, totals). */
     fun history(c: Context): List<Pair<String, Day>> = try {
         val a = org.json.JSONArray(p(c).getString("hist", "[]"))

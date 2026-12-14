@@ -1164,6 +1164,8 @@ class MainActivity : Activity() {
                 setPadding(px(4), px(10), px(4), px(8)); setLineSpacing(0f, 1.15f) })
             if (on) box.addView(Ui.button(this, if (Tracker.paused(this)) "Resume" else "Pause", 0) {
                 val p = !Tracker.paused(this); Tracker.setPaused(this, p); toast(if (p) "Tracking paused" else "Tracking resumed"); fill() })
+            // TEMPORARY demo: preview the 7-day list (remove later)
+            box.addView(Ui.button(this, if (hist.isEmpty()) "Show demo history" else "Clear history", 3) { Tracker.demoHistory(this, hist.isEmpty()); fill() })
             box.addView(Ui.button(this, "Reset today", 3) { Ui.confirm(this, "Reset today's totals?", "Distances, heights and lift rides go back to zero.", "Reset", danger = true) { Tracker.reset(this); fill() } })
         }
         fill()
