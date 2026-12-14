@@ -267,8 +267,27 @@ class ChatActivity : Activity() {
     }
     private fun showFullPhoto(bmp: android.graphics.Bitmap) {
         val d = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        d.setContentView(android.widget.ImageView(this).apply { setImageBitmap(bmp); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK); setOnClickListener { d.dismiss() } })
+        d.setContentView(FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(android.widget.ImageView(this@ChatActivity).apply { setImageBitmap(bmp); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; setOnClickListener { d.dismiss() } })
+            // save to the phone's gallery (Pictures/SnowSlope)
+            addView(Ui.button(this@ChatActivity, "Save", 0, R.drawable.ic_download) { savePhoto(bmp) },
+                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(px(16), px(16), px(16), px(48)) })
+        })
         d.show()
+    }
+
+    private fun savePhoto(bmp: android.graphics.Bitmap) {
+        try {
+            val v = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "SnowSlope_${System.currentTimeMillis()}.jpg")
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                if (android.os.Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SnowSlope")
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: throw Exception("no gallery")
+            contentResolver.openOutputStream(uri)?.use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+            toast("Saved to Pictures/SnowSlope")
+        } catch (e: Exception) { toast("Couldn't save: ${e.message}") }
     }
 
     /** Photo picker target: null = my photo, else a group code. */

@@ -504,6 +504,10 @@ class MainActivity : Activity() {
         box.addView(actionRow(R.drawable.ic_cam, "Webcams", if (camUrl == null) "None found for this resort" else null, camUrl != null) { go { openWebcams() }() })
         box.addView(actionRow(R.drawable.ic_web, "Resort website", null, resort != null) { go { openWebsite() }() })
         header("Friends")
+        box.addView(actionRow(R.drawable.ic_eye, if (Chat.friendsHidden(this)) "Show friends on the map" else "Hide friends on the map",
+            if (Chat.friendsHidden(this)) "Hidden on your map · they still see you if you share" else null) { go {
+                Chat.setFriendsHidden(this, !Chat.friendsHidden(this)); arrows.friends = if (Chat.friendsHidden(this)) emptyList() else friendList
+                drawFriendMarkers(); renderFriendStrip(); toast(if (Chat.friendsHidden(this)) "Friends hidden on the map" else "Friends shown on the map") }() })
         box.addView(actionRow(R.drawable.ic_near_me, "Friends on the map", friendList.size.let { if (it == 0) "Nobody sharing right now" else "$it sharing their position" }) { go { friendsSheet() }() })
         box.addView(actionRow(R.drawable.ic_chat, "Friends & chat", null) { go { startActivity(Intent(this, ChatActivity::class.java)) }() })
         if (Chat.removed(this).isNotEmpty()) box.addView(actionRow(R.drawable.ic_remove, "Removed friends", "${Chat.removed(this).size} · tap to undo") { go { removedSheet() }() })
@@ -561,6 +565,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.32 · Hide friends on the map (Settings); save chat pictures to your gallery",
         "0.4.31 · Faster when no resort is nearby (no slow online search)",
         "0.4.30 · Chat: send pictures from the gallery or the camera (+ button)",
         "0.4.29 · New friends and groups see your position right away",
@@ -1071,7 +1076,7 @@ class MainActivity : Activity() {
         val l = here
         // only friends you can't see on the map right now (the pin already shows the others)
         val bb = map.boundingBox
-        val near = if (l == null) emptyList() else Chat.nearest(friendList, l.latitude, l.longitude)
+        val near = if (l == null || Chat.friendsHidden(this)) emptyList() else Chat.nearest(friendList, l.latitude, l.longitude)
             .filter { !bb.contains(it.f.lat, it.f.lon) }.take(3)
         // fade the chips out when everyone is on screen, back in when someone leaves it
         if (near.isEmpty()) {
@@ -1165,7 +1170,7 @@ class MainActivity : Activity() {
         Chat.signIn(this) { uid ->
             if (uid == null && !Chat.testFriendOn(this)) return@signIn
             friendsRegs = Chat.listenFriends(this) { list ->
-                friendList = list; renderFriendStrip(); updateCompass(); followFriend(list); arrows.friends = list
+                friendList = list; renderFriendStrip(); updateCompass(); followFriend(list); arrows.friends = if (Chat.friendsHidden(this)) emptyList() else list
                 drawFriendMarkers()
             }
         }
@@ -1176,7 +1181,7 @@ class MainActivity : Activity() {
         if (isFinishing || isDestroyed || map.repository == null) return   // map already torn down (activity closing / rebuilt)
         friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear()
         val now = System.currentTimeMillis()
-        for (f in friendList) {
+        for (f in if (Chat.friendsHidden(this)) emptyList() else friendList) {
             if (now - f.ts > 6 * 3600_000L) continue   // older than 6 h: not on the hill any more
             friendMarkers += Marker(map).apply {
                 position = GeoPoint(f.lat, f.lon); title = f.name
