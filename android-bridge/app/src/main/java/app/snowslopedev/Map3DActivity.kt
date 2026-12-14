@@ -169,7 +169,14 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         // edge arrows for buddies off screen, like on the 2D map
         arrows = FriendArrows(this, { lat, lon, p ->
             val sc = mapView.mapboxMap.pixelForCoordinate(Point.fromLngLat(lon, lat))
-            p.x = sc.x.toInt(); p.y = sc.y.toInt()
+            if (sc.x.isNaN() || sc.y.isNaN() || (sc.x < 0 && sc.y < 0) || (sc.x == -1.0 && sc.y == -1.0)) {
+                // beyond the horizon of the tilted map: put them far off screen in their direction from the map centre
+                val c = mapView.mapboxMap.cameraState.center
+                val y = Math.sin(Math.toRadians(lon - c.longitude())) * Math.cos(Math.toRadians(lat))
+                val x = Math.cos(Math.toRadians(c.latitude())) * Math.sin(Math.toRadians(lat)) - Math.sin(Math.toRadians(c.latitude())) * Math.cos(Math.toRadians(lat)) * Math.cos(Math.toRadians(lon - c.longitude()))
+                val a = Math.atan2(y, x) - Math.toRadians(mapView.mapboxMap.cameraState.bearing)
+                p.x = (mapView.width / 2 + Math.sin(a) * 100_000).toInt(); p.y = (mapView.height / 2 - Math.cos(a) * 100_000).toInt()
+            } else { p.x = sc.x.toInt(); p.y = sc.y.toInt() }
         }, { val c = mapView.mapboxMap.cameraState.center; org.osmdroid.util.GeoPoint(c.latitude(), c.longitude()) }) { f -> personCard(f) }
             .apply { insetTop = 90 * resources.displayMetrics.density; insetBottom = 24 * resources.displayMetrics.density }
         (mapView.parent as? android.view.ViewGroup)?.addView(arrows, (mapView.parent as android.view.ViewGroup).indexOfChild(mapView) + 1,
