@@ -67,7 +67,7 @@ object Chat {
     private fun addGroup(ctx: Context, c: String, name: String?) {
         saveCodes(ctx, codes(ctx) + c); open(ctx, c)
         if (name != null) prefs(ctx).edit().putString("gname_$c", name).apply()
-        syncMyGroups(ctx)
+        syncMyGroups(ctx); shareNow(ctx)
     }
 
     fun myName(ctx: Context): String = prefs(ctx).getString("name", null) ?: "Skier"
@@ -432,7 +432,7 @@ object Chat {
     /** From a push or the group listener: you were added by a moderator / removed. */
     fun addedToGroup(ctx: Context, c: String, name: String) {
         if (c in codes(ctx)) return
-        saveCodes(ctx, codes(ctx) + c); if (name.isNotBlank()) prefs(ctx).edit().putString("gname_$c", name).apply(); syncMyGroups(ctx)
+        saveCodes(ctx, codes(ctx) + c); if (name.isNotBlank()) prefs(ctx).edit().putString("gname_$c", name).apply(); syncMyGroups(ctx); shareNow(ctx)
     }
     fun removedFromGroup(ctx: Context, c: String) {
         prefs(ctx).edit().putLong("left_$c", System.currentTimeMillis()).apply()
@@ -484,6 +484,15 @@ object Chat {
         val a = dmAccepted(ctx, c) ?: return
         if (me !in a || peer !in a || dmDeclined(ctx, c) || p.getBoolean("dmshare_$c", false)) return
         p.edit().putBoolean("dmshare_$c", true).putBoolean("hide_$c", false).putBoolean("dmsharetip_$c", true).apply()
+        shareNow(ctx)   // new friend: they see you right away, not at the next scheduled update
+    }
+    /** Send my last known position now (new group or friend), so the first position doesn't wait for the next timed update. */
+    fun shareNow(ctx: Context) {
+        if (ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+        val l = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER)
+            .mapNotNull { try { lm.getLastKnownLocation(it) } catch (e: SecurityException) { null } }.maxByOrNull { it.time } ?: return
+        postPosition(ctx, l.latitude, l.longitude, "", myStatus(ctx))
     }
     /** Shows the queued "you're now sharing your location with …" sheets (one per chat, once). */
     fun showShareTips(a: android.app.Activity) {

@@ -561,6 +561,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.29 · New friends and groups see your position right away",
         "0.4.28 · Chat: links open in your browser, with a preview card",
         "0.4.27 · Weather: 14-day forecast and graphs in one place (bottom bar)",
         "0.4.26 · Friends on the map: each friend's status",
@@ -1756,7 +1757,7 @@ class MainActivity : Activity() {
         Chat.signIn(this) { uid ->
             if (uid == null) return@signIn
             if (lastToastTs == 0L) lastToastTs = System.currentTimeMillis()
-            msgRegs = listOfNotNull(Chat.listenDms(this) { listenChat() }) + Chat.listenAllMessages(this) { code, msgs ->
+            msgRegs = listOfNotNull(Chat.listenDms(this) { listenChat(); showFriends() }) + Chat.listenAllMessages(this) { code, msgs ->
                 val seen = Chat.seenTs(this, code)
                 unreadBy[code] = msgs.count { it.uid != uid && it.ts > seen }
                 val unread = unreadBy.values.sum()
