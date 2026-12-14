@@ -1,6 +1,6 @@
 {
   "name": "Ski Conditions",
-  "version": "3.0",
+  "version": "3.1",
   "author": "Master",
   "description": "Where you are, route to a lift and your friend, from the SnowSlope-DEV phone app.",
   "type": "device",
@@ -9,6 +9,23 @@
   "template": [
     {
       "name": "t.html"
+    }
+  ],
+  "in": [
+    {
+      "name": "dist",
+      "source": "/Activity/Current/Distance",
+      "type": "subscribe"
+    },
+    {
+      "name": "asc",
+      "source": "/Fusion/Altitude/Ascent",
+      "type": "subscribe"
+    },
+    {
+      "name": "desc",
+      "source": "/Fusion/Altitude/Descent",
+      "type": "subscribe"
     }
   ],
   "out": [

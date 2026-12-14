@@ -60,7 +60,7 @@ class BridgeService : Service() {
         /** Runs the service only when the watch link or background sharing needs it (restarts it if the link setting changed). */
         fun sync(ctx: Context) {
             val gps = ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            val want = gps && (linkWanted(ctx) || shareWanted(ctx))
+            val want = gps && (linkWanted(ctx) || shareWanted(ctx) || Tracker.on(ctx))
             when {
                 !want -> if (running) stop(ctx)
                 !running -> start(ctx)
@@ -93,7 +93,17 @@ class BridgeService : Service() {
     private var startedAt = 0L
 
     private var slowGps = false
-    private val locListener = LocationListener { loc -> here = loc; refresh(); adaptGps(); share(loc) }
+    private val locListener = LocationListener { loc -> here = loc; refresh(); adaptGps(); share(loc); track(loc) }
+    @Volatile private var trackMap: ResortMap? = null
+    private var trackEl: Element? = null
+    private fun track(l: Location) {
+        if (!Tracker.on(this)) return
+        val m = trackMap
+        trackEl = if (m != null && !slowGps) SkiData.locate(m, l.latitude, l.longitude, trackEl) else null
+        Tracker.onFix(this, l, trackEl)
+    }
+    /** Restart GPS at the rate tracking needs (called when it's switched on or off). */
+    fun retrack() { main.post { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); startLocation(); if (!Tracker.on(this)) Tracker.stopBaro() } }
     /** Watch "Meet me here": meeting point at your GPS position in the groups you moderate, a 📍 message in the others. */
     private var meetAt = 0L
     private fun meetMeHere() {
@@ -164,13 +174,17 @@ class BridgeService : Service() {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "SnowSlope-DEV", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(MSG_CHANNEL, "Chat messages", NotificationManager.IMPORTANCE_HIGH))
         linkOn = linkWanted(this)
-        val n = notification(if (linkOn) "Starting" else "Sharing your location with friends")
+        val n = notification(if (linkOn) "Starting" else if (shareWanted(this)) "Sharing your location with friends" else "Tracking your ski day")
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, n, if (linkOn) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         } else startForeground(1, n)
         ble = BleServer(this) { s -> bleState = s; publish() }
         ble.onSubscribed = { sendNow() }
-        ble.onWrite = { v -> if (v[0].toInt() == 13) meetMeHere() }
+        ble.onWrite = { v -> when (v[0].toInt()) {
+            13 -> meetMeHere()
+            14 -> if (v.size >= 7) Tracker.onWatch(this, ((v[1].toInt() and 255) or ((v[2].toInt() and 255) shl 8)) * 10,
+                (v[3].toInt() and 255) or ((v[4].toInt() and 255) shl 8), (v[5].toInt() and 255) or ((v[6].toInt() and 255) shl 8))
+        } }
         if (linkOn) ble.start() else bleState = "Off"
         startLocation()
         main.post(tick)
@@ -194,6 +208,7 @@ class BridgeService : Service() {
                 if (lm.isProviderEnabled(p)) {
                     // Battery: full rate only near a resort; far away (home, on the road) once a minute / 250 m
                     if (slowGps) lm.requestLocationUpdates(p, 60_000L, 250f, locListener, Looper.getMainLooper())
+                    else if (Tracker.on(this)) lm.requestLocationUpdates(p, 3_000L, 0f, locListener, Looper.getMainLooper())   // ski-day tracking
                     else lm.requestLocationUpdates(p, 5_000L, 10f, locListener, Looper.getMainLooper())
                     lm.getLastKnownLocation(p)?.let { if (here == null) here = it }
                 }
@@ -221,6 +236,7 @@ class BridgeService : Service() {
                     else if (info?.resort != r) {
                         val m = SkiData.load(this, r)
                         info = if (m != null) infoFromMap(m) else null; weatherAt = 0; statusAt = 0
+                        trackMap = m
                     }
                 }
                 val i = info
@@ -332,7 +348,7 @@ class BridgeService : Service() {
         snap = Snap(bleState, ble.watchCount() > 0, c, lastError, here != null)
         listener?.invoke(lastText)
         getSystemService(NotificationManager::class.java).notify(1, notification(
-            if (!linkOn) "Sharing your location with friends" + (c?.let { " · ${it.info.resort.name}" } ?: "")
+            if (!linkOn) (if (shareWanted(this)) "Sharing your location with friends" else "Tracking your ski day") + (c?.let { " · ${it.info.resort.name}" } ?: "")
             else (c?.let { "${it.info.resort.name}: watch $bleState" } ?: "Watch $bleState")))
     }
 

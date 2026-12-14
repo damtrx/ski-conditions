@@ -405,6 +405,7 @@ class MainActivity : Activity() {
             addView(navBtn(R.drawable.ic_people, "Friends") { friendsSheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chat, "Chat", chatBadge, main = true) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chart, "Graphs") { openForecast(graphs = true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_track, "My day") { daySheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
         setExpanded(expanded())
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
@@ -1037,6 +1038,48 @@ class MainActivity : Activity() {
     }
 
     /** Tap a person on the map: who, status, how fresh, and a private message. */
+    /** Ski day: tracking on/off (off by default: it keeps GPS fast) and today's totals. */
+    private fun daySheet() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(16), 0, px(16), px(16)) }
+        lateinit var dlg: android.app.Dialog
+        fun km(m: Double) = if (m >= 1000) "%.1f km".format(m / 1000) else "${m.toInt()} m"
+        fun fill() {
+            box.removeAllViews()
+            val on = Tracker.on(this)
+            box.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 20f); setPadding(px(16), px(10), px(12), px(10))
+                addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL
+                    addView(Ui.text(this@MainActivity, 15f, Ui.ON, 600).apply { text = "Track my ski day" })
+                    addView(Ui.text(this@MainActivity, 12f, MUTED).apply { text = if (on) "On · GPS every 3 s at the resort (uses more battery)" else "Off · saves battery" })
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(Ui.switch(this@MainActivity, on) { v ->
+                    Tracker.setOn(this@MainActivity, v); BridgeService.sync(this@MainActivity); BridgeService.instance?.retrack()
+                    toast(if (v) "Tracking your ski day" else "Tracking off"); fill()
+                })
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(12) })
+            val d = Tracker.day(this)
+            fun tile(v: String, l: String) = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; background = round(Ui.SURFACE_HI, 20f); setPadding(px(12), px(10), px(12), px(10))
+                addView(Ui.text(this@MainActivity, 11f, MUTED, 600).apply { text = l; letterSpacing = 0.08f })
+                addView(Ui.text(this@MainActivity, 20f, Ui.ON, 700).apply { text = v })
+            }
+            val rows = listOf(listOf(km(d.skiM) to "SKIED", "${d.downM.toInt()} m" to "DOWN"),
+                listOf(km(d.liftM) to "ON LIFTS", "${d.upM.toInt()} m" to "UP BY LIFT"),
+                listOf("${d.rides}" to "LIFT RIDES", (if (d.maxKmh > 0) "${d.maxKmh} km/h" else "–") to "TOP SPEED"))
+            for (r in rows) box.addView(LinearLayout(this).apply {
+                for ((v, l) in r) addView(tile(v, l), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
+            })
+            if (d.wAt > 0) box.addView(Ui.text(this, 13f, Ui.ON).apply {
+                text = "⌚ Watch exercise: ${km(d.wDistM.toDouble())} · ↑ ${d.wUpM} m · ↓ ${d.wDownM} m"; setPadding(px(4), px(12), px(4), 0) })
+            box.addView(Ui.text(this, 12f, MUTED).apply {
+                text = "Today only, starts again at midnight. Height from the phone's barometer when it has one. The watch adds its own totals while an exercise is recording."
+                setPadding(px(4), px(10), px(4), px(8)); setLineSpacing(0f, 1.15f) })
+            box.addView(Ui.button(this, "Reset today", 3) { Ui.confirm(this, "Reset today's totals?", "Distances, heights and lift rides go back to zero.", "Reset", danger = true) { Tracker.reset(this); fill() } })
+        }
+        fill()
+        dlg = Ui.sheet(this, "My ski day", android.widget.ScrollView(this).apply { addView(box) }); dlg.show()
+    }
+
     // --- landscape: only the map and the buddies; tapping a buddy goes back to portrait with all controls ---
     private val chrome = ArrayList<View>()
     private var portraitWait: android.view.OrientationEventListener? = null

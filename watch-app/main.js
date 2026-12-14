@@ -9,7 +9,7 @@
  * 10  COURSE [10, friend course deg/2 or 255]
  * 11  WHERE  [11, "NAME|KIND"]
  * 12  MEET   [12, dist lo, hi (65535 none), bearing/2, group name]  group meeting point
- * Watch -> phone: [13] "Meet me here" (Up button).
+ * Watch -> phone: [13] "Meet me here" (Up button); every 30 s [14, dist/10 lo, hi, ascent lo, hi, descent lo, hi] (exercise totals, m).
  * BLE events: 100 connected, 101 dropped, 106 data, 107 registered, 109 notify on, 110 notify failed, 112 connect failed.
  */
 var state = 0, reg = 0, conn, ext, conOn = 0, tick = 0, downAt = -1, retryAt = 0, WAIT = 99;
@@ -76,6 +76,8 @@ function evaluate(input, output) {
   tick++;
   left = 5;
   try { paint(); } catch (e) { err = 'UI ' + e; }
+  if (conOn && tick % 30 === 15) { try { var a = Math.round((input.dist || 0) / 10), b = Math.round(input.asc || 0), c = Math.round(input.desc || 0);
+    appConn.writeChar(conn, 1, [14, a & 255, (a >> 8) & 255, b & 255, (b >> 8) & 255, c & 255, (c >> 8) & 255]); } catch (e) { } }
   if (meetReq && conOn) { meetReq = 0; try { appConn.writeChar(conn, 1, [13]); msg = 'MEET ME HERE: SENDING'; } catch (e) { msg = 'MEET FAILED'; } msgUntil = tick + 8; }
   switch (state) {
     case 0: loadExt(1); conn = ext(ble); ext = undefined; state = WAIT; break;

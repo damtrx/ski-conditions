@@ -1,0 +1,89 @@
+package app.snowslopedev
+
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.Location
+
+/**
+ * Ski day totals (off by default, it keeps GPS fast): km skied and on lifts, metres down and up, lift rides, top speed.
+ * Fed by the background service. Height comes from the barometer when the phone has one (GPS height is jumpy).
+ * When the watch is linked and recording an exercise, its own totals (packet 14) are shown as well.
+ */
+object Tracker {
+    private fun p(c: Context) = c.getSharedPreferences("track", Context.MODE_PRIVATE)
+    fun on(c: Context) = p(c).getBoolean("on", false)
+    fun setOn(c: Context, v: Boolean) { p(c).edit().putBoolean("on", v).apply(); if (!v) stopBaro() }
+
+    data class Day(val skiM: Double, val liftM: Double, val downM: Double, val upM: Double, val rides: Int, val maxKmh: Int,
+                   val wDistM: Int, val wUpM: Int, val wDownM: Int, val wAt: Long)
+    private fun today() = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+    private fun roll(c: Context) {
+        val t = today()
+        if (p(c).getString("day", "") != t) p(c).edit().clear().putBoolean("on", on(c)).putString("day", t).apply()
+    }
+    fun day(c: Context): Day { roll(c); val s = p(c)
+        return Day(s.getFloat("ski", 0f).toDouble(), s.getFloat("lift", 0f).toDouble(), s.getFloat("down", 0f).toDouble(), s.getFloat("up", 0f).toDouble(),
+            s.getInt("rides", 0), s.getInt("vmax", 0), s.getInt("wd", 0), s.getInt("wu", 0), s.getInt("wdn", 0), s.getLong("wat", 0L)) }
+    fun reset(c: Context) { p(c).edit().clear().putBoolean("on", on(c)).putString("day", today()).apply(); last = null; refAlt = Double.NaN }
+
+    // --- barometer height ---
+    @Volatile private var baroAlt = Double.NaN
+    private var sm: SensorManager? = null
+    private val baro = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) { val a = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, e.values[0]).toDouble()
+            baroAlt = if (baroAlt.isNaN()) a else baroAlt * 0.8 + a * 0.2 }
+        override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+    }
+    fun startBaro(c: Context) {
+        if (sm != null) return
+        val m = c.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val s = m.getDefaultSensor(Sensor.TYPE_PRESSURE) ?: return
+        sm = m; m.registerListener(baro, s, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+    fun stopBaro() { sm?.unregisterListener(baro); sm = null; baroAlt = Double.NaN }
+
+    private var last: Location? = null
+    private var refAlt = Double.NaN
+    private var lastEl: Element? = null
+
+    /** One GPS fix; `el` = run or lift you are on (null = off piste / not at a resort). */
+    fun onFix(c: Context, l: Location, el: Element?) {
+        if (!on(c)) return
+        roll(c); startBaro(c)
+        val s = p(c); val e = s.edit()
+        val prev = last
+        if (l.accuracy <= 30f) {
+            if (prev != null) {
+                val d = prev.distanceTo(l).toDouble()
+                val dt = (l.time - prev.time) / 1000.0
+                if (d in 2.0..400.0 && dt in 0.5..120.0 && d / dt < 45) {   // < 160 km/h: no GPS jumps
+                    if (el?.isLift == true) e.putFloat("lift", (s.getFloat("lift", 0f) + d).toFloat())
+                    else if (d / dt > 1.5) e.putFloat("ski", (s.getFloat("ski", 0f) + d).toFloat())   // moving, not standing in a queue
+                }
+            }
+            last = l
+        }
+        // height: 6 m steps so noise doesn't add up; up on a lift = lift metres, down = skied metres
+        val alt = if (!baroAlt.isNaN()) baroAlt else if (l.hasAltitude() && l.vAcc() < 20) l.altitude else Double.NaN
+        if (!alt.isNaN()) {
+            if (refAlt.isNaN()) refAlt = alt
+            if (alt - refAlt > 6) { if (el?.isLift == true) e.putFloat("up", (s.getFloat("up", 0f) + (alt - refAlt)).toFloat()); refAlt = alt }
+            else if (refAlt - alt > 6) { if (el?.isLift != true) e.putFloat("down", (s.getFloat("down", 0f) + (refAlt - alt)).toFloat()); refAlt = alt }
+        }
+        if (el != null && el !== lastEl && el.isLift) e.putInt("rides", s.getInt("rides", 0) + 1)
+        if (el != null) lastEl = el
+        if (el?.isLift == false && l.hasSpeed() && l.accuracy < 25f) {
+            val v = (l.speed * 3.6f).toInt(); if (v in (s.getInt("vmax", 0) + 1)..140) e.putInt("vmax", v)
+        }
+        e.apply()
+    }
+    private fun Location.vAcc(): Float = if (android.os.Build.VERSION.SDK_INT >= 26 && hasVerticalAccuracy()) verticalAccuracyMeters else 99f
+
+    /** Watch exercise totals (packet 14). */
+    fun onWatch(c: Context, distM: Int, upM: Int, downM: Int) {
+        roll(c); p(c).edit().putInt("wd", distM).putInt("wu", upM).putInt("wdn", downM).putLong("wat", System.currentTimeMillis()).apply()
+    }
+}
