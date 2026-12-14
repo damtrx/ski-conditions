@@ -2271,9 +2271,11 @@ class MainActivity : Activity() {
         navArrow = text(40f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER; minWidth = px(56) }
         navDist = text(26f, Color.WHITE, bold = true)
         navText = text(16f, Color.WHITE).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-        navRest = text(13f, MUTED)
+        navRest = text(13f, Color.WHITE)   // banner is dark green in day and night: white reads in both
         navVoice = text(20f, Color.WHITE).apply { setPadding(px(10), px(6), px(10), px(6)); setOnClickListener { Nav.setVoice(this@MainActivity, !Nav.voiceOn(this@MainActivity)); renderVoice() } }
-        val exit = pill("Exit", Ui.DANGER, R.drawable.ic_close) { stopNav(true) }
+        val exit = Ui.button(this, "Exit", 0, R.drawable.ic_close) { stopNav(true) }.apply {
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.BLACK); setTextColor(Color.WHITE)
+            iconTint = android.content.res.ColorStateList.valueOf(Color.WHITE) }
         navBanner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = round(Color.rgb(20, 83, 45), 24f); elevation = px(8).toFloat()
             setPadding(px(14), px(12), px(12), px(10)); visibility = View.GONE
