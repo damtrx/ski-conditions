@@ -62,7 +62,13 @@ object Chat {
     fun code(ctx: Context): String? = prefs(ctx).getString("code", null)?.takeIf { it in codes(ctx) } ?: codes(ctx).firstOrNull()
     fun open(ctx: Context, c: String) = prefs(ctx).edit().putString("code", c).apply()
     fun visible(ctx: Context, c: String) = !prefs(ctx).getBoolean("hide_$c", false)
-    fun setVisible(ctx: Context, c: String, on: Boolean) = prefs(ctx).edit().putBoolean("hide_$c", !on).apply()
+    /** Group eye. Showing a group also shows its members that were hidden one by one (the last eye you tapped wins). */
+    fun setVisible(ctx: Context, c: String, on: Boolean) {
+        prefs(ctx).edit().putBoolean("hide_$c", !on).apply()
+        if (on) db().collection("groups").document(c).get().addOnSuccessListener { d ->
+            (d.get("members") as? List<*>)?.filterIsInstance<String>()?.forEach { setPersonHidden(ctx, it, false) }
+        }
+    }
     fun visibleCodes(ctx: Context) = codes(ctx).filter { visible(ctx, it) }
     fun cachedName(ctx: Context, c: String) = prefs(ctx).getString("gname_$c", null) ?: "Group $c"
     private fun addGroup(ctx: Context, c: String, name: String?) {

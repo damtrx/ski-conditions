@@ -565,6 +565,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.44 · Showing a group on the map also shows its members you had hidden",
         "0.4.43 · New send arrow and round save button for photos and videos",
         "0.4.42 · Camera: check your photo or video first, Retake or Send",
         "0.4.41 · Friends: eye button hides or shows one person on your map",
