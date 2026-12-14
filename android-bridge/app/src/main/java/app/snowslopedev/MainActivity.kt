@@ -671,7 +671,7 @@ class MainActivity : Activity() {
         Ui.ask(this, "📍 I'm here", "Friends see you at the pin instead of your GPS position for 30 minutes.", "Share", content = f) {
             pinMode(false)
             if (!Chat.hasName(this)) { Chat.needName(this); return@ask true }
-            Chat.signIn(this) { uid -> if (uid != null) Chat.postManual(this, c.latitude, c.longitude, f.text.toString().trim()) }
+            Chat.signIn(this) { uid -> if (uid != null) Chat.postManual(this, c.latitude, c.longitude, f.text.toString().trim().ifBlank { autoName(c.latitude, c.longitude, "I'm here") }) }
             toast(if (online()) "Friends now see you at the pin" else "Saved · it goes out when there's signal"); renderSync(); true
         }
     }
@@ -696,6 +696,13 @@ class MainActivity : Activity() {
         val t = Chat.posSentAt(this)
         val m = if (t == 0L) -1L else (System.currentTimeMillis() - t) / 60_000L
         syncBtn.text = "⟳\n" + when { m < 0 -> "–"; !online() -> "off"; m < 1 -> "now"; m < 60 -> "${m}m"; else -> "${m / 60}h" }
+    }
+
+    /** Name for a pin left without one: the run or lift it's on ("At Banderitsa 1"), else "Meet 14:20". */
+    private fun autoName(lat: Double, lon: Double, what: String): String {
+        val e = resort?.let { SkiData.locate(it, lat, lon, null, 150.0) }
+        if (e != null && e.name.isNotBlank()) return (if (e.isLift) "At lift " else "At run ") + e.name.trim()
+        return what + " " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
     }
 
     /** All meeting points in one list: look, route, or remove one by one (moderators of that group). */
@@ -729,14 +736,14 @@ class MainActivity : Activity() {
     /** Long-press on the map: pick the group (moderators only) and an optional note. */
     private fun meetSheet(p: GeoPoint) {
         val groups = Chat.codes(this).filter { Chat.dmPeer(this, it) == null }
-        if (groups.isEmpty()) return
+        if (groups.isEmpty()) { toast("Meeting points are for groups: create or join one in Chat"); return }
         val only = pickMeetFor?.takeIf { it in groups }
         fun ask(c: String) {
             val f = Ui.field(this, "Note (optional), e.g. Lunch at the hut")
             Ui.ask(this, "📍 Meet here · ${Chat.cachedName(this, c)}", "Everyone in the group gets a notification and can get a route to it.", "Set", content = f,
                 onCancel = { pickMeetFor = null }) {
                 pickMeetFor = null
-                Chat.setMeet(this, c, p.latitude, p.longitude, f.text.toString().trim()) { err ->
+                Chat.setMeet(this, c, p.latitude, p.longitude, f.text.toString().trim().ifBlank { autoName(p.latitude, p.longitude, "Meet") }) { err ->
                     toast(if (err == null) "Meeting point set. Everyone gets a notification." else if (err.contains("PERMISSION")) "Only the group's moderators can set the meeting point" else "Couldn't set it: $err")
                 }; true
             }
