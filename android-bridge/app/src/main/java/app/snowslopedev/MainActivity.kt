@@ -417,7 +417,7 @@ class MainActivity : Activity() {
             addView(navBtn(R.drawable.ic_pin, "Pin") { pinMode(true) }.apply { setOnLongClickListener { meetsSheet(); true } }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))   // hold = meeting points
             addView(navBtn(R.drawable.ic_people, "Friends") { friendsSheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chat, "Chat", chatBadge, main = true) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn(R.drawable.ic_chart, "Graphs") { openForecast(graphs = true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_cloud, "Weather") { openForecast() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(if (Chat.snowboard(this@MainActivity)) R.drawable.ic_snowboard else R.drawable.ic_track, "My day") { daySheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
         setExpanded(expanded())
@@ -500,7 +500,7 @@ class MainActivity : Activity() {
         box.addView(actionRow(R.drawable.ic_search, "Ski resorts", resort?.resort?.name?.let { "Now: $it" }) { go { pickResort() }() })
         box.addView(actionRow(R.drawable.ic_route, "Route to a lift or run", null, resort != null) { go { pickLift() }() })
         if (target != null) box.addView(actionRow(R.drawable.ic_remove, "Clear route", target?.name, tint = Ui.DANGER) { go { clearTarget() }() })
-        box.addView(actionRow(R.drawable.ic_snow, "14-day snow forecast", null) { go { openForecast() }() })
+        box.addView(actionRow(R.drawable.ic_cloud, "Weather", "14-day forecast and graphs") { go { openForecast() }() })
         box.addView(actionRow(R.drawable.ic_cam, "Webcams", if (camUrl == null) "None found for this resort" else null, camUrl != null) { go { openWebcams() }() })
         box.addView(actionRow(R.drawable.ic_web, "Resort website", null, resort != null) { go { openWebsite() }() })
         header("Friends")
@@ -561,6 +561,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.27 · Weather: 14-day forecast and graphs in one place (bottom bar)",
         "0.4.26 · Friends on the map: each friend's status",
         "0.4.25 · Exit explains what stops (watch link, sharing, day tracking)",
         "0.4.24 · Settings: Mute notifications for all chats; clearer About and update icons",

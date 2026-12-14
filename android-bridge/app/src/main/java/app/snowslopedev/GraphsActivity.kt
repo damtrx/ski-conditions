@@ -41,14 +41,14 @@ class GraphsActivity : Activity() {
 
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(4), px(12), px(24)) }
         status = Ui.text(this, 14f, Ui.MUTED).apply { text = "Loading 14 days…"; setPadding(px(8), px(12), px(8), px(12)) }
-        col.addView(status)
+        col.addView(Ui.weatherTabs(this, true)); col.addView(status)
         val bar = LinearLayout(this).apply {
             gravity = android.view.Gravity.CENTER_VERTICAL; setBackgroundColor(Ui.SURFACE); setPadding(px(4), px(10), px(8), px(10))
             Ui.insets(this, top = true, bottom = false)
             addView(Ui.iconButton(this@GraphsActivity, R.drawable.ic_back) { finish() })
             addView(LinearLayout(this@GraphsActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(Ui.text(this@GraphsActivity, 18f, Ui.ON, 600).apply { text = "Graphs · $name" })
+                addView(Ui.text(this@GraphsActivity, 18f, Ui.ON, 600).apply { text = "Weather · $name" })
                 addView(Ui.text(this@GraphsActivity, 12f, Ui.MUTED).apply {
                     text = "Next 14 days" + (if (tEle != null && bEle != null) " · top ${tEle.roundToInt()} m, base ${bEle.roundToInt()} m" else "")
                 })

@@ -62,6 +62,7 @@ class ForecastActivity : Activity() {
 
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(12), px(12), px(24)) }
         list.addView(text(22f, Ui.ON, true).apply { text = name })
+        list.addView(Ui.weatherTabs(this, false))
         list.addView(text(12f, MainActivity.MUTED).apply { text = "14-day snow forecast by elevation · Open-Meteo"; setPadding(0, px(2), 0, px(10)) })
         status = text(14f, MainActivity.MUTED).apply { text = "Loading…" }
         list.addView(status)

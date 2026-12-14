@@ -182,6 +182,20 @@ object Ui {
      * Modal bottom sheet (Material 3): rounded top, drag handle, title, then [content].
      * Returns the dialog; [tall] = 85 % of the screen (lists), else wraps its content.
      */
+    /** Weather screen tabs: 14 days (table) | Graphs; switching keeps the same resort extras. */
+    fun weatherTabs(a: android.app.Activity, graphs: Boolean): View = android.widget.LinearLayout(a).apply {
+        setPadding(0, dp(a, 4), 0, dp(a, 8))
+        for ((i, t) in listOf("📅  14 days", "📈  Graphs").withIndex()) addView(text(a, 14f, ON, 600).apply {
+            val on = (i == 1) == graphs
+            text = t; gravity = Gravity.CENTER; setPadding(dp(a, 16), dp(a, 8), dp(a, 16), dp(a, 8))
+            background = shape(a, if (on) PRIMARY_C else SURFACE_HI, 18); setTextColor(if (on) ON_PRIMARY_C else ON)
+            if (!on) setOnClickListener {
+                a.startActivity(android.content.Intent(a, if (graphs) ForecastActivity::class.java else GraphsActivity::class.java).putExtras(a.intent))
+                a.finish(); @Suppress("DEPRECATION") a.overridePendingTransition(0, 0)
+            }
+        }, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { if (i == 0) marginEnd = dp(a, 8) })
+    }
+
     fun sheet(a: android.app.Activity, title: String, content: View, tall: Boolean = false, onSearch: ((String) -> Unit)? = null): android.app.Dialog {
         val d = com.google.android.material.bottomsheet.BottomSheetDialog(a)
         val box = android.widget.LinearLayout(a).apply {
