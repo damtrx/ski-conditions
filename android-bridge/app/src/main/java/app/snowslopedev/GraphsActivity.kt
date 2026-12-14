@@ -349,7 +349,7 @@ class Chart(c: Context, private val times: List<String>, private val nowIdx: Int
         val bh = lh * (rows.size + 1) + pad * 1.4f
         var bx = if (x + 8 * d + bw < width) x + 8 * d else x - 8 * d - bw
         bx = bx.coerceIn(0f, max(0f, width - bw)); val by = top
-        p.style = Paint.Style.FILL; p.color = Color.argb(235, 39, 45, 56)
+        p.style = Paint.Style.FILL; p.color = (Ui.SURFACE_TOP and 0x00FFFFFF) or (0xF0 shl 24)
         cv.drawRoundRect(bx, by, bx + bw, by + bh, 10 * d, 10 * d, p)
         var ty = by + pad + 10 * d
         cv.drawText(head, bx + pad, ty, hp)
