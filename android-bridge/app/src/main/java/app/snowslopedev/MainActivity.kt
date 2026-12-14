@@ -528,20 +528,36 @@ class MainActivity : Activity() {
             renderLink()
         } as LinearLayout).apply { addView(sw) })
         if (linkWanted()) box.addView(actionRow(R.drawable.ic_more, "Watch link log", null) { go { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }() })
-        box.addView(actionRow(R.drawable.ic_share, "Check for updates", "Installed: $ver") { go { Updater.check(this, manual = true) }() })
-        box.addView(actionRow(R.drawable.ic_eye, "About SnowSlope-DEV", null) { go { showAbout(ver) }() })
+        box.addView(actionRow(R.drawable.ic_eye, "About", "Version $ver · what's new · updates") { go { showAbout(ver) }() })
         box.addView(actionRow(R.drawable.ic_back, "Exit", "Close the app and stop the watch link", tint = Ui.DANGER) { go { confirmExit() }() })
         dlg = Ui.sheet(this, "Settings", android.widget.ScrollView(this).apply { addView(box) }, tall = true); dlg.show()
     }
 
     private fun showAbout(ver: String?) {
-        val t = Ui.text(this, 14f, Ui.MUTED).apply {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), 0, px(24), px(24)) }
+        lateinit var dlg: android.app.Dialog
+        box.addView(Ui.button(this, "Check for updates", 0, R.drawable.ic_share) { dlg.dismiss(); Updater.check(this, manual = true) },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = px(16) })
+        box.addView(Ui.text(this, 13f, MUTED, 600).apply { text = "WHAT'S NEW"; letterSpacing = 0.08f; setPadding(0, 0, 0, px(6)) })
+        box.addView(Ui.text(this, 14f, Ui.ON).apply { text = WHATS_NEW.joinToString("\n") { "• $it" }; setLineSpacing(0f, 1.3f) })
+        box.addView(Ui.text(this, 13f, MUTED).apply {
             text = "Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap, © Mapbox. Weather: Open-Meteo. " +
                 "Lift status: the resorts' own sites, LiftRadar (liftradar.eu, CC BY 4.0), Liftie and skiresort.info. Webcams: skiresort.info."
-            setLineSpacing(0f, 1.25f); setPadding(px(24), 0, px(24), px(24))
-        }
-        Ui.sheet(this, "SnowSlope-DEV $ver", t).show()
+            setLineSpacing(0f, 1.25f); setPadding(0, px(18), 0, 0)
+        })
+        dlg = Ui.sheet(this, "SnowSlope-DEV $ver", androidx.core.widget.NestedScrollView(this).apply { addView(box) }); dlg.show()
     }
+    /** Latest updates, newest first (keep it short; update with each release). */
+    private val WHATS_NEW = listOf(
+        "My snow day: 7-day history, tap a day for top runs and time on slopes / lifts",
+        "Track my snow day with pause and autopause",
+        "14-day forecast as a sideways table: AM / PM / night, wind, feels-like, freezing level",
+        "3D map: open / closed runs and lifts, falling snow",
+        "Big resorts load gradually (no more freezing)",
+        "Top / bottom height on every run and lift",
+        "Search in the Lifts and Slopes lists",
+        "Pins list: hold Pin, remove one by one; I'm here pin shown on your map",
+        "Day / night theme, snowboarder icon for boarders")
 
     /** Camera button + map marker when the resort has a webcam page. */
     private fun findWebcams(m: ResortMap) {
