@@ -1373,7 +1373,7 @@ class MainActivity : Activity() {
         c.drawText(name.take(1).uppercase(), n / 2f, n / 2f - (tp.descent() + tp.ascent()) / 2, tp)
         return b
     }
-    override fun onDestroy() { Nav.stopVoice(); main.removeCallbacks(minuteTick); (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { netCb?.let { try { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } catch (_: Exception) {} }; Nav.stopVoice(); main.removeCallbacks(minuteTick); (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
 
     /** Battery: the compass only runs while something uses it (map turning with you, or friend arrows). */
     private fun updateCompass() {
@@ -2473,10 +2473,32 @@ class MainActivity : Activity() {
                 approachBusy = false
                 if (target !== t) return@post
                 approach = leg
-                if (leg == null) toast("No ${if (m == "car") "road" else "path"} route found; showing the direct line")
+                if (leg == null && !online()) noNetRoute(t)
+                else if (leg == null) toast("No ${if (m == "car") "road" else "path"} route found; showing the direct line")
                 drawApproach(); updatePosition()
             }
         }
+    }
+
+    /** Offline: the slope part is already drawn (it needs no internet); the way there waits for a connection. Asks once per target, retries by itself. */
+    private var offlineAskedFor: Element? = null
+    private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
+    private fun noNetRoute(t: Element) {
+        watchNetwork()
+        if (offlineAskedFor === t) return
+        offlineAskedFor = t
+        Ui.ask(this, "No internet", "The route on the slopes works offline and is on the map. The way there by road or path needs internet, so for now you see a straight dotted line. It updates by itself when you're back online.", "Retry", cancel = "OK") {
+            if (!online()) { toast("Still offline"); false } else { retryApproach(); true }
+        }
+    }
+    private fun retryApproach() { approachFrom = null; approach = null; here?.let { drawRoute(it) } }
+    private fun watchNetwork() {
+        if (netCb != null) return
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        netCb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(n: android.net.Network) { main.postDelayed({ if (target != null && approach == null && approachTo != null) retryApproach() }, 2000) }
+        }
+        try { cm.registerDefaultNetworkCallback(netCb!!) } catch (e: Exception) { netCb = null }
     }
 
     /** The way there: dashed, white-cased; a straight dotted line when no road route was found. */
