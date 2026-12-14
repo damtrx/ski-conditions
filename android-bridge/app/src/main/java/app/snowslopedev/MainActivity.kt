@@ -709,7 +709,9 @@ class MainActivity : Activity() {
         "Just hit a tree 🌲", "Negotiating with a goat 🐐", "Found a shortcut (it wasn't)", "Hugging a pine 🌲", "Snow angel in progress",
         "Interviewing a squirrel 🐿️", "Off piste, on purpose (no)", "Waiting for the St Bernard 🐕", "Making friends with a snowdrift",
         "Taking the scenic route", "Yeti spotted 🦶", "Powder day, face first", "Gone looking for après-ski 🍺", "Following the fox 🦊",
-        "Pretending this was the plan", "Ski school dropout", "Somewhere in Narnia", "Mid-air, back soon")
+        "Pretending this was the plan", "Ski school dropout", "Somewhere in Narnia", "Mid-air, back soon",
+        "Teaching a snowman to ski ⛄", "Hot chocolate emergency ☕", "My skis went left, I went right", "Asking a cow for directions 🐄",
+        "Practising my yodel 🎶", "Building an igloo, RSVP", "Selfie with a marmot", "Officially a mountain goat now")
 
     /** All meeting points in one list: look, route, or remove one by one (moderators of that group). */
     private fun meetsSheet() {
