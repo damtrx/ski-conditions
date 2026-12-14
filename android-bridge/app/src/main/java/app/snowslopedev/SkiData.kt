@@ -71,8 +71,14 @@ object SkiData {
             bundledCounts[r.osmType] = o.optInt("runs") to o.optInt("lifts")
             o.optString("country").takeIf { it.isNotBlank() }?.let { bundledCountry[r.osmType] = it }
             o.optString("web").takeIf { it.startsWith("http") }?.let { bundledWeb[r.osmType] = it }
-            r } + worldResorts(ctx)
+            r }.let { it + aliases(it) } + worldResorts(ctx)
     } catch (e: Exception) { emptyList() }.also { bundled = it }
+
+    /** Villages OpenStreetMap maps inside a bigger area: listed under their own name, opening that area's map. */
+    private val ALIASES = listOf(Triple("LA TANIA", "COURCHEVEL", 45.4316 to 6.5947))
+    private fun aliases(all: List<Resort>): List<Resort> = ALIASES.mapNotNull { (name, target, ll) ->
+        all.firstOrNull { it.name == target }?.copy(name = name, lat = ll.first, lon = ll.second)
+    }
 
     /** Ski areas outside Europe/TR/GE: listed in the APK, runs and lifts downloaded from OpenStreetMap on first open. */
     private fun worldResorts(ctx: Context): List<Resort> = try {
