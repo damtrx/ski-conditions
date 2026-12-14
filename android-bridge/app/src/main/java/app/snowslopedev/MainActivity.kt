@@ -236,7 +236,7 @@ class MainActivity : Activity() {
         where = text(14f, MUTED).apply { maxLines = 2 }
         routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { chooseMode() } }
         navBtn = pill("Navigate", ACCENT, R.drawable.ic_navigation) { startNav() }.apply { visibility = View.GONE }
-        val menuBtn = Ui.iconButton(this, R.drawable.ic_menu) { v -> openMenu(v) }
+        val menuBtn = Ui.iconButton(this, R.drawable.ic_settings) { v -> openMenu(v) }
         camBtn = Ui.iconButton(this, R.drawable.ic_cam) { openWebcams() }.apply { visibility = View.GONE }
         favBtn = Ui.iconButton(this, R.drawable.ic_star_border, Ui.MUTED) {
             val r = resort?.resort ?: return@iconButton
@@ -401,7 +401,7 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             setBackgroundColor(Ui.SURFACE); setPadding(px(4), 0, px(4), 0)
             Ui.insets(this, top = false, bottom = true)
-            addView(navBtn(R.drawable.ic_pin, "Pin") { pinMode(true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_pin, "Pin") { pinMode(true) }.apply { setOnLongClickListener { meetsSheet(); true } }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))   // hold = meeting points
             addView(navBtn(R.drawable.ic_people, "Friends") { friendsSheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chat, "Chat", chatBadge, main = true) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chart, "Graphs") { openForecast(graphs = true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -518,7 +518,7 @@ class MainActivity : Activity() {
         box.addView(actionRow(R.drawable.ic_share, "Check for updates", "Installed: $ver") { go { Updater.check(this, manual = true) }() })
         box.addView(actionRow(R.drawable.ic_eye, "About SnowSlope-DEV", null) { go { showAbout(ver) }() })
         box.addView(actionRow(R.drawable.ic_back, "Exit", "Close the app and stop the watch link", tint = Ui.DANGER) { go { confirmExit() }() })
-        dlg = Ui.sheet(this, "SnowSlope-DEV", android.widget.ScrollView(this).apply { addView(box) }, tall = true); dlg.show()
+        dlg = Ui.sheet(this, "Settings", android.widget.ScrollView(this).apply { addView(box) }, tall = true); dlg.show()
     }
 
     private fun showAbout(ver: String?) {
@@ -1175,7 +1175,7 @@ class MainActivity : Activity() {
     }
 
     private fun confirmRemoveFriend(who: String, name: String) {
-        Ui.confirm(this, "Remove $name?", "Your private chat is deleted for both of you. $name won't show on your map or watch (also in shared groups) and can't send you message requests. Undo in ☰ › Removed friends.", "Remove", danger = true) {
+        Ui.confirm(this, "Remove $name?", "Your private chat is deleted for both of you. $name won't show on your map or watch (also in shared groups) and can't send you message requests. Undo in ⚙ › Removed friends.", "Remove", danger = true) {
             Chat.removeFriend(this, who, name) { toast("$name removed") }
             if (target?.kind == "friend" && followUid == who) clearTarget()
             BridgeService.pushFriends(); showFriends()

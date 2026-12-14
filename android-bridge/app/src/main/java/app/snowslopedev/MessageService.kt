@@ -53,7 +53,7 @@ class MessageService : Service() {
         nm.createNotificationChannel(NotificationChannel(SILENT, "Listening for messages", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
         val open = PendingIntent.getActivity(this, 5, Intent(this, ChatActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, SILENT).setSmallIcon(android.R.drawable.sym_action_chat)
-            .setContentTitle("Listening for messages").setContentText("Turn off in ☰ › Always-on message listener").setContentIntent(open).setOngoing(true).build()
+            .setContentTitle("Listening for messages").setContentText("Turn off in ⚙ Settings › Always-on message listener").setContentIntent(open).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(3, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
         else startForeground(3, n)
         if (!enabled(this)) { stopSelf(); return }    // push notifications took over

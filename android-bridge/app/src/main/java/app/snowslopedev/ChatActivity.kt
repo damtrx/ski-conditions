@@ -322,7 +322,7 @@ class ChatActivity : Activity() {
     }
 
     private fun confirmRemoveFriend(who: String, name: String) {
-        Ui.confirm(this, "Remove $name?", "Your private chat is deleted for both of you. $name won't show on your map or watch (also in shared groups) and can't send you message requests. Undo in ☰ › Removed friends.", "Remove", danger = true) { Chat.removeFriend(this, who, name) { toast("$name removed"); openCode = null; render() } }
+        Ui.confirm(this, "Remove $name?", "Your private chat is deleted for both of you. $name won't show on your map or watch (also in shared groups) and can't send you message requests. Undo in ⚙ › Removed friends.", "Remove", danger = true) { Chat.removeFriend(this, who, name) { toast("$name removed"); openCode = null; render() } }
     }
 
     private fun confirmLeave(code: String) {
