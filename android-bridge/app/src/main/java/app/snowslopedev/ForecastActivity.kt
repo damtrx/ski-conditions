@@ -234,7 +234,7 @@ class ForecastActivity : Activity() {
         line("Sun", 40) { d, p, _ -> when (p) { 0 -> t(if (d.sunrise.isBlank()) "–" else "☀↑\n" + d.sunrise, 11f); 1 -> t(if (d.sunset.isBlank()) "–" else "☀↓\n" + d.sunset, 11f); else -> t("", 11f) } }
         return LinearLayout(this).apply {
             background = round(MainActivity.CARD, 16f); setPadding(px(8), px(10), px(4), px(10))
-            baselineAligned = false
+            isBaselineAligned = false
             addView(labels, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(android.widget.HorizontalScrollView(this@ForecastActivity).apply { isHorizontalScrollBarEnabled = false
                 addView(grid, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) },
