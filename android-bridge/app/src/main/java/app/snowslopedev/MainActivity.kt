@@ -508,8 +508,9 @@ class MainActivity : Activity() {
         box.addView(actionRow(R.drawable.ic_chat, "Friends & chat", null) { go { startActivity(Intent(this, ChatActivity::class.java)) }() })
         if (Chat.removed(this).isNotEmpty()) box.addView(actionRow(R.drawable.ic_remove, "Removed friends", "${Chat.removed(this).size} · tap to undo") { go { removedSheet() }() })
         box.addView(actionRow(R.drawable.ic_send, "Your status bubble", Chat.myStatus(this).ifBlank { "Auto" }) { go { editStatus() }() })
-        box.addView(actionRow(R.drawable.ic_chat, "Always-on message listener", if (MessageService.enabled(this)) "On · backup if push notifications don't arrive" else "Off · push notifications are used") {
-            go { MessageService.setEnabled(this, !MessageService.enabled(this)); toast(if (MessageService.enabled(this)) "Listener on" else "Listener off") }() })
+        if (MessageService.enabled(this)) MessageService.setEnabled(this, false)   // the always-on listener option was removed
+        box.addView(actionRow(R.drawable.ic_chat, "Mute notifications", if (Chat.muteAll(this)) "On · no chat notifications, toasts or watch messages" else "Off · per-chat mute is in each chat") {
+            go { Chat.setMuteAll(this, !Chat.muteAll(this)); toast(if (Chat.muteAll(this)) "Notifications muted" else "Notifications on") }() })
         header("Map")
         box.addView(actionRow(R.drawable.ic_pin, "Pins", if (meets.isEmpty() && Chat.manualPin(this) == null) "None set" else "Show, route or remove") { go { meetsSheet() }() })
         box.addView(actionRow(R.drawable.ic_layers, "Map colours", MapStyles.chosen(this).title) { go { pickMapStyle() }() })

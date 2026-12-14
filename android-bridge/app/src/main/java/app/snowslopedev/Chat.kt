@@ -383,9 +383,12 @@ object Chat {
     /** Muted chat: no notifications, toasts or watch messages until mute_until_<code> (Long.MAX_VALUE = until turned back on). */
     fun muted(ctx: Context, c: String): Boolean {
         val p = prefs(ctx)
+        if (p.getBoolean("mute_all", false)) return true     // Settings › Mute notifications
         if (p.getBoolean("mute_$c", false)) return true      // older "always" mute
         return System.currentTimeMillis() < p.getLong("mute_until_$c", 0L)
     }
+    fun muteAll(ctx: Context) = prefs(ctx).getBoolean("mute_all", false)
+    fun setMuteAll(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("mute_all", on).apply()
     fun mutedUntil(ctx: Context, c: String): Long = if (prefs(ctx).getBoolean("mute_$c", false)) Long.MAX_VALUE else prefs(ctx).getLong("mute_until_$c", 0L)
     fun setMuted(ctx: Context, c: String, on: Boolean) = muteFor(ctx, c, if (on) Long.MAX_VALUE else 0L)
     /** ms = how long; Long.MAX_VALUE = until turned back on; 0 = unmute. */
