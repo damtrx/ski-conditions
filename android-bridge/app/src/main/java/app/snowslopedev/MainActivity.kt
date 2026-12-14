@@ -1432,14 +1432,14 @@ class MainActivity : Activity() {
     private fun hideTopCard() {
         if (cardHidden || navOn || topCard.visibility != View.VISIBLE) return
         cardHidden = true
-        // slide off to the left; a small round ⚙ pill stays (tap it = card back)
+        // slide off to the left; a small round › pill stays (tap it = card back)
         topCard.animate().translationX(-(topCard.width + px(16)).toFloat()).setDuration(180).withEndAction {
             if (!cardHidden) return@withEndAction
             topCard.visibility = View.GONE; gearPill.visibility = View.VISIBLE
         }.start()
     }
     private val gearPill by lazy {
-        Ui.iconButton(this, R.drawable.ic_settings) { showTopCard() }.apply {
+        Ui.iconButton(this, R.drawable.ic_chevron_right) { showTopCard() }.apply {
             background = round(Ui.SURFACE_HI, 28f); elevation = px(6).toFloat(); visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(px(56), px(56))
         }
