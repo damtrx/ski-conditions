@@ -150,6 +150,7 @@ class MainActivity : Activity() {
     }
     private var lastPosPost = 0L
     private var lastPosAt: Location? = null
+    private var speedRun: Element? = null
     private lateinit var camBtn: View
     private lateinit var favBtn: android.widget.ImageView
     private lateinit var linkSwitch: com.google.android.material.materialswitch.MaterialSwitch
@@ -276,6 +277,15 @@ class MainActivity : Activity() {
             })
             addView(fab(R.drawable.ic_layers) { if (wx.layer == null) setWxLayer(WeatherLayer.Layer.WIND) else setWxLayer(null) })
             addView(fab(R.drawable.ic_my_location) { here?.let { focusOn(it.latitude, it.longitude) } ?: toast("Waiting for GPS") })
+            syncBtn = Ui.text(this@MainActivity, 12f, Ui.ON, 700).apply {
+                gravity = Gravity.CENTER; setLineSpacing(0f, 0.9f)
+                background = Ui.shape(this@MainActivity, Ui.SURFACE_HI, 16)
+                foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), null, Ui.shape(this@MainActivity, Color.WHITE, 16))
+                elevation = px(6).toFloat(); isClickable = true; contentDescription = "Sync my location"
+                setOnClickListener { syncNow() }
+                layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply { setMargins(0, px(5), 0, px(5)) }
+            }
+            addView(syncBtn); renderSync()
             addView(fab(R.drawable.ic_terrain) { showTopCard(); fitResort() })   // resort: card back + whole resort in view
         }
 
@@ -381,7 +391,7 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             setBackgroundColor(Ui.SURFACE); setPadding(px(4), 0, px(4), 0)
             Ui.insets(this, top = false, bottom = true)
-            addView(navBtn(R.drawable.ic_route, "Route") { pickLift() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_pin, "Pin") { pinMode(true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_people, "Friends") { friendsSheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chat, "Chat", chatBadge, main = true) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chart, "Graphs") { openForecast(graphs = true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -409,6 +419,7 @@ class MainActivity : Activity() {
             friendStrip = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
             addView(friendStrip, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.BOTTOM).apply { setMargins(px(12), 0, 0, px(28)) })
             addView(fabs, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, px(12), px(28)) })
+            pinUi = buildPinUi(); addView(pinUi, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         chrome += fabs; chrome += sheet; chrome += bar
         setContentView(LinearLayout(this).apply {
@@ -506,7 +517,8 @@ class MainActivity : Activity() {
         camUrl = null; camBtn.visibility = View.GONE
         camMarker?.let { map.overlays.remove(it) }; camMarker = null
         io.execute {
-            val url = try { SkiresortInfo.webcams(m.resort) } catch (e: Exception) { null }
+            // the resort's own website first (its webcam page), else skiresort.info
+            val url = try { officialWebcams(m.resort) } catch (e: Exception) { null } ?: try { SkiresortInfo.webcams(m.resort) } catch (e: Exception) { null }
             main.post {
                 if (url == null || resort?.resort != m.resort) return@post
                 camUrl = url; camBtn.visibility = View.VISIBLE
@@ -519,6 +531,23 @@ class MainActivity : Activity() {
                 map.overlays.add(camMarker); map.invalidate()
             }
         }
+    }
+
+    /** Webcam page linked from the resort's official website (home page links like "Webcams", "Камери", "Kameras"), cached per resort. */
+    private fun officialWebcams(r: Resort): String? {
+        val cp = getSharedPreferences("webcams", 0)
+        cp.getString(r.osmType, null)?.let { return it.ifBlank { null } }
+        val site = SkiData.website(r) ?: return null
+        val html = Http.get(site).take(400_000)
+        val a = Regex("<a\\s[^>]*href\\s*=\\s*[\"']([^\"'#]+)[\"'][^>]*>(.*?)</a>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        val keys = listOf("webcam", "web-cam", "livecam", "live-cam", "camera", "kamera", "камер", "уеб камер", "cams")
+        val hit = a.findAll(html).firstOrNull { m ->
+            val h = m.groupValues[1].lowercase(); val t = m.groupValues[2].replace(Regex("<[^>]+>"), " ").lowercase()
+            keys.any { h.contains(it) || t.contains(it) } && !h.startsWith("mailto:") && !h.startsWith("javascript:")
+        }?.groupValues?.get(1)
+        val url = hit?.let { try { java.net.URI(site).resolve(it.trim()).toString() } catch (e: Exception) { null } }
+        cp.edit().putString(r.osmType, url ?: "").apply()
+        return url
     }
 
     private fun camBitmap(): android.graphics.Bitmap {
@@ -549,6 +578,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         when {
             navOn -> stopNav(true)
+            ::pinUi.isInitialized && pinUi.visibility == View.VISIBLE -> pinMode(false)
             ::logPanel.isInitialized && logPanel.visibility == View.VISIBLE -> logPanel.visibility = View.GONE
             System.currentTimeMillis() - backAt < 2000 -> { backAt = 0; confirmExit() }
             else -> { backAt = System.currentTimeMillis(); toast("Press back again to exit") }
@@ -591,6 +621,63 @@ class MainActivity : Activity() {
         if (here == null) { pendingRoute = Triple(lat, lon, name); return }
         routeToFriend(Chat.Friend("meet", name, lat, lon, System.currentTimeMillis(), ""))
         followUid = null   // a meeting point doesn't move
+    }
+
+    // --- Pin: a cursor in the middle of the map; pan to the spot, then "I'm here" or a meeting point ---
+    private lateinit var pinUi: FrameLayout
+    private lateinit var syncBtn: TextView
+    private fun buildPinUi() = FrameLayout(this).apply {
+        visibility = View.GONE
+        addView(Ui.icon(this@MainActivity, R.drawable.ic_pin, Color.rgb(239, 68, 68)).apply { elevation = px(4).toFloat() },
+            FrameLayout.LayoutParams(px(44), px(44), Gravity.CENTER).apply { bottomMargin = px(44) })   // tip of the pin on the centre
+        addView(View(this@MainActivity).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.BLACK); setStroke(px(2), Color.WHITE) } },
+            FrameLayout.LayoutParams(px(8), px(8), Gravity.CENTER))
+        addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL; background = round(Ui.SURFACE_HI, 24f); setPadding(px(16), px(12), px(16), px(12)); elevation = px(8).toFloat()
+            addView(Ui.text(this@MainActivity, 13f, MUTED).apply { text = "Move the map to put the pin on the spot" ; setPadding(0, 0, 0, px(8)) })
+            addView(LinearLayout(this@MainActivity).apply {
+                addView(Ui.button(this@MainActivity, "I'm here", 0, R.drawable.ic_pin) { imHere() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
+                addView(Ui.button(this@MainActivity, "Meet here", 1) { val c = map.mapCenter; pinMode(false); meetSheet(GeoPoint(c.latitude, c.longitude)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            })
+            addView(Ui.button(this@MainActivity, "Cancel", 3) { pinMode(false) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(px(12), 0, px(12), px(16)) })
+    }
+    private fun pinMode(on: Boolean) {
+        if (on && Chat.codes(this).isEmpty()) { toast("Join a group or start a chat to share a pin"); return }
+        pinUi.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) hideTopCard()
+    }
+    private fun imHere() {
+        val c = map.mapCenter
+        val f = Ui.field(this, "Note (optional), e.g. At the chairlift top")
+        Ui.ask(this, "📍 I'm here", "Friends see you at the pin instead of your GPS position for 30 minutes.", "Share", content = f) {
+            pinMode(false)
+            if (!Chat.hasName(this)) { Chat.needName(this); return@ask true }
+            Chat.signIn(this) { uid -> if (uid != null) Chat.postManual(this, c.latitude, c.longitude, f.text.toString().trim()) }
+            toast(if (online()) "Friends now see you at the pin" else "Saved · it goes out when there's signal"); renderSync(); true
+        }
+    }
+    private fun online(): Boolean {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }
+    /** Send my position now and reload friends; without signal it is queued and goes out when there is one. */
+    private fun syncNow() {
+        val l = here ?: run { toast("Waiting for GPS"); return }
+        if (!Chat.sharing(this)) { toast("Location sharing is off (Chat › your card)"); return }
+        if (!Chat.hasName(this)) { Chat.needName(this); return }
+        Chat.clearManual(this)
+        lastPosPost = System.currentTimeMillis(); lastPosAt = l
+        Chat.signIn(this) { uid -> if (uid != null) Chat.postPosition(this, l.latitude, l.longitude, current?.name ?: (resort?.resort?.name ?: ""), myStatusLine(l)) }
+        showFriends()
+        toast(if (online()) "Location sent · friends reloaded" else "No signal: it goes out when there's signal")
+        renderSync()
+    }
+    private fun renderSync() {
+        if (!::syncBtn.isInitialized) return
+        val t = Chat.posSentAt(this)
+        val m = if (t == 0L) -1L else (System.currentTimeMillis() - t) / 60_000L
+        syncBtn.text = "⟳\n" + when { m < 0 -> "–"; !online() -> "off"; m < 1 -> "now"; m < 60 -> "${m}m"; else -> "${m / 60}h" }
     }
 
     /** Long-press on the map: pick the group (moderators only) and an optional note. */
@@ -689,7 +776,7 @@ class MainActivity : Activity() {
         autoLink()
     }
     /** Keeps "Updated X min ago" current while the screen is open. */
-    private val ageTick = object : Runnable { override fun run() { if (visible) { renderLink(); main.postDelayed(this, 60_000L) } } }
+    private val ageTick = object : Runnable { override fun run() { if (visible) { renderLink(); renderSync(); main.postDelayed(this, 60_000L) } } }
     override fun onPause() {
         visible = false; wx.paused = true; BridgeService.listener = null; friendsRegs.forEach { it.remove() }; friendsRegs = emptyList(); meetRegs.forEach { it.remove() }; meetRegs = emptyList(); msgRegs.forEach { it.remove() }; msgRegs = emptyList()
         updateCompass()
@@ -912,7 +999,7 @@ class MainActivity : Activity() {
                 snippet = listOf(f.on, "updated " + ago(now - f.ts)).filter { it.isNotBlank() }.joinToString(" · ")
                 val mk = this
                 fun pin(photo: android.graphics.Bitmap?) {
-                    val (bmp, ax, ay) = MapPins.friend(f.name, f.st, photo, dp, ago = ago(now - f.ts), stale = now - f.ts > 10 * 60_000L)
+                    val (bmp, ax, ay) = MapPins.friend(f.name, f.st, photo, dp, ago = listOf(Chat.speedTag(f), ago(now - f.ts)).filter { it.isNotBlank() }.joinToString(" · "), stale = now - f.ts > 10 * 60_000L)
                     mk.icon = android.graphics.drawable.BitmapDrawable(resources, bmp); mk.setAnchor(ax, ay)
                 }
                 val ph = Avatars.cached(f.uid)
@@ -1069,6 +1156,13 @@ class MainActivity : Activity() {
         // keep the dot above pistes, routes and friends
         if (map.overlays.lastOrNull() !== m) { map.overlays.remove(m); map.overlays.add(m) }
         if (!centred) { map.controller.setCenter(p); centred = true }
+        // top speed on the run you're on (GPS speed; spikes and poor fixes ignored); starts again on the next run
+        val onRun = current?.takeIf { !it.isLift }
+        if (onRun !== speedRun) { speedRun = onRun; Chat.topSpeed = 0; Chat.topSpeedWatch = false }
+        if (onRun != null && l.hasSpeed() && l.accuracy < 25f) {
+            val v = (l.speed * 3.6f).toInt()
+            if (v in (Chat.topSpeed + 1)..140) Chat.topSpeed = v
+        }
         // Battery/data: post when moved 25 m+ (at most every 30 s), or every 2 min to show you're still there
         val since = System.currentTimeMillis() - lastPosPost
         val movedPos = lastPosAt?.distanceTo(l) ?: Float.MAX_VALUE
@@ -1571,6 +1665,7 @@ class MainActivity : Activity() {
                 setSpan(ForegroundColorSpan(colour(cur)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 append(if (cur.isLift) "On lift " else "On run "); append(cur.name)
                 if (!cur.isLift && cur.kind.isNotBlank()) append(" · ").append(cur.kind)
+                if (!cur.isLift && Chat.topSpeed > 0) append(" · 🏁 ${Chat.topSpeed} km/h")
             }
             far > 5000 -> "%.0f km away".format(far / 1000)
             else -> "Off piste"
@@ -1797,7 +1892,7 @@ class MainActivity : Activity() {
     private fun openWebcams(r: Resort) {
         toast("Finding webcams…")
         io.execute {
-            val url = SkiresortInfo.webcams(r)
+            val url = (try { officialWebcams(r) } catch (e: Exception) { null }) ?: SkiresortInfo.webcams(r)
                 ?: "https://www.google.com/search?q=" + java.net.URLEncoder.encode("${r.name} ski webcam", "UTF-8")
             main.post {
                 try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }

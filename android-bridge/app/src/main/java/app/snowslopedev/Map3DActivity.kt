@@ -57,6 +57,20 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private var friendsRegs: List<ListenerRegistration> = emptyList()
     private var friends: List<Chat.Friend> = emptyList()
+    private var meets: List<Chat.Meet> = emptyList()
+    private var me: Point? = null
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private val redraw = object : Runnable { override fun run() { drawFriends(); ticker.postDelayed(this, 30_000L) } }   // ages and distances stay current
+    private fun distTo(lat: Double, lon: Double): String? = me?.let { p ->
+        val m = distanceM(p.latitude(), p.longitude(), lat, lon)
+        if (m >= 1000) "%.1f km".format(m / 1000) else "${(m / 10).toInt() * 10} m"
+    }
+    private fun dirTo(lat: Double, lon: Double): String? = me?.let { p ->
+        val y = Math.sin(Math.toRadians(lon - p.longitude())) * Math.cos(Math.toRadians(lat))
+        val x = Math.cos(Math.toRadians(p.latitude())) * Math.sin(Math.toRadians(lat)) - Math.sin(Math.toRadians(p.latitude())) * Math.cos(Math.toRadians(lat)) * Math.cos(Math.toRadians(lon - p.longitude()))
+        val b = (Math.toDegrees(Math.atan2(y, x)) + 360) % 360
+        arrayOf("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")[((b + 22.5) / 45).toInt() % 8]
+    }
     private var styleReady: Style? = null
     private var tilted = true
     private fun px(v: Int) = Ui.dp(this, v)
@@ -115,10 +129,13 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         mapView.location.updateSettings {
             enabled = true; locationPuck = createDefault2DPuck(withBearing = true); puckBearingEnabled = true; showAccuracyRing = true
         }
+        mapView.location.addOnIndicatorPositionChangedListener { p -> val first = me == null; me = p; if (first) drawFriends() }
         mapView.mapboxMap.addOnMapClickListener { p ->
             val sc = mapView.mapboxMap.pixelForCoordinate(p)
-            mapView.mapboxMap.queryRenderedFeatures(RenderedQueryGeometry(ScreenCoordinate(sc.x, sc.y)), RenderedQueryOptions(listOf("friends"), null)) { res ->
-                val uid = res.value?.firstOrNull()?.queriedFeature?.feature?.getStringProperty("uid") ?: return@queryRenderedFeatures
+            mapView.mapboxMap.queryRenderedFeatures(RenderedQueryGeometry(ScreenCoordinate(sc.x, sc.y)), RenderedQueryOptions(listOf("friends", "meets"), null)) { res ->
+                val ft = res.value?.firstOrNull()?.queriedFeature?.feature ?: return@queryRenderedFeatures
+                ft.getStringProperty("meet")?.let { c -> meets.find { it.code == c }?.let { m -> runOnUiThread { meetCard(m) } }; return@queryRenderedFeatures }
+                val uid = ft.getStringProperty("uid") ?: return@queryRenderedFeatures
                 friends.find { it.uid == uid }?.let { runOnUiThread { personCard(it) } }
             }
             false
@@ -201,6 +218,11 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             style.addLayer(symbolLayer("friends", "friends") {
                 iconImage(Expression.get("icon")); iconAllowOverlap(true); iconIgnorePlacement(true); iconAnchor(IconAnchor.CENTER)
             })
+            // group meeting points
+            style.addSource(geoJsonSource("meets") { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
+            style.addLayer(symbolLayer("meets", "meets") {
+                iconImage(Expression.get("icon")); iconAllowOverlap(true); iconIgnorePlacement(true); iconAnchor(IconAnchor.BOTTOM)
+            })
             loadPistes()
             showFriends()
                 }
@@ -228,7 +250,8 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         if (Chat.visibleCodes(this).isEmpty() && !Chat.testFriendOn(this)) return
         Chat.signIn(this) { uid ->
             if (uid == null && !Chat.testFriendOn(this)) return@signIn
-            friendsRegs = Chat.listenFriends(this) { list -> friends = list; drawFriends() }
+            friendsRegs = Chat.listenFriends(this) { list -> friends = list; drawFriends() } +
+                Chat.listenMeets(this) { list -> meets = list; drawMeets() }
         }
     }
 
@@ -246,8 +269,10 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             if (now - f.ts > 6 * 3600_000L) continue
             val m = (now - f.ts) / 60000
             val ago = when { m < 2 -> "just now"; m < 60 -> "$m min ago"; else -> "${m / 60} h ${m % 60} min ago" }
+            val line = listOfNotNull(Chat.speedTag(f).ifBlank { null }, distTo(f.lat, f.lon), ago).joinToString(" · ")
+            val bubble = f.st.ifBlank { f.on.takeIf { it.isNotBlank() }?.let { "On $it" } ?: "" }
             fun put(photo: Bitmap?) {
-                val (b, _, ay) = MapPins.friend(f.name, f.st, photo, d, ago = ago, stale = now - f.ts > 10 * 60_000L)
+                val (b, _, ay) = MapPins.friend(f.name, bubble, photo, d, ago = line, stale = now - f.ts > 10 * 60_000L)
                 style.addImage("pin_" + f.uid, centred(b, ay * b.height))
             }
             val ph = Avatars.cached(f.uid); put(ph)
@@ -257,13 +282,48 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         style.getSourceAs<GeoJsonSource>("friends")?.featureCollection(FeatureCollection.fromFeatures(feats))
     }
 
+    private fun drawMeets() {
+        val style = styleReady ?: return
+        val d = resources.displayMetrics.density
+        val feats = meets.map { m ->
+            style.addImage("meet_" + m.code, meetBitmap("📍 " + m.group + (if (m.note.isNotBlank()) " · " + m.note else ""), d))
+            Feature.fromGeometry(Point.fromLngLat(m.lon, m.lat)).apply { addStringProperty("icon", "meet_" + m.code); addStringProperty("meet", m.code) }
+        }
+        style.getSourceAs<GeoJsonSource>("meets")?.featureCollection(FeatureCollection.fromFeatures(feats))
+    }
+    private fun meetBitmap(label: String, d: Float): Bitmap {
+        val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 13f * d; color = Color.WHITE; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val t = label.take(32); val w = (tp.measureText(t) + 24 * d).toInt().coerceAtLeast((40 * d).toInt()); val h = (46 * d).toInt()
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(b)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(239, 68, 68) }
+        c.drawRoundRect(android.graphics.RectF(0f, 0f, w.toFloat(), 30 * d), 15 * d, 15 * d, p)
+        c.drawPath(android.graphics.Path().apply { moveTo(w / 2f - 8 * d, 29 * d); lineTo(w / 2f + 8 * d, 29 * d); lineTo(w / 2f, h.toFloat()); close() }, p)
+        c.drawText(t, 12 * d, 20 * d, tp); return b
+    }
+    private fun meetCard(m: Chat.Meet) {
+        val where = listOfNotNull(distTo(m.lat, m.lon), dirTo(m.lat, m.lon)).joinToString(" ")
+        Ui.ask(this, "📍 " + m.group, listOf(m.note, where).filter { it.isNotBlank() }.joinToString("\n"), "Route", cancel = "Close") { routeTo(m.lat, m.lon, "📍 " + m.group); true }
+    }
+    /** Route on the 2D map (routing lives there). */
+    private fun routeTo(lat: Double, lon: Double, name: String) {
+        startActivity(Intent(this, MainActivity::class.java).putExtra("routeLat", lat).putExtra("routeLon", lon).putExtra("routeName", name).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        finish()
+    }
+
     private fun personCard(f: Chat.Friend) {
         mapView.mapboxMap.flyTo(CameraOptions.Builder().center(Point.fromLngLat(f.lon, f.lat)).zoom(maxOf(mapView.mapboxMap.cameraState.zoom, 16.0)).build(),
             MapAnimationOptions.mapAnimationOptions { duration(800) })
-        Ui.ask(this, f.name, listOf(f.st, f.on).filter { it.isNotBlank() }.joinToString("\n"), "Message", cancel = "Close") {
+        val m = (System.currentTimeMillis() - f.ts) / 60000
+        val ago = when { m < 2 -> "just now"; m < 60 -> "$m min ago"; else -> "${m / 60} h ${m % 60} min ago" }
+        val info = listOf(f.st, f.on.takeIf { it.isNotBlank() }?.let { "On $it" } ?: "",
+            listOfNotNull(listOfNotNull(distTo(f.lat, f.lon), dirTo(f.lat, f.lon)).joinToString(" ").ifBlank { null }, ago).joinToString(" · "))
+        Ui.ask(this, f.name, info.filter { it.isNotBlank() }.joinToString("\n"), "Message", cancel = "Close",
+            neutral = "Route", onNeutral = { routeTo(f.lat, f.lon, f.name) }) {
             Chat.openDm(this, f.uid, f.name) { c, err -> if (c == null) toast("Couldn't open the chat: $err") else startActivity(Intent(this, ChatActivity::class.java).putExtra("group", c)) }; true
         }
     }
 
+    override fun onResume() { super.onResume(); ticker.removeCallbacks(redraw); ticker.postDelayed(redraw, 30_000L) }
+    override fun onPause() { ticker.removeCallbacks(redraw); super.onPause() }
     override fun onDestroy() { friendsRegs.forEach { it.remove() }; io.shutdownNow(); super.onDestroy() }
 }

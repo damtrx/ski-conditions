@@ -38,7 +38,8 @@ object Chat {
     }
     /** Per member: newest message time their phone received (got) and read on the chat screen (read). */
     data class Receipt(val name: String, val got: Long, val read: Long)
-    data class Friend(val uid: String, val name: String, val lat: Double, val lon: Double, val ts: Long, val on: String, val st: String = "")
+    data class Friend(val uid: String, val name: String, val lat: Double, val lon: Double, val ts: Long, val on: String, val st: String = "",
+                      val vmax: Int = 0, val vWatch: Boolean = false)   // top speed (km/h) on the run they are on; from the watch?
 
     private const val ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("chat", 0)
@@ -618,12 +619,29 @@ object Chat {
     }
 
     /** Your position to every visible group (only while sharing is on). */
-    fun postPosition(ctx: Context, lat: Double, lon: Double, on: String, st: String = "") {
+    /** Your top speed on the run you are on (km/h), set by the map screen; 0 = none. */
+    /** "🏁 52 km/h" (⌚ when it came from the watch), or "" */
+    fun speedTag(f: Friend) = if (f.vmax <= 0) "" else "🏁 ${f.vmax} km/h" + (if (f.vWatch) " ⌚" else "")
+    @Volatile var topSpeed = 0
+    @Volatile var topSpeedWatch = false
+    fun postPosition(ctx: Context, lat: Double, lon: Double, on: String, st: String = "", manual: Boolean = false) {
         val u = uid() ?: return
         if (!sharing(ctx) || !hasName(ctx)) return   // no nameless "Skier" dots on friends' maps
-        val doc = mapOf("name" to myName(ctx), "lat" to lat, "lon" to lon, "ts" to System.currentTimeMillis(), "on" to on.take(40), "st" to st.take(60))
+        if (!manual && System.currentTimeMillis() < manualUntil(ctx)) return   // an "I'm here" pin wins over GPS for a while
+        if (!manual) prefs(ctx).edit().putLong("pos_sent", System.currentTimeMillis()).apply()
+        val doc = mapOf("name" to myName(ctx), "lat" to lat, "lon" to lon, "ts" to System.currentTimeMillis(), "on" to on.take(40), "st" to st.take(60), "man" to manual, "vmax" to (if (manual) 0 else topSpeed), "vsrc" to (if (topSpeedWatch) "watch" else "phone"))
         for (c in visibleCodes(ctx)) db().collection("groups").document(c).collection("pos").document(u).set(doc)
     }
+
+    /** "I'm here": your position set by hand (GPS off, wrong or no signal); GPS updates wait 30 min. */
+    fun postManual(ctx: Context, lat: Double, lon: Double, note: String) {
+        prefs(ctx).edit().putLong("manual_until", System.currentTimeMillis() + 30 * 60_000L).apply()
+        postPosition(ctx, lat, lon, "", "📍 " + note.ifBlank { "I'm here" }, manual = true)
+    }
+    fun manualUntil(ctx: Context) = prefs(ctx).getLong("manual_until", 0L)
+    fun clearManual(ctx: Context) = prefs(ctx).edit().remove("manual_until").apply()
+    /** When your GPS position last went out (for "Synced X min ago"). */
+    fun posSentAt(ctx: Context) = prefs(ctx).getLong("pos_sent", 0L)
 
     /** Friends of all visible groups (someone in two groups counts once, newest position wins). */
     // --- test friend: a fake person walking ~300 m around where you were when you turned it on (local only, nobody else sees it) ---
@@ -660,7 +678,8 @@ object Chat {
                 per[c] = s.documents.mapNotNull { d ->
                     if (d.id == me || d.id in gone) return@mapNotNull null
                     Friend(d.id, nameCache[d.id] ?: d.getString("name") ?: "?", d.getDouble("lat") ?: return@mapNotNull null,
-                        d.getDouble("lon") ?: return@mapNotNull null, d.getLong("ts") ?: 0, d.getString("on") ?: "", d.getString("st") ?: "")
+                        d.getDouble("lon") ?: return@mapNotNull null, d.getLong("ts") ?: 0, d.getString("on") ?: "", d.getString("st") ?: "",
+                        (d.getLong("vmax") ?: 0L).toInt(), d.getString("vsrc") == "watch")
                 }
                 emit()
             }
