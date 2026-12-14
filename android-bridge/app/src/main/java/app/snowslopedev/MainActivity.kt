@@ -1163,10 +1163,25 @@ class MainActivity : Activity() {
                         if (h.activeS > 0) addView(Ui.text(this@MainActivity, 13f, MUTED).apply { text = "⏱ ${h.activeS / 3600} h ${(h.activeS % 3600) / 60} min" })
                     })
                     val stats = listOf("⛷ " + km(h.skiM), "↓ ${h.downM.toInt()} m", "↑ ${h.upM.toInt()} m",
-                        "🚡 ${h.rides} lifts", "🚠 " + km(h.liftM), "🏁 " + (if (h.maxKmh > 0) "${h.maxKmh} km/h" else "–"))
+                        "🎿 ${h.nRuns} runs", "🚡 ${h.rides} lifts", "🏁 " + (if (h.maxKmh > 0) "${h.maxKmh} km/h" else "–"))
                     for (r in stats.chunked(3)) addView(LinearLayout(this@MainActivity).apply { setPadding(0, px(6), 0, 0)
                         for (v in r) addView(Ui.text(this@MainActivity, 13f, Ui.ON).apply { text = v; maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                     })
+                    // tap = more: time on slopes / lifts, km on lifts, top runs
+                    fun hm(sec: Int) = "${sec / 3600} h ${(sec % 3600) / 60} min"
+                    val more = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, px(10), 0, 0)
+                        addView(View(this@MainActivity).apply { setBackgroundColor(Ui.OUTLINE) }, LinearLayout.LayoutParams(MATCH_PARENT, 1).apply { bottomMargin = px(8) })
+                        addView(Ui.text(this@MainActivity, 13f, Ui.ON).apply { text = "⛷ On slopes: ${hm(h.skiS)}\n🚡 On lifts: ${hm(h.liftS)} · " + km(h.liftM); setLineSpacing(0f, 1.3f) })
+                        if (h.runs.isNotEmpty()) {
+                            addView(Ui.text(this@MainActivity, 12f, MUTED, 600).apply { text = "TOP RUNS · ${h.nRuns} IN TOTAL"; letterSpacing = 0.06f; setPadding(0, px(10), 0, px(4)) })
+                            for ((n, c) in h.runs.entries.sortedByDescending { it.value }.take(5)) addView(LinearLayout(this@MainActivity).apply {
+                                addView(Ui.text(this@MainActivity, 13f, Ui.ON).apply { text = n; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                                addView(Ui.text(this@MainActivity, 13f, Ui.ON, 600).apply { text = "×$c" })
+                            })
+                        }
+                    }
+                    addView(more)
+                    isClickable = true; setOnClickListener { more.visibility = if (more.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, px(3), 0, px(3)) })
             }
             box.addView(Ui.text(this, 12f, MUTED).apply {
