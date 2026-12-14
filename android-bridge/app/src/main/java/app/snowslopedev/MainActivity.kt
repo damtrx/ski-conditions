@@ -565,6 +565,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.39 · Chat: camera and GIF buttons right in the message bar",
         "0.4.38 · Chat videos play inside the app",
         "0.4.37 · Chat: new camera screen (photo/video, recent gallery, pick several) and upload progress",
         "0.4.36 · Chat: GIF library with search and categories (like WhatsApp)",

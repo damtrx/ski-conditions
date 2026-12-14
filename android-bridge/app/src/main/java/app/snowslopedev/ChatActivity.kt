@@ -841,12 +841,15 @@ class ChatActivity : Activity() {
                 addView(LinearLayout(this@ChatActivity).apply {
                     gravity = Gravity.BOTTOM; setPadding(px(10), px(8), px(10), px(8))
                     // + = photo from the gallery or the camera
-                    addView(Ui.iconButton(this@ChatActivity, R.drawable.ic_add, Ui.PRIMARY) {
-                        Chat.needName(this@ChatActivity, "Set your name before your first message.") {
-                            Ui.menu(this@ChatActivity, "Send", listOf("📷  Photo or video" to { openCamera(code) },
-                                "🎞  GIF" to { GifPicker.show(this@ChatActivity) { url -> Chat.sendGifUrl(this@ChatActivity, code, url) { err -> if (err != null) toast("Not sent: $err") } } }))
-                        }
-                    }, LinearLayout.LayoutParams(px(44), px(48)))
+                    // camera / gallery screen and GIFs, one tap each (no menu)
+                    addView(Ui.iconButton(this@ChatActivity, R.drawable.ic_camera, Ui.PRIMARY) {
+                        Chat.needName(this@ChatActivity, "Set your name before your first message.") { openCamera(code) }
+                    }, LinearLayout.LayoutParams(px(42), px(48)))
+                    addView(Ui.text(this@ChatActivity, 13f, Ui.PRIMARY, 700).apply {
+                        text = "GIF"; gravity = Gravity.CENTER; background = Ui.shape(this@ChatActivity, Ui.SURFACE_HI, 8); isClickable = true
+                        setOnClickListener { Chat.needName(this@ChatActivity, "Set your name before your first message.") {
+                            GifPicker.show(this@ChatActivity) { url -> Chat.sendGifUrl(this@ChatActivity, code, url) { err -> if (err != null) toast("Not sent: $err") } } } }
+                    }, LinearLayout.LayoutParams(px(40), px(30)).apply { gravity = Gravity.CENTER_VERTICAL; setMargins(px(2), 0, px(8), 0) })
                     addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
                     addView(send, LinearLayout.LayoutParams(px(48), px(48)))
                 })
