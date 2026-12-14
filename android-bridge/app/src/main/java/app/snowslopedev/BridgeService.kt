@@ -100,6 +100,7 @@ class BridgeService : Service() {
         if (!Tracker.on(this)) return
         val m = trackMap
         trackEl = if (m != null && !slowGps) SkiData.locate(m, l.latitude, l.longitude, trackEl) else null
+        Tracker.resortName = m?.resort?.name ?: ""
         Tracker.onFix(this, l, trackEl)
     }
     /** Restart GPS at the rate tracking needs (called when it's switched on or off). */

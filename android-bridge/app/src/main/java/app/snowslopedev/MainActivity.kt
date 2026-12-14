@@ -1153,10 +1153,18 @@ class MainActivity : Activity() {
                 box.addView(Ui.text(this, 13f, MUTED, 600).apply { text = "LAST 7 DAYS"; letterSpacing = 0.08f; setPadding(px(4), px(16), px(4), px(6)) })
                 val f = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US); val out = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.getDefault())
                 for ((k, h) in hist) box.addView(LinearLayout(this).apply {
-                    gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 16f); setPadding(px(14), px(10), px(14), px(10))
-                    addView(Ui.text(this@MainActivity, 14f, Ui.ON, 600).apply { text = try { out.format(f.parse(k)!!) } catch (e: Exception) { k } }, LinearLayout.LayoutParams(px(96), WRAP_CONTENT))
-                    addView(Ui.text(this@MainActivity, 13f, Ui.ON).apply {
-                        text = listOfNotNull(km(h.skiM) + " skied", "↓ ${h.downM.toInt()} m", "${h.rides} lifts", if (h.maxKmh > 0) "${h.maxKmh} km/h" else null).joinToString(" · ") }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    orientation = LinearLayout.VERTICAL; background = round(Ui.SURFACE_HI, 16f); setPadding(px(14), px(10), px(14), px(10))
+                    // date · resort        time on snow
+                    addView(LinearLayout(this@MainActivity).apply { gravity = Gravity.CENTER_VERTICAL
+                        addView(Ui.text(this@MainActivity, 14f, Ui.ON, 600).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                            text = (try { out.format(f.parse(k)!!) } catch (e: Exception) { k }) + if (h.resort.isNotBlank()) " · " + h.resort else "" }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                        if (h.activeS > 0) addView(Ui.text(this@MainActivity, 13f, MUTED).apply { text = "⏱ ${h.activeS / 3600} h ${(h.activeS % 3600) / 60} min" })
+                    })
+                    val stats = listOf("⛷ " + km(h.skiM), "↓ ${h.downM.toInt()} m", "↑ ${h.upM.toInt()} m",
+                        "🚡 ${h.rides} lifts", "🚠 " + km(h.liftM), "🏁 " + (if (h.maxKmh > 0) "${h.maxKmh} km/h" else "–"))
+                    for (r in stats.chunked(3)) addView(LinearLayout(this@MainActivity).apply { setPadding(0, px(6), 0, 0)
+                        for (v in r) addView(Ui.text(this@MainActivity, 13f, Ui.ON).apply { text = v; maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    })
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, px(3), 0, px(3)) })
             }
             box.addView(Ui.text(this, 12f, MUTED).apply {
@@ -1170,7 +1178,7 @@ class MainActivity : Activity() {
         }
         fill()
         box.setOnClickListener { dlg.dismiss() }   // tap the open sheet (not a button) = close it
-        dlg = Ui.sheet(this, "My snow day", android.widget.ScrollView(this).apply { addView(box) }); dlg.show()
+        dlg = Ui.sheet(this, "My snow day", androidx.core.widget.NestedScrollView(this).apply { addView(box) }); dlg.show()   // nested: scrolls back up before the sheet drags
     }
 
     // --- landscape: only the map and the buddies; tapping a buddy goes back to portrait with all controls ---

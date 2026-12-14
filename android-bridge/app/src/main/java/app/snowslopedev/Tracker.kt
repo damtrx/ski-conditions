@@ -27,7 +27,9 @@ object Tracker {
     private var anchor: Location? = null
 
     data class Day(val skiM: Double, val liftM: Double, val downM: Double, val upM: Double, val rides: Int, val maxKmh: Int,
-                   val wDistM: Int, val wUpM: Int, val wDownM: Int, val wAt: Long)
+                   val wDistM: Int, val wUpM: Int, val wDownM: Int, val wAt: Long, val resort: String = "", val activeS: Int = 0)
+    /** Resort name of the current fixes (set by the service). */
+    @Volatile var resortName: String = ""
     private fun today() = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
     private fun roll(c: Context) {
         val t = today()
@@ -38,7 +40,7 @@ object Tracker {
             val d = rawDay(c)
             if (prev.isNotBlank() && (d.skiM > 0 || d.liftM > 0 || d.wDistM > 0)) hist += prev to d
             val keep = hist.sortedByDescending { it.first }.take(7)
-            val arr = org.json.JSONArray(); for ((k, v) in keep) arr.put(org.json.JSONArray(listOf(k, v.skiM, v.liftM, v.downM, v.upM, v.rides, v.maxKmh, v.wDistM, v.wUpM, v.wDownM)))
+            val arr = org.json.JSONArray(); for ((k, v) in keep) arr.put(org.json.JSONArray(listOf(k, v.skiM, v.liftM, v.downM, v.upM, v.rides, v.maxKmh, v.wDistM, v.wUpM, v.wDownM, v.resort, v.activeS)))
             p(c).edit().clear().putBoolean("on", on(c)).putBoolean("paused", paused(c)).putString("day", t).putString("hist", arr.toString()).apply()
         }
     }
@@ -51,7 +53,7 @@ object Tracker {
             cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
             if (i == 4) continue   // a rest day
             val ski = 18000.0 + r.nextInt(22000); val rides = 9 + r.nextInt(14)
-            arr.put(org.json.JSONArray(listOf(f.format(cal.time), ski, rides * 1300.0, ski * 0.17, ski * 0.17, rides, 58 + r.nextInt(30), 0, 0, 0)))
+            arr.put(org.json.JSONArray(listOf(f.format(cal.time), ski, rides * 1300.0, ski * 0.17, ski * 0.17, rides, 58 + r.nextInt(30), 0, 0, 0, listOf("BANSKO", "BOROVETS", "PAMPOROVO")[i % 3], 9000 + r.nextInt(9000))))
         }
         p(c).edit().putString("hist", arr.toString()).apply()
     }
@@ -59,12 +61,12 @@ object Tracker {
     fun history(c: Context): List<Pair<String, Day>> = try {
         val a = org.json.JSONArray(p(c).getString("hist", "[]"))
         List(a.length()) { i -> val r = a.getJSONArray(i)
-            r.getString(0) to Day(r.getDouble(1), r.getDouble(2), r.getDouble(3), r.getDouble(4), r.getInt(5), r.getInt(6), r.getInt(7), r.getInt(8), r.getInt(9), 0L) }
+            r.getString(0) to Day(r.getDouble(1), r.getDouble(2), r.getDouble(3), r.getDouble(4), r.getInt(5), r.getInt(6), r.getInt(7), r.getInt(8), r.getInt(9), 0L, r.optString(10, ""), r.optInt(11, 0)) }
     } catch (e: Exception) { emptyList() }
     fun day(c: Context): Day { roll(c); return rawDay(c) }
     private fun rawDay(c: Context): Day { val s = p(c)
         return Day(s.getFloat("ski", 0f).toDouble(), s.getFloat("lift", 0f).toDouble(), s.getFloat("down", 0f).toDouble(), s.getFloat("up", 0f).toDouble(),
-            s.getInt("rides", 0), s.getInt("vmax", 0), s.getInt("wd", 0), s.getInt("wu", 0), s.getInt("wdn", 0), s.getLong("wat", 0L)) }
+            s.getInt("rides", 0), s.getInt("vmax", 0), s.getInt("wd", 0), s.getInt("wu", 0), s.getInt("wdn", 0), s.getLong("wat", 0L), s.getString("res", "") ?: "", s.getInt("act", 0)) }
     fun reset(c: Context) { val h = p(c).getString("hist", "[]"); p(c).edit().clear().putBoolean("on", on(c)).putString("day", today()).putString("hist", h).apply(); last = null; refAlt = Double.NaN }
 
     // --- barometer height ---
@@ -106,6 +108,8 @@ object Tracker {
                 val d = prev.distanceTo(l).toDouble()
                 val dt = (l.time - prev.time) / 1000.0
                 if (d in 2.0..400.0 && dt in 0.5..120.0 && d / dt < 45) {   // < 160 km/h: no GPS jumps
+                    e.putInt("act", s.getInt("act", 0) + dt.toInt())   // time on snow (moving or on a lift)
+                    if (el != null && resortName.isNotBlank()) e.putString("res", resortName)
                     if (el?.isLift == true) e.putFloat("lift", (s.getFloat("lift", 0f) + d).toFloat())
                     else if (d / dt > 1.5) e.putFloat("ski", (s.getFloat("ski", 0f) + d).toFloat())   // moving, not standing in a queue
                 }
