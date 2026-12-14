@@ -1384,6 +1384,7 @@ class MainActivity : Activity() {
                 else {
                     val r = shown[i - 1].first
                     autoPick = false; BridgeService.chosen = r; BridgeService.chosenChanged = true
+                    where.text = "Loading ${r.name}…"
                     io.execute {
                         if (SkiData.needsDownload(this@MainActivity, r)) main.post { toast("Downloading ${r.name} from OpenStreetMap…") }
                         val m = try { SkiData.load(this@MainActivity, r) } catch (e: Exception) { null }
@@ -1716,24 +1717,28 @@ class MainActivity : Activity() {
         forecast = null; renderForecast()
         lastRouteFrom = null; BridgeService.nav = null
         map.overlays.removeAll { it is Polyline }
+        // build every line first and add them in one go (inserting one by one was slow for big resorts)
+        val casings = ArrayList<Polyline>(m.elements.size); val lines = ArrayList<Polyline>(m.elements.size)
         for (e in m.elements) {
+            val pts = e.lat.indices.map { GeoPoint(e.lat[it], e.lon[it]) }
             // white casing under every line so it stands out on the base map
-            map.overlays.add(0, Polyline(map).apply {
-                setPoints(e.lat.indices.map { GeoPoint(e.lat[it], e.lon[it]) })
+            casings += Polyline(map).apply {
+                setPoints(pts)
                 outlinePaint.color = Color.WHITE; outlinePaint.strokeWidth = if (e.isLift) 9f else 15f
                 outlinePaint.strokeCap = Paint.Cap.ROUND
                 setOnClickListener { _, _, _ -> false }
-            })
+            }
             val pl = Polyline(map)
-            pl.setPoints(e.lat.indices.map { GeoPoint(e.lat[it], e.lon[it]) })
+            pl.setPoints(pts)
             pl.outlinePaint.color = colour(e)
             pl.outlinePaint.strokeWidth = if (e.isLift) 5f else 9f
             pl.outlinePaint.strokeCap = Paint.Cap.ROUND
             if (e.isLift) pl.outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 10f), 0f)
             pl.title = (if (e.isLift) "Lift: " else "Run: ") + e.name + (if (!e.isLift && e.kind.isNotBlank()) " (${e.kind})" else "")
             pl.setOnClickListener { _, _, _ -> liftTapped(e); true }
-            map.overlays.add(map.overlays.size.coerceAtMost(map.overlays.indexOfFirst { it !is Polyline }.let { if (it < 0) map.overlays.size else it }), pl)
+            lines += pl
         }
+        map.overlays.addAll(0, casings + lines)
         // names along runs and lifts, above the lines and below the markers
         map.overlays.removeAll { it is PisteLabels }
         labels = PisteLabels(m.elements, { colour(it) }, resources.displayMetrics.density)
