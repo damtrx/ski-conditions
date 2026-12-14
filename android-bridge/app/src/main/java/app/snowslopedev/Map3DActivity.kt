@@ -61,6 +61,28 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
     private var meets: List<Chat.Meet> = emptyList()
     private var me: Point? = null
     private var arrows: FriendArrows? = null
+    private var strip: LinearLayout? = null
+    private var stripAt = 0L
+    private fun renderStrip(force: Boolean = false) {
+        val st = strip ?: return; val p = me ?: return
+        val now = System.currentTimeMillis(); if (!force && now - stripAt < 300) return; stripAt = now
+        val w = mapView.width; val h = mapView.height
+        val near = Chat.nearest(friends, p.latitude(), p.longitude()).filter { n ->
+            val sc = mapView.mapboxMap.pixelForCoordinate(Point.fromLngLat(n.f.lon, n.f.lat))
+            !(sc.x in 0.0..w.toDouble() && sc.y in 0.0..h.toDouble())
+        }.take(3)
+        val cam = mapView.mapboxMap.cameraState.bearing.toFloat()
+        st.removeAllViews()
+        for (n in near) st.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; background = Ui.pressable(this@Map3DActivity, Ui.SURFACE_HI, 20); setPadding(px(8), px(5), px(14), px(5)); elevation = px(4).toFloat()
+            addView(android.widget.TextView(this@Map3DActivity).apply { text = "➤"; textSize = 20f; setTextColor(Color.rgb(255, 60, 240)); gravity = Gravity.CENTER; rotation = n.bearing - cam - 90f },
+                LinearLayout.LayoutParams(px(30), px(30)))
+            addView(Ui.avatar(this@Map3DActivity, n.f.name, 26, n.f.uid), LinearLayout.LayoutParams(px(26), px(26)).apply { marginEnd = px(8) })
+            val d = if (n.distM >= 1000) "%.1f km".format(n.distM / 1000) else "${(n.distM / 10).toInt() * 10} m"
+            addView(Ui.text(this@Map3DActivity, 13f, Ui.ON, 600).apply { text = "${n.f.name}  $d" + if (n.ageMin >= 2) "  · ${n.ageMin} min" else "" })
+            isClickable = true; setOnClickListener { personCard(n.f) }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(6) })
+    }
     private var northArrow: android.widget.ImageView? = null
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
     private val redraw = object : Runnable { override fun run() { drawFriends(); ticker.postDelayed(this, 30_000L) } }   // ages and distances stay current
@@ -129,6 +151,9 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             }, LinearLayout.LayoutParams(px(52), px(52)))
         }
         root.addView(fabs, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, px(14), px(28)) })
+        // buddies off screen, bottom left: arrow, photo, name and distance (like the 2D map)
+        strip = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; Ui.insets(this, top = false, bottom = true) }
+        root.addView(strip, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.BOTTOM).apply { setMargins(px(12), 0, 0, px(28)) })
         setContentView(root)
 
         // start over the resort, tilted
@@ -150,8 +175,8 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         (mapView.parent as? android.view.ViewGroup)?.addView(arrows, (mapView.parent as android.view.ViewGroup).indexOfChild(mapView) + 1,
             android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
         mapView.compass.updateSettings { enabled = false }
-        mapView.mapboxMap.subscribeCameraChanged { arrows?.invalidate(); northArrow?.rotation = -mapView.mapboxMap.cameraState.bearing.toFloat() }
-        mapView.location.addOnIndicatorPositionChangedListener { p -> val first = me == null; me = p; if (first) drawFriends() }
+        mapView.mapboxMap.subscribeCameraChanged { arrows?.invalidate(); northArrow?.rotation = -mapView.mapboxMap.cameraState.bearing.toFloat(); renderStrip() }
+        mapView.location.addOnIndicatorPositionChangedListener { p -> val first = me == null; me = p; if (first) drawFriends(); renderStrip() }
         mapView.mapboxMap.addOnMapClickListener { p ->
             val sc = mapView.mapboxMap.pixelForCoordinate(p)
             mapView.mapboxMap.queryRenderedFeatures(RenderedQueryGeometry(ScreenCoordinate(sc.x, sc.y)), RenderedQueryOptions(listOf("friends", "meets"), null)) { res ->
@@ -273,7 +298,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         if (Chat.visibleCodes(this).isEmpty() && !Chat.testFriendOn(this)) return
         Chat.signIn(this) { uid ->
             if (uid == null && !Chat.testFriendOn(this)) return@signIn
-            friendsRegs = Chat.listenFriends(this) { list -> friends = list; drawFriends(); arrows?.friends = list } +
+            friendsRegs = Chat.listenFriends(this) { list -> friends = list; drawFriends(); arrows?.friends = list; renderStrip(true) } +
                 Chat.listenMeets(this) { list -> meets = list; drawMeets() }
         }
     }
