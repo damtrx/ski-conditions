@@ -1099,8 +1099,8 @@ class MainActivity : Activity() {
                 addView(Ui.text(this@MainActivity, 11f, MUTED, 600).apply { text = l; letterSpacing = 0.08f })
                 addView(Ui.text(this@MainActivity, 20f, Ui.ON, 700).apply { text = v })
             }
-            val rows = listOf(listOf(km(d.skiM) to "SKIED", "${d.downM.toInt()} m" to "DOWN"),
-                listOf(km(d.liftM) to "ON LIFTS", "${d.upM.toInt()} m" to "UP BY LIFT"),
+            val rows = listOf(listOf(km(d.skiM) to "SKIED", "${d.downM.toInt()} m" to "DESCENT"),
+                listOf(km(d.liftM) to "ON LIFTS", "${d.upM.toInt()} m" to "ASCENT"),
                 listOf("${d.rides}" to "LIFT RIDES", (if (d.maxKmh > 0) "${d.maxKmh} km/h" else "–") to "TOP SPEED"))
             for (r in rows) box.addView(LinearLayout(this).apply {
                 for ((v, l) in r) addView(tile(v, l), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
