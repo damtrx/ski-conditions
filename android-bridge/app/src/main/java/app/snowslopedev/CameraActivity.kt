@@ -47,6 +47,7 @@ class CameraActivity : androidx.activity.ComponentActivity() {
     private lateinit var shutter: View; private lateinit var sendBtn: TextView; private lateinit var timer: TextView
     private lateinit var strip: LinearLayout; private lateinit var flashBtn: ImageView
     private lateinit var tabPhoto: TextView; private lateinit var tabVideo: TextView
+    private lateinit var root: FrameLayout
     private val dp by lazy { resources.displayMetrics.density }
     private fun px(v: Int) = (v * dp).toInt()
 
@@ -63,10 +64,13 @@ class CameraActivity : androidx.activity.ComponentActivity() {
         strip = LinearLayout(this).apply { setPadding(px(4), 0, px(4), 0) }
         shutter = View(this).apply { isClickable = true; setOnClickListener { shoot() } }
         sendBtn = TextView(this).apply { setTextColor(Color.BLACK); textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER
-            setPadding(px(18), px(10), px(18), px(10)); background = Ui.shape(this@CameraActivity, Color.WHITE, 22); visibility = View.GONE
+            setPadding(px(18), px(10), px(18), px(10)); background = Ui.shape(this@CameraActivity, Ui.PRIMARY, 22); visibility = View.GONE
+            setTextColor(Color.WHITE); compoundDrawablePadding = px(8)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, getDrawable(R.drawable.ic_send)?.mutate()?.apply { setTint(Color.WHITE); setBounds(0, 0, px(20), px(20)) }, null)
             setOnClickListener { finishWith(picked.toList()) } }
         tabPhoto = tab("Photo") { setMode(false) }; tabVideo = tab("Video") { setMode(true) }
-        setContentView(FrameLayout(this).apply {
+        root = FrameLayout(this)
+        setContentView(root.apply {
             setBackgroundColor(Color.BLACK); fitsSystemWindows = true
             addView(preview, FrameLayout.LayoutParams(-1, -1))
             addView(round(R.drawable.ic_close) { finish() }, FrameLayout.LayoutParams(px(48), px(48), Gravity.TOP or Gravity.START).apply { setMargins(px(16), px(16), 0, 0) })
@@ -152,7 +156,7 @@ class CameraActivity : androidx.activity.ComponentActivity() {
             val f = outFile("jpg")
             shutter.isEnabled = false
             ic.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(), ContextCompat.getMainExecutor(this), object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(o: ImageCapture.OutputFileResults) { finishWith(picked.toList() + uriOf(f)) }
+                override fun onImageSaved(o: ImageCapture.OutputFileResults) { shutter.isEnabled = true; review(f, false) }
                 override fun onError(e: ImageCaptureException) { shutter.isEnabled = true; android.widget.Toast.makeText(this@CameraActivity, "Couldn't take the photo", android.widget.Toast.LENGTH_SHORT).show() }
             })
             return
@@ -172,11 +176,41 @@ class CameraActivity : androidx.activity.ComponentActivity() {
                 }
                 is VideoRecordEvent.Finalize -> {
                     recording = null; drawShutter(false); timer.visibility = View.GONE
-                    if (!ev.hasError() || f.length() > 0) finishWith(picked.toList() + uriOf(f))
+                    if (!ev.hasError() || f.length() > 0) review(f, true)
                     else android.widget.Toast.makeText(this, "Recording failed", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }
+    }
+
+    /** After taking a photo / video: look at it, then Retake or Send. */
+    private fun review(f: File, isVideo: Boolean) {
+        var player: androidx.media3.exoplayer.ExoPlayer? = null
+        val ov = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); isClickable = true }
+        if (isVideo) {
+            player = androidx.media3.exoplayer.ExoPlayer.Builder(this).build().apply {
+                setMediaItem(androidx.media3.common.MediaItem.fromUri(Uri.fromFile(f))); repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE; playWhenReady = true; prepare() }
+            ov.addView(androidx.media3.ui.PlayerView(this).apply { this.player = player; useController = false }, FrameLayout.LayoutParams(-1, -1))
+        } else ov.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageBitmap(android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })?.let { b ->
+                val rot = try { androidx.exifinterface.media.ExifInterface(f.path).rotationDegrees } catch (e: Exception) { 0 }
+                if (rot == 0) b else android.graphics.Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(rot.toFloat()) }, true) }) }, FrameLayout.LayoutParams(-1, -1))
+        fun close() { player?.release(); root.removeView(ov) }
+        // Retake (left) and a round send button (right), like Messenger
+        val retake = TextView(this).apply { text = "↺  Retake"; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(px(20), px(12), px(20), px(12)); background = Ui.shape(this@CameraActivity, 0x66000000, 24); isClickable = true
+            setOnClickListener { close(); f.delete() } }
+        val send = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Ui.PRIMARY) }
+            elevation = px(6).toFloat(); isClickable = true
+            addView(ImageView(this@CameraActivity).apply { setImageResource(R.drawable.ic_send); setColorFilter(Color.WHITE); rotation = -30f; translationX = px(2).toFloat() },
+                FrameLayout.LayoutParams(px(30), px(30), Gravity.CENTER))
+            setOnClickListener { player?.release(); finishWith(picked.toList() + uriOf(f)) } }
+        ov.addView(retake, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(px(20), 0, 0, px(36)) })
+        ov.addView(send, FrameLayout.LayoutParams(px(68), px(68), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, px(20), px(28)) })
+        if (picked.isNotEmpty()) ov.addView(TextView(this).apply { text = "+ ${picked.size} selected"; setTextColor(Color.WHITE); textSize = 13f
+            setShadowLayer(4f, 0f, 0f, Color.BLACK) }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, px(24), px(104)) })
+        root.addView(ov, FrameLayout.LayoutParams(-1, -1))
     }
 
     /** Last 40 photos and videos for the strip; tap to select (numbers), Send N appears. */
@@ -228,7 +262,7 @@ class CameraActivity : androidx.activity.ComponentActivity() {
         v.foreground = if (u in picked) android.graphics.drawable.ColorDrawable(0x55000000) else null
         badges.forEach { (k, b) -> val i = picked.indexOf(k); b.visibility = if (i >= 0) View.VISIBLE else View.GONE; b.text = "${i + 1}" }
         sendBtn.visibility = if (picked.isEmpty()) View.GONE else View.VISIBLE
-        sendBtn.text = "Send ${picked.size}  ➤"
+        sendBtn.text = "Send ${picked.size}"
     }
 
     private fun openGallery() {

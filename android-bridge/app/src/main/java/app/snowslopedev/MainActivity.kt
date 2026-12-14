@@ -565,6 +565,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.42 · Camera: check your photo or video first, Retake or Send",
         "0.4.41 · Friends: eye button hides or shows one person on your map",
         "0.4.40 · Chat: clearer message when a video or GIF can't be sent",
         "0.4.39 · Chat: camera and GIF buttons right in the message bar",
