@@ -416,7 +416,7 @@ class MainActivity : Activity() {
             addView(navBtn(R.drawable.ic_people, "Friends") { friendsSheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chat, "Chat", chatBadge, main = true) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chart, "Graphs") { openForecast(graphs = true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn(R.drawable.ic_track, "My day") { daySheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(if (Chat.snowboard(this)) R.drawable.ic_snowboard else R.drawable.ic_track, "My day") { daySheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
         setExpanded(expanded())
         // Map area (with the card and buttons) above the sheet, so the sheet never covers the buttons
@@ -1125,7 +1125,7 @@ class MainActivity : Activity() {
             box.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 20f); setPadding(px(16), px(10), px(12), px(10))
                 addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL
-                    addView(Ui.text(this@MainActivity, 15f, Ui.ON, 600).apply { text = "Track my ski day" })
+                    addView(Ui.text(this@MainActivity, 15f, Ui.ON, 600).apply { text = "Track my snow day" })
                     addView(Ui.text(this@MainActivity, 12f, MUTED).apply { text = when { !on -> "Off · saves battery"; Tracker.paused(this@MainActivity) -> "Paused · nothing counted, GPS slower"; Tracker.autoPaused -> "Auto-paused · you're not moving"; else -> "On · GPS every 3 s at the resort · pauses itself when you stop" } })
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(Ui.switch(this@MainActivity, on) { v ->
@@ -1156,7 +1156,7 @@ class MainActivity : Activity() {
         }
         fill()
         box.setOnClickListener { dlg.dismiss() }   // tap the open sheet (not a button) = close it
-        dlg = Ui.sheet(this, "My ski day", android.widget.ScrollView(this).apply { addView(box) }); dlg.show()
+        dlg = Ui.sheet(this, "My snow day", android.widget.ScrollView(this).apply { addView(box) }); dlg.show()
     }
 
     // --- landscape: only the map and the buddies; tapping a buddy goes back to portrait with all controls ---
