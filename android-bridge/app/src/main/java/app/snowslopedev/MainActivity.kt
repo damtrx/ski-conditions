@@ -226,8 +226,8 @@ class MainActivity : Activity() {
             override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean { wx.refresh(); renderWx(); return false }
         }, 600))
         map.addMapListener(object : org.osmdroid.events.MapListener {   // edge arrows follow every pan/zoom
-            override fun onScroll(e: org.osmdroid.events.ScrollEvent?): Boolean { if (::arrows.isInitialized) arrows.invalidate(); stripSoon(); return false }
-            override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean { if (::arrows.isInitialized) arrows.invalidate(); stripSoon(); return false }
+            override fun onScroll(e: org.osmdroid.events.ScrollEvent?): Boolean { if (::arrows.isInitialized) arrows.invalidate(); stripSoon(); pistesSoon(); return false }
+            override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean { if (::arrows.isInitialized) arrows.invalidate(); stripSoon(); pistesSoon(); return false }
         })
         wx.listener = { renderWx() }
         buildWxPanel()
@@ -1730,28 +1730,10 @@ class MainActivity : Activity() {
         forecast = null; renderForecast()
         lastRouteFrom = null; BridgeService.nav = null
         map.overlays.removeAll { it is Polyline }
-        // build every line first and add them in one go (inserting one by one was slow for big resorts)
-        val casings = ArrayList<Polyline>(m.elements.size); val lines = ArrayList<Polyline>(m.elements.size)
-        for (e in m.elements) {
-            val pts = e.lat.indices.map { GeoPoint(e.lat[it], e.lon[it]) }
-            // white casing under every line so it stands out on the base map
-            casings += Polyline(map).apply {
-                setPoints(pts)
-                outlinePaint.color = Color.WHITE; outlinePaint.strokeWidth = if (e.isLift) 9f else 15f
-                outlinePaint.strokeCap = Paint.Cap.ROUND
-                setOnClickListener { _, _, _ -> false }
-            }
-            val pl = Polyline(map)
-            pl.setPoints(pts)
-            pl.outlinePaint.color = colour(e)
-            pl.outlinePaint.strokeWidth = if (e.isLift) 5f else 9f
-            pl.outlinePaint.strokeCap = Paint.Cap.ROUND
-            if (e.isLift) pl.outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 10f), 0f)
-            pl.title = (if (e.isLift) "Lift: " else "Run: ") + e.name + (if (!e.isLift && e.kind.isNotBlank()) " (${e.kind})" else "")
-            pl.setOnClickListener { _, _, _ -> liftTapped(e); true }
-            lines += pl
-        }
-        map.overlays.addAll(0, casings + lines)
+        // big resorts have thousands of lines: only the ones in view are on the map, made when first needed (see updatePistes)
+        attachedPistes = emptyList()
+        pisteLines = m.elements.map { e -> PisteLine(e, e.lat.min(), e.lat.max(), e.lon.min(), e.lon.max()) }
+        updatePistes()
         // names along runs and lifts, above the lines and below the markers
         map.overlays.removeAll { it is PisteLabels }
         labels = PisteLabels(m.elements, { colour(it) }, resources.displayMetrics.density)
@@ -1762,6 +1744,42 @@ class MainActivity : Activity() {
         refreshStatusDots()
         loadConditions(m)
         findWebcams(m)
+    }
+
+    private class PisteLine(val e: Element, val s: Double, val n: Double, val w: Double, val east: Double) {
+        var casing: Polyline? = null; var line: Polyline? = null; var coarse: Polyline? = null
+    }
+    private var pisteLines: List<PisteLine> = emptyList()
+    private var attachedPistes: List<Polyline> = emptyList()
+    private val pisteTick = Runnable { updatePistes() }
+    private fun pistesSoon() { main.removeCallbacks(pisteTick); main.postDelayed(pisteTick, 120) }
+    private fun pistePoly(e: Element, step: Int, width: Float, col: Int, tap: Boolean) = Polyline(map).apply {
+        val idx = (e.lat.indices step step).toMutableList().also { if (it.last() != e.lat.lastIndex) it += e.lat.lastIndex }
+        setPoints(idx.map { GeoPoint(e.lat[it], e.lon[it]) })
+        outlinePaint.color = col; outlinePaint.strokeWidth = width; outlinePaint.strokeCap = Paint.Cap.ROUND
+        if (e.isLift && tap) outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 10f), 0f)
+        title = (if (e.isLift) "Lift: " else "Run: ") + e.name + (if (!e.isLift && e.kind.isNotBlank()) " (${e.kind})" else "")
+        setOnClickListener { _, _, _ -> if (tap) { liftTapped(e); true } else false }
+    }
+    /** Put on the map only the runs and lifts in view (+ a margin); zoomed out on a big resort: thin simplified lines, no casing. */
+    private fun updatePistes() {
+        if (isFinishing || isDestroyed || map.repository == null) return
+        val bb = map.boundingBox
+        val dLat = (bb.latNorth - bb.latSouth) * 0.3; val dLon = (bb.lonEast - bb.lonWest) * 0.3
+        val detail = map.zoomLevelDouble >= 13.5 || pisteLines.size < 250
+        val casings = ArrayList<Polyline>(); val lines = ArrayList<Polyline>()
+        for (p in pisteLines) {
+            if (p.n < bb.latSouth - dLat || p.s > bb.latNorth + dLat || p.east < bb.lonWest - dLon || p.w > bb.lonEast + dLon) continue
+            val e = p.e
+            if (detail) {
+                casings += p.casing ?: pistePoly(e, 1, if (e.isLift) 9f else 15f, Color.WHITE, false).also { p.casing = it }
+                lines += p.line ?: pistePoly(e, 1, if (e.isLift) 5f else 9f, colour(e), true).also { p.line = it }
+            } else lines += p.coarse ?: pistePoly(e, maxOf(1, e.lat.size / 12), if (e.isLift) 3f else 5f, colour(e), true).also { p.coarse = it }
+        }
+        val now = casings + lines
+        if (now == attachedPistes) return
+        map.overlays.removeAll(attachedPistes.toSet()); map.overlays.addAll(0, now); attachedPistes = now
+        map.invalidate()
     }
 
     private fun refreshConditions() {
@@ -1868,8 +1886,11 @@ class MainActivity : Activity() {
     private fun refreshStatusDots() {
         val l = labels ?: return; val m = resort ?: return
         val live = cond?.status
-        l.status = if (live == null) emptyMap() else m.elements.associateWith { liftOpen(it, live) }.filterValues { it >= 0 }
-        map.invalidate()
+        if (live == null) { l.status = emptyMap(); map.invalidate(); return }
+        io.execute {   // name matching for thousands of lines: not on the main thread
+            val st = m.elements.associateWith { liftOpen(it, live) }.filterValues { it >= 0 }
+            main.post { if (labels === l) { l.status = st; map.invalidate() } }
+        }
     }
 
     /** 1 open, 0 closed, -1 not known. Uses a per-lift source when there is one, else the resort's count when it settles it (all or none open). */
