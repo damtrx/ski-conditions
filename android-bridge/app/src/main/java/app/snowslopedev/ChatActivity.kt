@@ -310,11 +310,15 @@ class ChatActivity : Activity() {
         d.setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(android.widget.ImageView(this@ChatActivity).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; showGif(this, b); setOnClickListener { d.dismiss() } })
-            addView(Ui.button(this@ChatActivity, "Save", 0, R.drawable.ic_download) { saveGif(b) },
-                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(px(16), px(16), px(16), px(48)) })
+            addView(saveBtn { saveGif(b) },
+                FrameLayout.LayoutParams(px(52), px(52), Gravity.BOTTOM or Gravity.END).apply { setMargins(px(16), px(16), px(16), px(48)) })
         })
         d.show()
     }
+    /** Round download-arrow button (save to the phone). */
+    private fun saveBtn(f: () -> Unit) = Ui.icon(this, R.drawable.ic_download, Color.WHITE).apply {
+        setPadding(px(14), px(14), px(14), px(14)); background = Ui.pressable(this@ChatActivity, 0x66000000, 26)
+        isClickable = true; contentDescription = "Save"; setOnClickListener { f() } }
     private fun saveGif(b: ByteArray) {
         try {
             val v = android.content.ContentValues().apply {
@@ -350,8 +354,8 @@ class ChatActivity : Activity() {
         d.setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(pv, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(Ui.button(this@ChatActivity, "Save", 0, R.drawable.ic_download) { saveVideo(url) },
-                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { setMargins(px(16), px(48), px(16), px(16)) })
+            addView(saveBtn { saveVideo(url) },
+                FrameLayout.LayoutParams(px(52), px(52), Gravity.TOP or Gravity.END).apply { setMargins(px(16), px(48), px(16), px(16)) })
             addView(Ui.iconButton(this@ChatActivity, R.drawable.ic_close, Color.WHITE) { d.dismiss() },
                 FrameLayout.LayoutParams(px(48), px(48), Gravity.TOP or Gravity.START).apply { setMargins(px(12), px(48), 0, 0) })
         })
@@ -408,8 +412,8 @@ class ChatActivity : Activity() {
             setBackgroundColor(Color.BLACK)
             addView(android.widget.ImageView(this@ChatActivity).apply { setImageBitmap(bmp); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; setOnClickListener { d.dismiss() } })
             // save to the phone's gallery (Pictures/SnowSlope)
-            addView(Ui.button(this@ChatActivity, "Save", 0, R.drawable.ic_download) { savePhoto(bmp) },
-                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(px(16), px(16), px(16), px(48)) })
+            addView(saveBtn { savePhoto(bmp) },
+                FrameLayout.LayoutParams(px(52), px(52), Gravity.BOTTOM or Gravity.END).apply { setMargins(px(16), px(16), px(16), px(48)) })
         })
         d.show()
     }
@@ -806,7 +810,7 @@ class ChatActivity : Activity() {
             val t = input.text.toString().trim()
             if (t.isNotEmpty()) Chat.needName(this, "Set your name before your first message.") { input.setText(""); Chat.send(this, code, t) { err -> if (err != null) toast("Not sent: $err") } }
         }
-        val send = Ui.icon(this, R.drawable.ic_send, Color.rgb(8, 22, 44)).apply {
+        val send = Ui.icon(this, R.drawable.ic_arrow_up, Color.rgb(8, 22, 44)).apply {
             background = Ui.pressable(this@ChatActivity, Ui.PRIMARY, 24)
             isClickable = true; setOnClickListener { sendNow() }
         }
