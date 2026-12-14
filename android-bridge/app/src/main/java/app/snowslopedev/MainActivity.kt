@@ -706,7 +706,7 @@ class MainActivity : Activity() {
         return OFF_PISTE.random()
     }
     private val OFF_PISTE = listOf(
-        "Just hit a tree 🌲", "Buried alive ❄️", "Found a shortcut (it wasn't)", "Hugging a pine 🌲", "Snow angel in progress",
+        "Just hit a tree 🌲", "Negotiating with a goat 🐐", "Found a shortcut (it wasn't)", "Hugging a pine 🌲", "Snow angel in progress",
         "Interviewing a squirrel 🐿️", "Off piste, on purpose (no)", "Waiting for the St Bernard 🐕", "Making friends with a snowdrift",
         "Taking the scenic route", "Yeti spotted 🦶", "Powder day, face first", "Gone looking for après-ski 🍺", "Following the fox 🦊",
         "Pretending this was the plan", "Ski school dropout", "Somewhere in Narnia", "Mid-air, back soon")
