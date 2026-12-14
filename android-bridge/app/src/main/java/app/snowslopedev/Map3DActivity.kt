@@ -46,6 +46,7 @@ import com.mapbox.maps.plugin.animation.flyTo
 import com.mapbox.maps.plugin.gestures.addOnMapClickListener
 import com.mapbox.maps.plugin.locationcomponent.createDefault2DPuck
 import com.mapbox.maps.plugin.locationcomponent.location
+import com.mapbox.maps.plugin.compass.compass
 import java.util.concurrent.Executors
 
 /**
@@ -60,6 +61,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
     private var meets: List<Chat.Meet> = emptyList()
     private var me: Point? = null
     private var arrows: FriendArrows? = null
+    private var northArrow: android.widget.ImageView? = null
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
     private val redraw = object : Runnable { override fun run() { drawFriends(); ticker.postDelayed(this, 30_000L) } }   // ages and distances stay current
     private fun distTo(lat: Double, lon: Double): String? = me?.let { p ->
@@ -103,9 +105,17 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             text = t; gravity = Gravity.CENTER; background = Ui.pressable(this@Map3DActivity, Ui.SURFACE_HI, 16); elevation = px(6).toFloat()
             isClickable = true; setOnClickListener { f() }
         }
+        // north arrow like the 2D map's (Mapbox's own compass sat under the status bar): turns with the map, tap = north up
+        northArrow = Ui.icon(this, R.drawable.ic_route, Color.rgb(255, 92, 92))
         val fabs = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             Ui.insets(this, top = false, bottom = true)
+            addView(FrameLayout(this@Map3DActivity).apply {
+                background = Ui.pressable(this@Map3DActivity, Ui.SURFACE_HI, 16); elevation = px(6).toFloat(); isClickable = true
+                contentDescription = "North up"
+                setOnClickListener { mapView.mapboxMap.flyTo(CameraOptions.Builder().bearing(0.0).build(), MapAnimationOptions.mapAnimationOptions { duration(500) }) }
+                addView(northArrow, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(14), px(14), px(14), px(14)) })
+            }, LinearLayout.LayoutParams(px(52), px(52)).apply { bottomMargin = px(10) })
             addView(Ui.icon(this@Map3DActivity, R.drawable.ic_layers).apply {
                 background = Ui.pressable(this@Map3DActivity, Ui.SURFACE_HI, 16); elevation = px(6).toFloat(); isClickable = true
                 contentDescription = "Map colours"; setOnClickListener { pickLook() }
@@ -139,7 +149,8 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             .apply { insetTop = 90 * resources.displayMetrics.density; insetBottom = 24 * resources.displayMetrics.density }
         (mapView.parent as? android.view.ViewGroup)?.addView(arrows, (mapView.parent as android.view.ViewGroup).indexOfChild(mapView) + 1,
             android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
-        mapView.mapboxMap.subscribeCameraChanged { arrows?.invalidate() }
+        mapView.compass.updateSettings { enabled = false }
+        mapView.mapboxMap.subscribeCameraChanged { arrows?.invalidate(); northArrow?.rotation = -mapView.mapboxMap.cameraState.bearing.toFloat() }
         mapView.location.addOnIndicatorPositionChangedListener { p -> val first = me == null; me = p; if (first) drawFriends() }
         mapView.mapboxMap.addOnMapClickListener { p ->
             val sc = mapView.mapboxMap.pixelForCoordinate(p)

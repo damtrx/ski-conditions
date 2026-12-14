@@ -251,7 +251,15 @@ class MainActivity : Activity() {
         topCard = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 28f)
             setPadding(px(4), px(8), px(6), px(8)); elevation = px(6).toFloat()
-            addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(Ui.iconButton(this@MainActivity, R.drawable.ic_search, Ui.ON) { searchPistes() }); addView(favBtn); addView(camBtn)
+            addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(Ui.iconButton(this@MainActivity, R.drawable.ic_search, Ui.ON) { searchPistes() })
+            // day / night in one tap (long-press: Auto by sunrise and sunset)
+            addView(Ui.text(this@MainActivity, 20f, Ui.ON).apply {
+                text = if (Ui.day) "☾" else "☀"; gravity = Gravity.CENTER; isClickable = true
+                background = Ui.pressable(this@MainActivity, Color.TRANSPARENT, 20); contentDescription = "Day / night"
+                setOnClickListener { Ui.setDayMode(this@MainActivity, if (Ui.day) "night" else "day"); recreate() }
+                setOnLongClickListener { Ui.setDayMode(this@MainActivity, "auto"); toast("Auto: light from sunrise to sunset"); recreate(); true }
+            }, LinearLayout.LayoutParams(px(40), px(40)))
+            addView(favBtn); addView(camBtn)
         }
 
         // Round map buttons on the right
