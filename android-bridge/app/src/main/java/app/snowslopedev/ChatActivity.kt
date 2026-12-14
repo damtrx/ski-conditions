@@ -810,8 +810,9 @@ class ChatActivity : Activity() {
             val t = input.text.toString().trim()
             if (t.isNotEmpty()) Chat.needName(this, "Set your name before your first message.") { input.setText(""); Chat.send(this, code, t) { err -> if (err != null) toast("Not sent: $err") } }
         }
-        val send = Ui.icon(this, R.drawable.ic_arrow_up, Color.rgb(8, 22, 44)).apply {
-            background = Ui.pressable(this@ChatActivity, Ui.PRIMARY, 24)
+        val send = Ui.icon(this, R.drawable.ic_arrow_up, Ui.PRIMARY).apply {
+            setPadding(px(9), px(9), px(9), px(9))
+            background = Ui.pressable(this@ChatActivity, Ui.SURFACE_HI, 20)
             isClickable = true; setOnClickListener { sendNow() }
         }
         val peerName = Chat.cachedName(this, code)
@@ -854,7 +855,7 @@ class ChatActivity : Activity() {
                             GifPicker.show(this@ChatActivity) { url -> Chat.sendGifUrl(this@ChatActivity, code, url) { err -> if (err != null) toast("Not sent: $err") } } } }
                     }, LinearLayout.LayoutParams(px(40), px(30)).apply { gravity = Gravity.CENTER_VERTICAL; setMargins(px(2), 0, px(8), 0) })
                     addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
-                    addView(send, LinearLayout.LayoutParams(px(48), px(48)))
+                    addView(send, LinearLayout.LayoutParams(px(40), px(40)).apply { gravity = Gravity.BOTTOM; bottomMargin = px(4) })
                 })
             }
         }
@@ -905,7 +906,9 @@ class ChatActivity : Activity() {
                     background = Ui.shape(this@ChatActivity, if (mine) Ui.PRIMARY_C else Ui.SURFACE_HI, 18)
                     setPadding(px(12), px(8), px(12), px(6))
                     if (!mine && !grouped) addView(Ui.text(this@ChatActivity, 12f, Ui.PRIMARY, 600).apply { text = Chat.nameCache[m.uid] ?: m.name; setPadding(0, 0, 0, px(3)) })
-                    addView(Ui.text(this@ChatActivity, 15f, if (mine) Ui.ON_PRIMARY_C else Ui.ON).apply { text = m.text; setLineSpacing(0f, 1.15f)
+                    // photos / videos / GIFs: no "📷 Photo" caption above the picture
+                    val label = (m.img != null || m.mt != null) && m.text in listOf("📷 Photo", "🎬 Video", "🎞 GIF")
+                    if (!label) addView(Ui.text(this@ChatActivity, 15f, if (mine) Ui.ON_PRIMARY_C else Ui.ON).apply { text = m.text; setLineSpacing(0f, 1.15f)
                         // links open in the default browser
                         if (android.text.util.Linkify.addLinks(this, android.text.util.Linkify.WEB_URLS)) {
                             setLinkTextColor(if (mine) Ui.ON_PRIMARY_C else Ui.PRIMARY); movementMethod = android.text.method.LinkMovementMethod.getInstance()

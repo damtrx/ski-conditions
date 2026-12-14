@@ -565,6 +565,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.45 · One button style everywhere (icon + text); no caption on photos, videos and GIFs",
         "0.4.44 · Friend eye and group eye: a person shows if either is on",
         "0.4.43 · New send arrow and round save button for photos and videos",
         "0.4.42 · Camera: check your photo or video first, Retake or Send",
@@ -1813,7 +1814,6 @@ class MainActivity : Activity() {
     private fun text(size: Float, colour: Int, bold: Boolean = false) = Ui.text(this, size, colour, if (bold) 600 else 400)
     /** Material 3 filled button with an icon (Navigate, Exit). */
     private fun pill(t: String, bg: Int, icon: Int? = null, f: () -> Unit) = Ui.button(this, t, if (bg == Ui.DANGER) 2 else 0, icon, f).apply {
-        if (bg == Ui.DANGER) { backgroundTintList = android.content.res.ColorStateList.valueOf(Ui.DANGER); setTextColor(Color.rgb(59, 10, 15)); iconTint = android.content.res.ColorStateList.valueOf(Color.rgb(59, 10, 15)) }
     }
     private fun iconBtn(t: String, f: (View) -> Unit) = Ui.text(this, 20f, Ui.ON).apply {
         text = t; gravity = Gravity.CENTER
@@ -2317,9 +2317,7 @@ class MainActivity : Activity() {
         navText = text(16f, Color.WHITE).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         navRest = text(13f, Color.WHITE)   // banner is dark green in day and night: white reads in both
         navVoice = text(20f, Color.WHITE).apply { setPadding(px(10), px(6), px(10), px(6)); setOnClickListener { Nav.setVoice(this@MainActivity, !Nav.voiceOn(this@MainActivity)); renderVoice() } }
-        val exit = Ui.button(this, "Exit", 0, R.drawable.ic_close) { stopNav(true) }.apply {
-            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.BLACK); setTextColor(Color.WHITE)
-            iconTint = android.content.res.ColorStateList.valueOf(Color.WHITE) }
+        val exit = Ui.overlayButton(this, "Exit", R.drawable.ic_close) { stopNav(true) }
         navBanner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = round(Color.rgb(20, 83, 45), 24f); elevation = px(8).toFloat()
             setPadding(px(14), px(12), px(12), px(10)); visibility = View.GONE

@@ -87,16 +87,24 @@ object Ui {
     fun label(c: Context, t: String) = text(c, 11f, MUTED, 600).apply { text = t.uppercase(); letterSpacing = 0.1f }
 
     /** Material 3 buttons: 0 filled (primary), 1 tonal, 2 danger (error container), 3 text. 40 dp, fully rounded, optional icon. */
+    /** One button style for the whole app: icon + text on a soft neutral pill (no bright fills).
+     *  kind 0 = main action (accent icon, bold), 1 = normal, 2 = danger (red icon and text), 3 = text only. */
     fun button(c: Context, t: String, kind: Int = 0, icon: Int? = null, f: () -> Unit) = com.google.android.material.button.MaterialButton(c).apply {
-        text = t; isAllCaps = false; textSize = 14f; typeface = weight(500); letterSpacing = 0.01f
-        insetTop = 0; insetBottom = 0; minHeight = dp(c, 40); minimumHeight = dp(c, 40); cornerRadius = dp(c, 20)
-        setPadding(dp(c, if (icon != null) 16 else 24), 0, dp(c, 24), 0)
-        val (bg, fg) = when (kind) { 0 -> PRIMARY to Color.rgb(8, 22, 44); 2 -> DANGER_C to DANGER; 3 -> Color.TRANSPARENT to PRIMARY; else -> SURFACE_TOP to ON }
-        backgroundTintList = ColorStateList.valueOf(bg); setTextColor(fg)
+        text = t; isAllCaps = false; textSize = 14f; typeface = weight(if (kind == 0) 600 else 500); letterSpacing = 0.01f
+        insetTop = 0; insetBottom = 0; minHeight = dp(c, 40); minimumHeight = dp(c, 40); cornerRadius = dp(c, 14)
+        setPadding(dp(c, if (icon != null) 14 else 18), 0, dp(c, 18), 0)
+        val fg = if (kind == 2) DANGER else ON
+        val bg = if (kind == 3) Color.TRANSPARENT else Color.argb(if (day) 20 else 34, Color.red(ON), Color.green(ON), Color.blue(ON))
+        backgroundTintList = ColorStateList.valueOf(bg); setTextColor(if (kind == 3) PRIMARY else fg)
         rippleColor = ColorStateList.valueOf(Color.argb(40, Color.red(fg), Color.green(fg), Color.blue(fg)))
         elevation = 0f; stateListAnimator = null
-        if (icon != null) { setIconResource(icon); iconTint = ColorStateList.valueOf(fg); iconSize = dp(c, 18); iconPadding = dp(c, 8) }
+        if (icon != null) { setIconResource(icon); iconTint = ColorStateList.valueOf(when (kind) { 2 -> DANGER; 1 -> fg; else -> PRIMARY }); iconSize = dp(c, 18); iconPadding = dp(c, 8) }
         setOnClickListener { f() }
+    }
+    /** Same style on photos, video and dark banners: translucent black, white icon + text. */
+    fun overlayButton(c: Context, t: String, icon: Int?, f: () -> Unit) = button(c, t, 1, icon, f).apply {
+        backgroundTintList = ColorStateList.valueOf(Color.argb(110, 0, 0, 0)); setTextColor(Color.WHITE)
+        iconTint = ColorStateList.valueOf(Color.WHITE)
     }
     /** Material 3 switch. */
     fun switch(c: Context, on: Boolean, f: ((Boolean) -> Unit)? = null) = com.google.android.material.materialswitch.MaterialSwitch(c).apply {

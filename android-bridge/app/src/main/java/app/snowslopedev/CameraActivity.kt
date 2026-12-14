@@ -64,9 +64,9 @@ class CameraActivity : androidx.activity.ComponentActivity() {
         strip = LinearLayout(this).apply { setPadding(px(4), 0, px(4), 0) }
         shutter = View(this).apply { isClickable = true; setOnClickListener { shoot() } }
         sendBtn = TextView(this).apply { setTextColor(Color.BLACK); textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER
-            setPadding(px(18), px(10), px(18), px(10)); background = Ui.shape(this@CameraActivity, Ui.PRIMARY, 22); visibility = View.GONE
+            setPadding(px(16), px(10), px(18), px(10)); background = Ui.shape(this@CameraActivity, android.graphics.Color.argb(110, 0, 0, 0), 14); visibility = View.GONE
             setTextColor(Color.WHITE); compoundDrawablePadding = px(8)
-            setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, getDrawable(R.drawable.ic_arrow_up)?.mutate()?.apply { setTint(Color.WHITE); setBounds(0, 0, px(20), px(20)) }, null)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(getDrawable(R.drawable.ic_arrow_up)?.mutate()?.apply { setTint(Color.WHITE); setBounds(0, 0, px(18), px(18)) }, null, null, null)
             setOnClickListener { finishWith(picked.toList()) } }
         tabPhoto = tab("Photo") { setMode(false) }; tabVideo = tab("Video") { setMode(true) }
         root = FrameLayout(this)
@@ -197,19 +197,12 @@ class CameraActivity : androidx.activity.ComponentActivity() {
                 if (rot == 0) b else android.graphics.Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(rot.toFloat()) }, true) }) }, FrameLayout.LayoutParams(-1, -1))
         fun close() { player?.release(); root.removeView(ov) }
         // Retake (left) and a round send button (right), like Messenger
-        val retake = TextView(this).apply { text = "↺  Retake"; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            setPadding(px(20), px(12), px(20), px(12)); background = Ui.shape(this@CameraActivity, 0x66000000, 24); isClickable = true
-            setOnClickListener { close(); f.delete() } }
-        val send = FrameLayout(this).apply {
-            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Ui.PRIMARY) }
-            elevation = px(6).toFloat(); isClickable = true
-            addView(ImageView(this@CameraActivity).apply { setImageResource(R.drawable.ic_arrow_up); setColorFilter(Color.WHITE) },
-                FrameLayout.LayoutParams(px(28), px(28), Gravity.CENTER))
-            setOnClickListener { player?.release(); finishWith(picked.toList() + uriOf(f)) } }
+        val retake = Ui.overlayButton(this, "Retake", R.drawable.ic_flip_camera) { close(); f.delete() }
+        val send = Ui.overlayButton(this, "Send", R.drawable.ic_arrow_up) { player?.release(); finishWith(picked.toList() + uriOf(f)) }
         ov.addView(retake, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(px(20), 0, 0, px(36)) })
-        ov.addView(send, FrameLayout.LayoutParams(px(68), px(68), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, px(20), px(28)) })
+        ov.addView(send, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, px(20), px(36)) })
         if (picked.isNotEmpty()) ov.addView(TextView(this).apply { text = "+ ${picked.size} selected"; setTextColor(Color.WHITE); textSize = 13f
-            setShadowLayer(4f, 0f, 0f, Color.BLACK) }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, px(24), px(104)) })
+            setShadowLayer(4f, 0f, 0f, Color.BLACK) }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, px(24), px(92)) })
         root.addView(ov, FrameLayout.LayoutParams(-1, -1))
     }
 
