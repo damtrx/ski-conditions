@@ -565,7 +565,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
-        "0.4.44 · Showing a group on the map also shows its members you had hidden",
+        "0.4.44 · Friend eye and group eye: a person shows if either is on",
         "0.4.43 · New send arrow and round save button for photos and videos",
         "0.4.42 · Camera: check your photo or video first, Retake or Send",
         "0.4.41 · Friends: eye button hides or shows one person on your map",
@@ -1151,12 +1151,17 @@ class MainActivity : Activity() {
                 setPadding(px(10), px(10), px(10), px(10)); background = Ui.pressable(this@MainActivity, Ui.SURFACE_TOP, 20); isClickable = true; setOnClickListener { cb() }
             }
             // eye: hide / show just this person on my map
-            val hid = Chat.personHidden(this, f.uid)
-            row.addView(small(if (hid) R.drawable.ic_eye_off else R.drawable.ic_eye) {
-                Chat.setPersonHidden(this, f.uid, !hid); arrows.friends = Chat.onMap(this, friendList) { it.uid }
-                drawFriendMarkers(); renderFriendStrip(); dlg.dismiss(); friendsSheet()
-                toast(if (hid) "${f.name} shown on your map" else "${f.name} hidden on your map")
-            }.apply { if (hid) alpha = 0.5f }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
+            // friend eye = your private chat with them. They show if it OR any of their groups is shown.
+            val dmc = Chat.friendDm(this, f.uid)
+            if (dmc != null) {
+                val on = Chat.visible(this, dmc)
+                row.addView(small(if (on) R.drawable.ic_eye else R.drawable.ic_eye_off) {
+                    Chat.setVisible(this, dmc, !on); dlg.dismiss(); showFriends()
+                    val viaGroup = Chat.friendCodes[f.uid]?.any { it != dmc && Chat.visible(this, it) } == true
+                    toast(when { !on -> "${f.name} shown on your map"; viaGroup -> "Friend eye off · ${f.name} still shows through a group you show"; else -> "${f.name} hidden on your map" })
+                }.apply { if (!on) alpha = 0.5f }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
+            }
+            if (!Chat.shownOnMap(this, f.uid)) row.alpha = 0.6f
             row.addView(small(R.drawable.ic_my_location) { dlg.dismiss(); focusOn(f.lat, f.lon) }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
             row.addView(small(R.drawable.ic_route) { dlg.dismiss(); routeToFriend(f) }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(6) })
             // watch: show this friend first on the watch (tap again for the nearest ones)
@@ -1185,10 +1190,10 @@ class MainActivity : Activity() {
             }
             meets = list; drawMeets()
         } }
-        if (Chat.visibleCodes(this).isEmpty() && !Chat.testFriendOn(this)) { friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear(); friendList = emptyList(); renderFriendStrip(); return }
+        if (Chat.codes(this).isEmpty() && !Chat.testFriendOn(this)) { friendMarkers.forEach { map.overlays.remove(it) }; friendMarkers.clear(); friendList = emptyList(); renderFriendStrip(); return }
         Chat.signIn(this) { uid ->
             if (uid == null && !Chat.testFriendOn(this)) return@signIn
-            friendsRegs = Chat.listenFriends(this) { list ->
+            friendsRegs = Chat.listenFriends(this, all = true) { list ->
                 friendList = list; renderFriendStrip(); updateCompass(); followFriend(list); arrows.friends = Chat.onMap(this, list) { it.uid }
                 drawFriendMarkers()
             }

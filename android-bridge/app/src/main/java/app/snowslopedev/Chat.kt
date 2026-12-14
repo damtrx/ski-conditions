@@ -62,13 +62,7 @@ object Chat {
     fun code(ctx: Context): String? = prefs(ctx).getString("code", null)?.takeIf { it in codes(ctx) } ?: codes(ctx).firstOrNull()
     fun open(ctx: Context, c: String) = prefs(ctx).edit().putString("code", c).apply()
     fun visible(ctx: Context, c: String) = !prefs(ctx).getBoolean("hide_$c", false)
-    /** Group eye. Showing a group also shows its members that were hidden one by one (the last eye you tapped wins). */
-    fun setVisible(ctx: Context, c: String, on: Boolean) {
-        prefs(ctx).edit().putBoolean("hide_$c", !on).apply()
-        if (on) db().collection("groups").document(c).get().addOnSuccessListener { d ->
-            (d.get("members") as? List<*>)?.filterIsInstance<String>()?.forEach { setPersonHidden(ctx, it, false) }
-        }
-    }
+    fun setVisible(ctx: Context, c: String, on: Boolean) = prefs(ctx).edit().putBoolean("hide_$c", !on).apply()
     fun visibleCodes(ctx: Context) = codes(ctx).filter { visible(ctx, it) }
     fun cachedName(ctx: Context, c: String) = prefs(ctx).getString("gname_$c", null) ?: "Group $c"
     private fun addGroup(ctx: Context, c: String, name: String?) {
@@ -179,15 +173,13 @@ object Chat {
     fun sharing(ctx: Context) = prefs(ctx).getBoolean("share", true)
     /** Friends hidden on your own maps (they still see you if you share). */
     fun friendsHidden(ctx: Context) = prefs(ctx).getBoolean("hide_map", false)
-    /** One person hidden on my maps (eye in the Friends sheet), whatever groups they are in. */
-    fun personHidden(ctx: Context, uid: String) = uid in (prefs(ctx).getStringSet("hide_uids", emptySet()) ?: emptySet())
-    fun setPersonHidden(ctx: Context, uid: String, h: Boolean) {
-        val cur = (prefs(ctx).getStringSet("hide_uids", emptySet()) ?: emptySet()).toMutableSet()
-        if (h) cur += uid else cur -= uid
-        prefs(ctx).edit().putStringSet("hide_uids", cur).apply()
-    }
-    /** Friends to draw on my maps: none when all are hidden, else without the hidden people. */
-    fun <T> onMap(ctx: Context, list: List<T>, uid: (T) -> String): List<T> = if (friendsHidden(ctx)) emptyList() else list.filter { !personHidden(ctx, uid(it)) }
+    /** Which chats (groups and private chats) each person was seen in. A person is on my map when ANY of them is shown:
+     *  the friend eye (= your private chat with them) or the eye of any group they are in. */
+    val friendCodes = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    fun shownOnMap(ctx: Context, uid: String) = friendCodes[uid]?.any { visible(ctx, it) } ?: true
+    /** The private chat with this person, if you are friends. */
+    fun friendDm(ctx: Context, uid: String): String? = uid()?.let { dmCode(it, uid) }?.takeIf { it in codes(ctx) }
+    fun <T> onMap(ctx: Context, list: List<T>, uid: (T) -> String): List<T> = if (friendsHidden(ctx)) emptyList() else list.filter { shownOnMap(ctx, uid(it)) }
     fun setFriendsHidden(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("hide_map", on).apply()
     fun setSharing(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("share", on).apply()
     // ---- status bubble ("what's on your mind"); empty = auto-generated ski/snowboard line ----
@@ -758,14 +750,16 @@ object Chat {
         return Friend(TEST_UID, "Test Buddy", lat + dLat, lon + dLon, System.currentTimeMillis(), "", "Testing the watch")
     }
 
-    fun listenFriends(ctx: Context, onFriends: (List<Friend>) -> Unit): List<ListenerRegistration> {
+    /** [all] = also hidden groups/friends (the Friends sheet lists them; maps filter with [onMap]). */
+    fun listenFriends(ctx: Context, all: Boolean = false, onFriends: (List<Friend>) -> Unit): List<ListenerRegistration> {
         val per = HashMap<String, List<Friend>>()
-        fun emit() { onFriends(per.values.flatten().groupBy { it.uid }.map { (_, l) -> l.maxBy { it.ts }.let { f -> nameCache[f.uid]?.let { n -> f.copy(name = n) } ?: f } } + listOfNotNull(testFriend(ctx))) }
+        fun emit() {
+            per.flatMap { (c, l) -> l.map { it.uid to c } }.groupBy({ it.first }, { it.second }).forEach { (u, cs) -> friendCodes[u] = cs.toSet() } onFriends(per.values.flatten().groupBy { it.uid }.map { (_, l) -> l.maxBy { it.ts }.let { f -> nameCache[f.uid]?.let { n -> f.copy(name = n) } ?: f } } + listOfNotNull(testFriend(ctx))) }
         val h = android.os.Handler(android.os.Looper.getMainLooper())
         val tick = object : Runnable { override fun run() { if (testFriendOn(ctx)) { emit(); h.postDelayed(this, 15_000) } } }
         if (testFriendOn(ctx)) h.post(tick)
         val fake = ListenerRegistration { h.removeCallbacksAndMessages(null) }
-        return listOf(fake) + visibleCodes(ctx).map { c ->
+        return listOf(fake) + (if (all) codes(ctx) else visibleCodes(ctx)).map { c ->
             db().collection("groups").document(c).collection("pos").addSnapshotListener { s, _ ->
                 if (s == null) return@addSnapshotListener
                 val me = uid()
