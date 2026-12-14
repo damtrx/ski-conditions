@@ -1,4 +1,4 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <!-- Material "show_chart"-like line: the day's track -->
-    <path android:fillColor="#FFFFFFFF" android:pathData="M3.5,18.49l6,-6.01 4,4L22,6.92l-1.41,-1.41 -7.09,7.97 -4,-4L2,16.99z"/>
+    <!-- Material "downhill_skiing": My day -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M18.5,4.5c0,1.1 -0.9,2 -2,2s-2,-0.9 -2,-2s0.9,-2 2,-2S18.5,3.4 18.5,4.5zM15.78,20.9l0.76,0.27c0.62,0.21 1.27,0.33 1.96,0.33c0.84,0 1.65,-0.18 2.38,-0.5L22,22.13C20.95,22.68 19.76,23 18.5,23c-0.86,0 -1.68,-0.14 -2.45,-0.41L2,17.47l0.5,-1.41l6.9,2.51l1.72,-4.44L7.55,10.4C6.66,9.38 6.92,7.8 8.09,7.12l3.48,-2.01c1.1,-0.64 2.52,-0.1 2.93,1.11l0.33,0.99c0.46,1.39 1.39,2.55 2.6,3.3l1.44,-0.95l0.68,1.13l-1.37,0.91c-1.66,-0.75 -2.95,-2.04 -3.69,-3.64l-2.95,1.82l2.79,3.22l-2.29,5.89L15.78,20.9z"/>
 </vector>
