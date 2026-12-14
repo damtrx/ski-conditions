@@ -26,6 +26,7 @@ exports.chatPush = functions.region("europe-west1").firestore
       data: {
         code, uid: String(m.uid || ""), name: String(m.name || "?").slice(0, 30), text: String(m.text || "").slice(0, 500),
         ts: String(m.ts || Date.now()), dm: g.dm ? "1" : "0", group: groupName,
+        mid: String(ctx.params.id || ""), pic: (m.img || m.gif || m.media) ? "1" : "0",
       },
     });
     // forget tokens of uninstalled apps

@@ -32,7 +32,7 @@ object Push {
     }
 
     /** One notification per chat with its last 5 lines; cleared when the chat is opened. */
-    fun show(ctx: Context, code: String, fromUid: String, name: String, text: String, ts: Long, dm: Boolean, group: String) {
+    fun show(ctx: Context, code: String, fromUid: String, name: String, text: String, ts: Long, dm: Boolean, group: String, pic: android.graphics.Bitmap? = null) {
         if (MainActivity.visible || ChatActivity.visible) return            // the app shows it itself
         if (fromUid == Chat.uid()) return
         if (Chat.dmDeclined(ctx, code)) return
@@ -47,15 +47,17 @@ object Push {
         val title = when { dm -> Chat.cachedName(ctx, code).takeUnless { it.startsWith("Group ") } ?: name
                            group.isNotBlank() -> group; else -> Chat.cachedName(ctx, code) }
         p.edit().putString("ntitle_$code", title).putBoolean("ndm_$code", dm).apply()
-        post(ctx, code, title, if (dm) title else "$title · $name", text, lines, count, ts, fromUid, quiet = false)
+        post(ctx, code, title, if (dm) title else "$title · $name", text, lines, count, ts, fromUid, quiet = false, pic = pic)
     }
 
     /** Builds the chat notification (also after a reply from it, quietly, so the reply shows and the spinner stops). */
-    private fun post(ctx: Context, code: String, title: String, head: String, text: String, lines: List<String>, count: Int, ts: Long, fromUid: String?, quiet: Boolean) {
+    private fun post(ctx: Context, code: String, title: String, head: String, text: String, lines: List<String>, count: Int, ts: Long, fromUid: String?, quiet: Boolean, pic: android.graphics.Bitmap? = null) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         val pi = PendingIntent.getActivity(ctx, code.hashCode(), Intent(ctx, ChatActivity::class.java).putExtra("group", code),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val style = Notification.InboxStyle().also { st -> lines.forEach { st.addLine(it) }; if (count > 5) st.setSummaryText("+${count - 5} more") }
+        // a photo / video / GIF: show the picture in the notification
+        val style: Notification.Style = if (pic != null) Notification.BigPictureStyle().bigPicture(pic).setSummaryText(text)
+            else Notification.InboxStyle().also { st -> lines.forEach { st.addLine(it) }; if (count > 5) st.setSummaryText("+${count - 5} more") }
         val b = Notification.Builder(ctx, CHANNEL).setSmallIcon(android.R.drawable.sym_action_chat)
             .setContentTitle(head).setContentText(text).setStyle(style)
             .setWhen(ts).setShowWhen(true).setNumber(count).setContentIntent(pi).setAutoCancel(true)
@@ -124,6 +126,6 @@ class PushService : FirebaseMessagingService() {
         val d = m.data; val code = d["code"] ?: return
         if (d["kind"] == "member") { Push.member(this, code, d["what"] ?: "", d["group"] ?: "", d["by"] ?: "", d["note"] ?: ""); return }
         Push.show(this, code, d["uid"] ?: "", d["name"] ?: "?", d["text"] ?: "", d["ts"]?.toLongOrNull() ?: System.currentTimeMillis(),
-            d["dm"] == "1", d["group"] ?: "")
+            d["dm"] == "1", d["group"] ?: "", if (d["pic"] == "1") d["mid"]?.let { Chat.previewOf(code, it) } else null)
     }
 }

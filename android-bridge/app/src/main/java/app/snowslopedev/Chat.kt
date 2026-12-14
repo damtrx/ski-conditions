@@ -607,6 +607,23 @@ object Chat {
             }
     }
 
+    /** Small preview picture of a photo / video / GIF message (for notifications and toasts); may download a GIF. Not on the main thread for URL GIFs. */
+    fun preview(img: String?, gif: String?, media: String?, mt: String?, maxPx: Int = 720): android.graphics.Bitmap? = try {
+        val bytes = (img ?: gif)?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
+            ?: if (mt == "gif" && media != null) java.net.URL(media).openStream().use { it.readBytes() } else null
+        bytes?.let { b ->
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, o)
+            var s = 1; while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= maxPx) s *= 2
+            android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = s })
+        }
+    } catch (e: Exception) { null }
+    /** Same, reading the message from Firestore (blocking: background threads only). */
+    fun previewOf(code: String, mid: String): android.graphics.Bitmap? = try {
+        val d = com.google.android.gms.tasks.Tasks.await(db().collection("groups").document(code).collection("messages").document(mid).get(), 8, java.util.concurrent.TimeUnit.SECONDS)
+        preview(d.getString("img"), d.getString("gif"), d.getString("media"), d.getString("mt"))
+    } catch (e: Exception) { null }
+
     fun send(ctx: Context, c: String, text: String, done: (String?) -> Unit = {}) {
         val u = uid() ?: return done("Not signed in")
         db().collection("groups").document(c).collection("messages")

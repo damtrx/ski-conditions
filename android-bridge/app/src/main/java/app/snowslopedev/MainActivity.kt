@@ -565,6 +565,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.35 · Photos, videos and GIFs show their picture in notifications and chat toasts",
         "0.4.34 · Chat: send videos and GIFs (+ button: Photo or video, GIF, record a video)",
         "0.4.33 · 3D map snows only when it's really snowing at the resort",
         "0.4.32 · Hide friends on the map (Settings); save chat pictures to your gallery",
@@ -1777,7 +1778,9 @@ class MainActivity : Activity() {
                     lastToastTs = fresh.maxOf { it.ts }
                     if (Chat.muted(this, code)) return@listenAllMessages
                     val m = fresh.last()
-                    Toast.makeText(this, "💬 ${m.name} · ${Chat.cachedName(this, code)}\n${m.text.take(80)}", Toast.LENGTH_LONG).show()
+                    val line = "💬 ${m.name} · ${Chat.cachedName(this, code)}\n${m.text.take(80)}"
+                    if (m.img == null && m.gif == null && m.media == null) Toast.makeText(this, line, Toast.LENGTH_LONG).show()
+                    else io.execute { val b = Chat.preview(m.img, m.gif, m.media, m.mt, 240); runOnUiThread { picToast(line, b) } }
                 }
             }
         }
@@ -2547,4 +2550,17 @@ class MainActivity : Activity() {
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    /** Chat toast with the picture of a photo / video / GIF message. */
+    @Suppress("DEPRECATION")
+    private fun picToast(line: String, pic: android.graphics.Bitmap?) {
+        if (pic == null) { Toast.makeText(this, line, Toast.LENGTH_LONG).show(); return }
+        val v = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(px(8), px(8), px(14), px(8)); background = round(Ui.SURFACE_HI, 18f)
+            addView(android.widget.ImageView(this@MainActivity).apply { setImageBitmap(pic); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(x: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, x.width, x.height, px(10).toFloat()) } } },
+                LinearLayout.LayoutParams(px(64), px(64)).apply { marginEnd = px(10) })
+            addView(text(14f, Ui.ON).apply { text = line; maxLines = 3 })
+        }
+        Toast(this).apply { view = v; duration = Toast.LENGTH_LONG; setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, px(80)) }.show()
+    }
 }
