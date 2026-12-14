@@ -182,7 +182,7 @@ class ForecastActivity : Activity() {
             grid.addView(LinearLayout(this).apply {
                 days.forEach { d -> for (p in 0..2) addView(cell(d, p, d.cells[li to p]?.takeIf { it.n > 0 }),
                     LinearLayout.LayoutParams(colW, px(h)).apply { if (p == 2) marginEnd = gap }) }
-            })
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         fun t(v: String, size: Float = 13f, col: Int = Ui.ON, bg: Int? = null) = text(size, col, true).apply {
             text = v; gravity = Gravity.CENTER; if (bg != null) background = round(bg, 6f) }
@@ -196,7 +196,7 @@ class ForecastActivity : Activity() {
                 addView(text(14f, Ui.ON, true).apply { text = if (di == 0) "Today" else ld?.let { "${names[it.dayOfWeek.value - 1]} ${it.dayOfMonth}" } ?: d.date; setPadding(px(6), 0, 0, 0) },
                     LinearLayout.LayoutParams(colW * 3, px(26)).apply { marginEnd = gap })
             }
-        })
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         line("", 22) { _, p, _ -> t(arrayOf("AM", "PM", "night")[p], 11f, MainActivity.MUTED) }
         // snow / rain bars at every height
         levels.forEachIndexed { lv, l ->
@@ -212,9 +212,12 @@ class ForecastActivity : Activity() {
                             FrameLayout.LayoutParams(px(14), px((4 + min(v, 20.0) * 1.1).roundToInt()), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
                     }, LinearLayout.LayoutParams(colW - px(2), px(28)).apply { setMargins(px(1), px(1), px(1), px(1)); if (p == 2) marginEnd = gap + px(1) })
                 } }
-            })
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
-        labels.addView(text(10f, MainActivity.MUTED).apply { text = "▮ snow  ▮ rain"; gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(labW, px(18)))
+        labels.addView(text(9f, MainActivity.MUTED).apply {
+            text = android.text.SpannableString("▮snow ▮rain").apply {
+                setSpan(android.text.style.ForegroundColorSpan(SNOW), 0, 1, 0); setSpan(android.text.style.ForegroundColorSpan(RAIN), 6, 7, 0) }
+            gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(labW, px(18)))
         grid.addView(android.view.View(this), LinearLayout.LayoutParams(1, px(18)))
         line("", 44) { _, p, c -> t(if (c == null) "·" else if (p == 2 && c.code in 0..2) "🌙" else Forecast.icon(c.code), 24f) }
         line("km/h", 48) { _, _, c ->
@@ -231,9 +234,11 @@ class ForecastActivity : Activity() {
         line("Sun", 40) { d, p, _ -> when (p) { 0 -> t(if (d.sunrise.isBlank()) "–" else "☀↑\n" + d.sunrise, 11f); 1 -> t(if (d.sunset.isBlank()) "–" else "☀↓\n" + d.sunset, 11f); else -> t("", 11f) } }
         return LinearLayout(this).apply {
             background = round(MainActivity.CARD, 16f); setPadding(px(8), px(10), px(4), px(10))
-            addView(labels)
-            addView(android.widget.HorizontalScrollView(this@ForecastActivity).apply { isHorizontalScrollBarEnabled = false; addView(grid) },
-                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            baselineAligned = false
+            addView(labels, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(android.widget.HorizontalScrollView(this@ForecastActivity).apply { isHorizontalScrollBarEnabled = false
+                addView(grid, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
     }
 
