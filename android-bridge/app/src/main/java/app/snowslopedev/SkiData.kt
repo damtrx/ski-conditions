@@ -110,12 +110,11 @@ object SkiData {
         return d * unnamed / Math.sqrt(1.0 + size)
     }
 
-    /** Bundled resorts first; live OpenStreetMap query only if none are within the radius. */
+    /** Bundled resorts within the radius, best first (empty when none: no live query). */
     fun nearby(ctx: Context, lat: Double, lon: Double, radiusM: Int = 100_000): List<Pair<Resort, Double>> {
         val b = bundledResorts(ctx).map { it to distanceM(lat, lon, it.lat, it.lon) }.filter { it.second <= radiusM }
             .sortedBy { rank(it.first, it.second) }
-        if (b.isNotEmpty()) return b
-        return nearbyResorts(lat, lon, radiusM)
+        return b   // the APK lists every ski area OpenSkiMap knows (Europe + world): no slow live OpenStreetMap query when none is near
     }
 
     private fun loadBundled(r: Resort): ResortMap {

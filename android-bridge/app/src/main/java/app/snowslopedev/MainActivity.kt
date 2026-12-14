@@ -561,6 +561,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.31 · Faster when no resort is nearby (no slow online search)",
         "0.4.30 · Chat: send pictures from the gallery or the camera (+ button)",
         "0.4.29 · New friends and groups see your position right away",
         "0.4.28 · Chat: links open in your browser, with a preview card",
