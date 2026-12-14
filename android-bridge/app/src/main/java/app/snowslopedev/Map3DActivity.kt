@@ -59,6 +59,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
     private var friends: List<Chat.Friend> = emptyList()
     private var meets: List<Chat.Meet> = emptyList()
     private var me: Point? = null
+    private var arrows: FriendArrows? = null
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
     private val redraw = object : Runnable { override fun run() { drawFriends(); ticker.postDelayed(this, 30_000L) } }   // ages and distances stay current
     private fun distTo(lat: Double, lon: Double): String? = me?.let { p ->
@@ -130,6 +131,15 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         mapView.location.updateSettings {
             enabled = true; locationPuck = createDefault2DPuck(withBearing = true); puckBearingEnabled = true; showAccuracyRing = true
         }
+        // edge arrows for buddies off screen, like on the 2D map
+        arrows = FriendArrows(this, { lat, lon, p ->
+            val sc = mapView.mapboxMap.pixelForCoordinate(Point.fromLngLat(lon, lat))
+            p.x = sc.x.toInt(); p.y = sc.y.toInt()
+        }, { val c = mapView.mapboxMap.cameraState.center; org.osmdroid.util.GeoPoint(c.latitude(), c.longitude()) }) { f -> personCard(f) }
+            .apply { insetTop = 90 * resources.displayMetrics.density; insetBottom = 24 * resources.displayMetrics.density }
+        (mapView.parent as? android.view.ViewGroup)?.addView(arrows, (mapView.parent as android.view.ViewGroup).indexOfChild(mapView) + 1,
+            android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+        mapView.mapboxMap.subscribeCameraChanged { arrows?.invalidate() }
         mapView.location.addOnIndicatorPositionChangedListener { p -> val first = me == null; me = p; if (first) drawFriends() }
         mapView.mapboxMap.addOnMapClickListener { p ->
             val sc = mapView.mapboxMap.pixelForCoordinate(p)
@@ -252,7 +262,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         if (Chat.visibleCodes(this).isEmpty() && !Chat.testFriendOn(this)) return
         Chat.signIn(this) { uid ->
             if (uid == null && !Chat.testFriendOn(this)) return@signIn
-            friendsRegs = Chat.listenFriends(this) { list -> friends = list; drawFriends() } +
+            friendsRegs = Chat.listenFriends(this) { list -> friends = list; drawFriends(); arrows?.friends = list } +
                 Chat.listenMeets(this) { list -> meets = list; drawMeets() }
         }
     }

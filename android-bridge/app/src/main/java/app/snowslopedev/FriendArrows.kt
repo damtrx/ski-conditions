@@ -18,7 +18,11 @@ import org.osmdroid.views.MapView
  * their initial and distance from you. Tap one to look at them. Touches elsewhere fall through to the map.
  */
 @SuppressLint("ViewConstructor")
-class FriendArrows(c: Context, private val map: MapView, private val onTap: (Chat.Friend) -> Unit) : View(c) {
+class FriendArrows(c: Context, private val toScreen: (Double, Double, Point) -> Unit, private val centre: () -> GeoPoint,
+                   private val onTap: (Chat.Friend) -> Unit) : View(c) {
+    /** 2D map (osmdroid). The 3D map passes its own projection. */
+    constructor(c: Context, map: MapView, onTap: (Chat.Friend) -> Unit) :
+        this(c, { lat, lon, p -> map.projection.toPixels(GeoPoint(lat, lon), p) }, { val m = map.mapCenter; GeoPoint(m.latitude, m.longitude) }, onTap)
     var friends: List<Chat.Friend> = emptyList(); set(v) { field = v; invalidate() }
     var me: GeoPoint? = null; set(v) { field = v; invalidate() }
     /** Screen areas covered by the top card / bottom controls (px). */
@@ -52,7 +56,7 @@ class FriendArrows(c: Context, private val map: MapView, private val onTap: (Cha
         for (f in friends) {
             if (now - f.ts > 6 * 3600_000L) continue
             seen += f.uid
-            map.projection.toPixels(GeoPoint(f.lat, f.lon), pt)
+            toScreen(f.lat, f.lon, pt)
             val x = pt.x.toFloat(); val y = pt.y.toFloat()
             // on screen (even under the top card): the pin shows them, so the marker fades away
             val onScreen = x in -10 * d..w + 10 * d && y in -10 * d..h + 10 * d
@@ -88,8 +92,7 @@ class FriendArrows(c: Context, private val map: MapView, private val onTap: (Cha
             cv.drawText(f.name.trim().take(1).uppercase(), ex, ey + 5.5f * d, letter)
             run {
                 // distance from the middle of the map, so it changes while you pan
-                val c = map.mapCenter
-                val dist = GeoPoint(c.latitude, c.longitude).distanceToAsDouble(GeoPoint(f.lat, f.lon))
+                val dist = centre().distanceToAsDouble(GeoPoint(f.lat, f.lon))
                 val s = if (dist >= 1000) "%.1f km".format(dist / 1000) else "${(dist / 10).toInt() * 10} m"
                 // label on the inner side of the marker
                 val lx = (ex - Math.cos(ang) * (r + 20 * d)).toFloat(); val ly = (ey - Math.sin(ang) * (r + 14 * d)).toFloat()
