@@ -189,6 +189,28 @@ class ChatActivity : Activity() {
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     }
 
+    /** Preview card under a message with a link: picture, title, site; tap = open in the browser. */
+    private fun linkCard(url: String, mine: Boolean): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; visibility = View.GONE
+        background = Ui.shape(this@ChatActivity, if (mine) Color.argb(40, 0, 0, 0) else Ui.SURFACE_TOP, 12)
+        setPadding(px(8), px(8), px(8), px(8))
+        layoutParams = LinearLayout.LayoutParams(px(240), WRAP_CONTENT).apply { topMargin = px(6) }
+        isClickable = true; setOnClickListener {
+            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (e: Exception) { toast("No browser found") } }
+        val card = this
+        LinkPreview.get(url) { p ->
+            if (p == null) return@get
+            p.image?.let { b -> card.addView(android.widget.ImageView(this@ChatActivity).apply {
+                setImageBitmap(b); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, px(8).toFloat()) } }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, px(120)).apply { bottomMargin = px(6) }) }
+            card.addView(Ui.text(this@ChatActivity, 14f, if (mine) Ui.ON_PRIMARY_C else Ui.ON, 600).apply { text = p.title; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+            if (p.desc.isNotBlank()) card.addView(Ui.text(this@ChatActivity, 12f, if (mine) Ui.ON_PRIMARY_C else Ui.MUTED).apply { text = p.desc; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+            card.addView(Ui.text(this@ChatActivity, 11f, if (mine) Ui.ON_PRIMARY_C else Ui.MUTED).apply { text = "🔗 " + p.site; setPadding(0, px(3), 0, 0) })
+            card.visibility = View.VISIBLE
+        }
+    }
+
     /** Photo picker target: null = my photo, else a group code. */
     private var photoFor: String? = null
     private fun renameDialog() {
@@ -648,7 +670,14 @@ class ChatActivity : Activity() {
                     background = Ui.shape(this@ChatActivity, if (mine) Ui.PRIMARY_C else Ui.SURFACE_HI, 18)
                     setPadding(px(12), px(8), px(12), px(6))
                     if (!mine && !grouped) addView(Ui.text(this@ChatActivity, 12f, Ui.PRIMARY, 600).apply { text = Chat.nameCache[m.uid] ?: m.name; setPadding(0, 0, 0, px(3)) })
-                    addView(Ui.text(this@ChatActivity, 15f, if (mine) Ui.ON_PRIMARY_C else Ui.ON).apply { text = m.text; setLineSpacing(0f, 1.15f) })
+                    addView(Ui.text(this@ChatActivity, 15f, if (mine) Ui.ON_PRIMARY_C else Ui.ON).apply { text = m.text; setLineSpacing(0f, 1.15f)
+                        // links open in the default browser
+                        if (android.text.util.Linkify.addLinks(this, android.text.util.Linkify.WEB_URLS)) {
+                            setLinkTextColor(if (mine) Ui.ON_PRIMARY_C else Ui.PRIMARY); movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                            setOnLongClickListener { (parent as? View)?.performLongClick(); true }
+                        }
+                    })
+                    LinkPreview.firstUrl(m.text)?.let { url -> addView(linkCard(url, mine)) }
                     if (m.meetLat != null && m.meetLon != null) {   // meeting point: tap for the route
                         isClickable = true; foreground = Ui.pressable(this@ChatActivity, Color.TRANSPARENT, 18)
                         setOnClickListener {

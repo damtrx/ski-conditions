@@ -561,6 +561,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.28 · Chat: links open in your browser, with a preview card",
         "0.4.27 · Weather: 14-day forecast and graphs in one place (bottom bar)",
         "0.4.26 · Friends on the map: each friend's status",
         "0.4.25 · Exit explains what stops (watch link, sharing, day tracking)",
