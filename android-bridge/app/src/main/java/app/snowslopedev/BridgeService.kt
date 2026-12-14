@@ -54,7 +54,22 @@ class BridgeService : Service() {
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
         }
         fun stop(ctx: Context) = ctx.stopService(Intent(ctx, BridgeService::class.java))
+        fun linkWanted(ctx: Context) = ctx.getSharedPreferences("ui", 0).getBoolean("link", true)
+        /** Location goes to friends in the background while sharing is on, you have a name and are in a group or chat. */
+        fun shareWanted(ctx: Context) = Chat.sharing(ctx) && Chat.hasName(ctx) && Chat.codes(ctx).isNotEmpty()
+        /** Runs the service only when the watch link or background sharing needs it (restarts it if the link setting changed). */
+        fun sync(ctx: Context) {
+            val gps = ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val want = gps && (linkWanted(ctx) || shareWanted(ctx))
+            when {
+                !want -> if (running) stop(ctx)
+                !running -> start(ctx)
+                instance?.linkOn != linkWanted(ctx) -> { stop(ctx); android.os.Handler(Looper.getMainLooper()).postDelayed({ start(ctx) }, 300) }
+            }
+        }
     }
+    /** Whether this run has the Bluetooth watch link (else it only shares your location). */
+    var linkOn = false
 
     internal val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -78,7 +93,18 @@ class BridgeService : Service() {
     private var startedAt = 0L
 
     private var slowGps = false
-    private val locListener = LocationListener { loc -> here = loc; refresh(); adaptGps() }
+    private val locListener = LocationListener { loc -> here = loc; refresh(); adaptGps(); share(loc) }
+    private var sharedAt = 0L
+    private var sharedLoc: Location? = null
+    /** Background sharing: about every minute (or 50 m) near a resort, every 5 min elsewhere. The map screen posts itself while open. */
+    private fun share(l: Location) {
+        if (MainActivity.visible || !shareWanted(this)) return
+        val now = System.currentTimeMillis(); val moved = sharedLoc?.distanceTo(l) ?: Float.MAX_VALUE
+        val every = if (slowGps) 5 * 60_000L else 60_000L
+        if (now - sharedAt < every && !(moved > 50f && now - sharedAt > 20_000L)) return
+        sharedAt = now; sharedLoc = l
+        Chat.signIn(this) { uid -> if (uid != null) Chat.postPosition(this, l.latitude, l.longitude, current()?.takeIf { it.distanceM < RESORT_RADIUS_M }?.info?.resort?.name ?: "", Chat.myStatus(this)) }
+    }
     /** Switch GPS rate when you get near (or leave) a ski resort. */
     private fun adaptGps() {
         val c = current()
@@ -121,13 +147,14 @@ class BridgeService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "SnowSlope-DEV", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(MSG_CHANNEL, "Chat messages", NotificationManager.IMPORTANCE_HIGH))
-        val n = notification("Starting")
+        linkOn = linkWanted(this)
+        val n = notification(if (linkOn) "Starting" else "Sharing your location with friends")
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            startForeground(1, n, if (linkOn) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         } else startForeground(1, n)
         ble = BleServer(this) { s -> bleState = s; publish() }
         ble.onSubscribed = { sendNow() }
-        ble.start()
+        if (linkOn) ble.start() else bleState = "Off"
         startLocation()
         main.post(tick)
     }
@@ -288,7 +315,8 @@ class BridgeService : Service() {
         snap = Snap(bleState, ble.watchCount() > 0, c, lastError, here != null)
         listener?.invoke(lastText)
         getSystemService(NotificationManager::class.java).notify(1, notification(
-            c?.let { "${it.info.resort.name}: $bleState" } ?: bleState))
+            if (!linkOn) "Sharing your location with friends" + (c?.let { " · ${it.info.resort.name}" } ?: "")
+            else (c?.let { "${it.info.resort.name}: watch $bleState" } ?: "Watch $bleState")))
     }
 
     private fun fmt(w: Weather?) = if (w == null) "?" else
@@ -298,7 +326,7 @@ class BridgeService : Service() {
     private fun notification(text: String): Notification {
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setSmallIcon(R.drawable.ic_stat_peak)
             .setContentTitle("SnowSlope-DEV").setContentText(text)
             .setContentIntent(pi).setOngoing(true).build()
     }

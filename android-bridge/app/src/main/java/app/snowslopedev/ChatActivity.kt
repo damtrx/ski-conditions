@@ -254,7 +254,7 @@ class ChatActivity : Activity() {
                 addView(Ui.text(this@ChatActivity, 14f, Ui.ON, 600).apply { text = "Share my location" })
                 addView(Ui.text(this@ChatActivity, 12f, Ui.MUTED).apply { text = "With the groups you show on the map"; setPadding(0, px(2), 0, 0) })
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(Ui.switch(this@ChatActivity, share) { on -> Chat.setSharing(this@ChatActivity, on) })
+            addView(Ui.switch(this@ChatActivity, share) { on -> Chat.setSharing(this@ChatActivity, on); BridgeService.sync(this@ChatActivity) })
         }, lp(12))
         if (Chat.googleEmail() == null) accountRow()?.let { list.addView(it, lp(12)) }
         val me = Chat.uid()

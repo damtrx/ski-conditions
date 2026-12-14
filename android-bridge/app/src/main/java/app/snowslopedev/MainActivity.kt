@@ -87,6 +87,15 @@ class MainActivity : Activity() {
     private var current: Element? = null
     private var target: Element? = null
     private var routeLine: Polyline? = null
+    private var routeCase: Polyline? = null      // white casing under the route
+    private var approachCase: Polyline? = null
+    private val ROUTE = Color.rgb(0, 90, 255)    // high-contrast blue, readable in sunlight
+    private fun casing(pts: List<GeoPoint>, w: Float, dash: FloatArray? = null) = Polyline(map).apply {
+        setPoints(pts); outlinePaint.color = Color.WHITE; outlinePaint.strokeWidth = w
+        outlinePaint.strokeCap = Paint.Cap.ROUND; outlinePaint.strokeJoin = Paint.Join.ROUND
+        dash?.let { outlinePaint.pathEffect = android.graphics.DashPathEffect(it, 0f) }
+        setOnClickListener { _, _, _ -> false }
+    }
     private var approachLine: Polyline? = null
     private var approach: RoadRoute.Leg? = null
     private var approachFrom: Location? = null
@@ -186,6 +195,16 @@ class MainActivity : Activity() {
             // two-finger rotate
             overlays.add(org.osmdroid.views.overlay.gestures.RotationGestureOverlay(this).apply { isEnabled = true })
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+            // dragging the map slides the resort card away (the mountain button brings it back)
+            val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop * 2
+            var x0 = 0f; var y0 = 0f
+            setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y }
+                    android.view.MotionEvent.ACTION_MOVE -> if (Math.hypot((e.x - x0).toDouble(), (e.y - y0).toDouble()) > slop) hideTopCard()
+                }
+                false
+            }
             controller.setZoom(14.0)
             controller.setCenter(GeoPoint(41.80, 23.45))
         }
@@ -229,7 +248,7 @@ class MainActivity : Activity() {
         topCard = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; background = round(Ui.SURFACE_HI, 28f)
             setPadding(px(4), px(8), px(6), px(8)); elevation = px(6).toFloat()
-            addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(favBtn); addView(camBtn)
+            addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(Ui.iconButton(this@MainActivity, R.drawable.ic_search, Ui.ON) { searchPistes() }); addView(favBtn); addView(camBtn)
         }
 
         // Round map buttons on the right
@@ -257,9 +276,7 @@ class MainActivity : Activity() {
             })
             addView(fab(R.drawable.ic_layers) { if (wx.layer == null) setWxLayer(WeatherLayer.Layer.WIND) else setWxLayer(null) })
             addView(fab(R.drawable.ic_my_location) { here?.let { focusOn(it.latitude, it.longitude) } ?: toast("Waiting for GPS") })
-            addView(fab(R.drawable.ic_fit) { fitResort() })
-            addView(fab(R.drawable.ic_add) { map.controller.zoomIn() })
-            addView(fab(R.drawable.ic_remove) { map.controller.zoomOut() })
+            addView(fab(R.drawable.ic_terrain) { showTopCard(); fitResort() })   // resort: card back + whole resort in view
         }
 
         // Bottom sheet: watch link, conditions, actions
@@ -412,11 +429,16 @@ class MainActivity : Activity() {
     private fun linkWanted() = getSharedPreferences("ui", 0).getBoolean("link", true)
     private fun setLinkWanted(on: Boolean) {
         getSharedPreferences("ui", 0).edit().putBoolean("link", on).apply()
-        if (on != BridgeService.running) toggleBridge()
+        BridgeService.sync(this)
+        if (!autoPick) { BridgeService.chosen = resort?.resort; BridgeService.chosenChanged = true }
+        main.postDelayed({ renderLink() }, 800)
     }
     private fun autoLink() {
         val ok = Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
-        if (linkWanted() && ok && !BridgeService.running) toggleBridge()
+        if (linkWanted() && !ok) return
+        val was = BridgeService.running
+        BridgeService.sync(this)   // watch link and/or background location sharing
+        if (!was && BridgeService.running && !autoPick) { BridgeService.chosen = resort?.resort; BridgeService.chosenChanged = true }
     }
 
     // --- hamburger menu: bottom sheet in the app's style ---
@@ -662,6 +684,7 @@ class MainActivity : Activity() {
         resort?.let { m -> if (cond?.info?.resort != m.resort || System.currentTimeMillis() - (cond?.fetchedAtMs ?: 0) > 30 * 60_000L) loadConditions(m) }
         renderLink()
         main.removeCallbacks(ageTick); main.postDelayed(ageTick, 60_000L)
+        autoLink()
     }
     /** Keeps "Updated X min ago" current while the screen is open. */
     private val ageTick = object : Runnable { override fun run() { if (visible) { renderLink(); main.postDelayed(this, 60_000L) } } }
@@ -1150,6 +1173,20 @@ class MainActivity : Activity() {
         dlg.show()
     }
 
+    private var cardHidden = false
+    private fun hideTopCard() {
+        if (cardHidden || navOn || topCard.visibility != View.VISIBLE) return
+        cardHidden = true
+        topCard.animate().translationY(-(topCard.height + px(40)).toFloat()).alpha(0f).setDuration(180).withEndAction { if (cardHidden) topCard.visibility = View.GONE }.start()
+    }
+    private fun showTopCard() {
+        if (!cardHidden) return
+        cardHidden = false
+        if (navOn) return
+        topCard.visibility = View.VISIBLE
+        topCard.animate().translationY(0f).alpha(1f).setDuration(180).start()
+    }
+
     private fun fitResort() {
         val m = resort ?: run { toast("No resort loaded"); return }
         var n = -90.0; var s = 90.0; var e = -180.0; var w = 180.0
@@ -1161,7 +1198,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderLink() {
-        val on = BridgeService.running
+        val on = BridgeService.running && BridgeService.instance?.linkOn == true
         val sn = BridgeService.snap
         val lines = (sn?.ble ?: "").split('\n')
         val (dotColour, label) = when {
@@ -1657,6 +1694,51 @@ class MainActivity : Activity() {
     }
 
     /** Tap on a lift or run: what it is, its status, route there, webcams. Same bottom sheet style as the rest of the app. */
+    /** Find a run or lift by name in the resort shown (big resorts are hard to search by eye). */
+    private fun searchPistes() {
+        val m = resort ?: run { toast("Pick a resort first"); return }
+        val all = m.elements.filter { it.name.isNotBlank() }.distinctBy { it.name.trim().lowercase() + it.isLift }.sortedBy { it.name.lowercase() }
+        var shown = all
+        lateinit var dlg: android.app.Dialog
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = shown.size
+            override fun getItem(i: Int) = shown[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getView(i: Int, v: View?, parent: ViewGroup?): View {
+                val e = shown[i]
+                return Ui.row(this@MainActivity, e.name, (if (e.isLift) "Lift" else "Run") + (if (e.kind.isNotBlank()) " · ${e.kind}" else ""),
+                    View(this@MainActivity).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(colour(e)) }; layoutParams = LinearLayout.LayoutParams(px(14), px(14)) })
+            }
+        }
+        val search = Ui.field(this, "Search ${all.size} runs and lifts").apply {
+            background = Ui.shape(this@MainActivity, Ui.SURFACE_HI, 28)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(getDrawable(R.drawable.ic_search)?.mutate()?.apply { setTint(Ui.MUTED) }, null, null, null)
+            compoundDrawablePadding = px(12); setPadding(px(16), px(14), px(16), px(14))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(t: android.text.Editable?) {
+                    val q = Translit.toAscii(t?.toString() ?: "").lowercase().trim()
+                    shown = if (q.isEmpty()) all else all.filter { Translit.toAscii(it.name).lowercase().contains(q) || it.kind.lowercase().contains(q) }
+                    adapter.notifyDataSetChanged()
+                }
+            })
+        }
+        val list = android.widget.ListView(this).apply {
+            this.adapter = adapter; divider = null; selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+            setOnItemClickListener { _, _, i, _ ->
+                val e = shown[i]; dlg.dismiss()
+                val k = e.lat.size / 2; focusOn(e.lat[k], e.lon[k]); liftTapped(e)
+            }
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(search, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(16), 0, px(16), px(8)) })
+            addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        dlg = Ui.sheet(this, "Runs and lifts", box, tall = true); dlg.show()
+    }
+
     private fun liftTapped(e: Element) {
         val m = resort ?: return
         val s = liftOpen(e, cond?.status)
@@ -1742,8 +1824,8 @@ class MainActivity : Activity() {
     private fun clearTarget() {
         if (navOn) stopNav(false)
         followUid = null; target = null; route = null; lastRouteFrom = null
-        routeLine?.let { map.overlays.remove(it) }; routeLine = null
-        approachLine?.let { map.overlays.remove(it) }; approachLine = null; approach = null; approachFrom = null; approachTo = null
+        routeLine?.let { map.overlays.remove(it) }; routeLine = null; routeCase?.let { map.overlays.remove(it) }; routeCase = null
+        approachLine?.let { map.overlays.remove(it) }; approachLine = null; approachCase?.let { map.overlays.remove(it) }; approachCase = null; approach = null; approachFrom = null; approachTo = null
         BridgeService.nav = null; BridgeService.pushNav()
         updatePosition(); map.invalidate()
     }
@@ -1791,6 +1873,7 @@ class MainActivity : Activity() {
     private fun stopNav(byUser: Boolean) {
         if (!navOn) return
         navOn = false
+        cardHidden = false; topCard.translationY = 0f; topCard.alpha = 1f
         topCard.visibility = View.VISIBLE; navBanner.visibility = View.GONE
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         map.mapOrientation = 0f; updateNorth()
@@ -1924,15 +2007,16 @@ class MainActivity : Activity() {
     }
 
     private fun drawRoute(l: Location) {
-        routeLine?.let { map.overlays.remove(it) }; routeLine = null
+        routeLine?.let { map.overlays.remove(it) }; routeLine = null; routeCase?.let { map.overlays.remove(it) }; routeCase = null
         val t = target ?: return
         val r = route
         // on the slopes: runs and lifts from the piste graph
         val pts = ArrayList<GeoPoint>()
         if (r != null) for (e in r) for (i in e.lat.indices) pts.add(GeoPoint(e.lat[i], e.lon[i]))
         if (pts.isNotEmpty()) {
+            routeCase = casing(pts, 24f); map.overlays.add(routeCase)
             routeLine = Polyline(map).apply {
-                setPoints(pts); outlinePaint.color = Color.argb(220, 0, 215, 255); outlinePaint.strokeWidth = 16f
+                setPoints(pts); outlinePaint.color = ROUTE; outlinePaint.strokeWidth = 14f
                 outlinePaint.strokeCap = Paint.Cap.ROUND; outlinePaint.strokeJoin = Paint.Join.ROUND
             }
             map.overlays.add(routeLine)
@@ -1940,7 +2024,7 @@ class MainActivity : Activity() {
         // getting there: real roads / paths from you to where the slope part starts
         val start = pts.firstOrNull() ?: GeoPoint(t.lat[0], t.lon[0])
         val d = distanceM(l.latitude, l.longitude, start.latitude, start.longitude)
-        if (d < 120) { approachLine?.let { map.overlays.remove(it) }; approachLine = null; approach = null; approachTo = null; map.invalidate(); return }
+        if (d < 120) { approachLine?.let { map.overlays.remove(it) }; approachLine = null; approachCase?.let { map.overlays.remove(it) }; approachCase = null; approach = null; approachTo = null; map.invalidate(); return }
         val moved = approachFrom?.distanceTo(l) ?: Float.MAX_VALUE
         val sameEnd = approachTo?.let { distanceM(it.latitude, it.longitude, start.latitude, start.longitude) < 30 } ?: false
         if (approach != null && sameEnd && moved < 250) { drawApproach(); return }
@@ -1961,17 +2045,18 @@ class MainActivity : Activity() {
 
     /** The way there: dashed, white-cased; a straight dotted line when no road route was found. */
     private fun drawApproach() {
-        approachLine?.let { map.overlays.remove(it) }; approachLine = null
+        approachLine?.let { map.overlays.remove(it) }; approachLine = null; approachCase?.let { map.overlays.remove(it) }; approachCase = null
         val to = approachTo ?: return
         val l = here ?: return
         val leg = approach
         val pts = leg?.pts?.map { GeoPoint(it.first, it.second) } ?: listOf(GeoPoint(l.latitude, l.longitude), to)
         approachLine = Polyline(map).apply {
             setPoints(pts)
-            outlinePaint.color = if (leg != null) Color.rgb(255, 196, 0) else Color.argb(200, 255, 255, 255)
+            outlinePaint.color = if (leg != null) ROUTE else Color.argb(230, 0, 90, 255)
             outlinePaint.strokeWidth = 12f; outlinePaint.strokeCap = Paint.Cap.ROUND; outlinePaint.strokeJoin = Paint.Join.ROUND
             outlinePaint.pathEffect = android.graphics.DashPathEffect(if (leg != null) floatArrayOf(28f, 14f) else floatArrayOf(4f, 18f), 0f)
         }
+        approachCase = casing(pts, 20f); map.overlays.add(approachCase)
         map.overlays.add(approachLine); map.invalidate()
     }
 
