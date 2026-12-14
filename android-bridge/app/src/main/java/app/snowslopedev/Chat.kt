@@ -584,7 +584,7 @@ object Chat {
 
     /** GIF or video message. Small GIFs (<= 500 KB) go inline in the message ("gif" base64); bigger GIFs and all videos
      *  are uploaded to Firebase Storage chat/<code>/<id> and the message keeps the download URL ("media") + a JPEG thumbnail ("img"). */
-    fun sendMedia(ctx: Context, c: String, kind: String, open: () -> java.io.InputStream?, size: Long, mime: String, thumbB64: String?, done: (String?) -> Unit = {}) {
+    fun sendMedia(ctx: Context, c: String, kind: String, open: () -> java.io.InputStream?, size: Long, mime: String, thumbB64: String?, progress: (Int) -> Unit = {}, done: (String?) -> Unit = {}) {
         val u = uid() ?: return done("Not signed in")
         val msg = mutableMapOf<String, Any>("uid" to u, "name" to myName(ctx), "text" to (if (kind == "video") "🎬 Video" else "🎞 GIF"), "mt" to kind, "ts" to System.currentTimeMillis())
         thumbB64?.let { msg["img"] = it }
@@ -598,6 +598,7 @@ object Chat {
         val ext = if (kind == "gif") "gif" else mime.substringAfter('/', "mp4").take(5)
         val ref = com.google.firebase.storage.FirebaseStorage.getInstance().reference.child("chat/$c/${java.util.UUID.randomUUID()}.$ext")
         ref.putStream(ins, com.google.firebase.storage.StorageMetadata.Builder().setContentType(mime).build())
+            .addOnProgressListener { t -> val tot = if (t.totalByteCount > 0) t.totalByteCount else size; if (tot > 0) progress((100 * t.bytesTransferred / tot).toInt().coerceIn(0, 100)) }
             .continueWithTask { t -> if (!t.isSuccessful) throw t.exception ?: Exception("Upload failed"); ref.downloadUrl }
             .addOnCompleteListener { t ->
                 try { ins.close() } catch (_: Exception) {}

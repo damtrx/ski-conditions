@@ -42,7 +42,6 @@ class ChatActivity : Activity() {
         private const val PICK_PHOTO = 41
         private const val CHAT_GALLERY = 42
         private const val CHAT_CAMERA = 43
-        private const val CHAT_VIDEO = 44
         @Volatile var visible = false
         fun codeFrom(i: Intent?): String? {
             val u = i?.data ?: return null
@@ -217,44 +216,53 @@ class ChatActivity : Activity() {
     // ---- pictures in chat ----
     private var photoTo: String? = null
     private var cameraUri: android.net.Uri? = null
-    /** gif = only GIFs, else photos and videos. */
-    private fun pickChatPhoto(code: String, gif: Boolean = false) {
-        photoTo = code
-        val i = Intent(Intent.ACTION_GET_CONTENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            if (gif) type = "image/gif" else { type = "*/*"; putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")) }
-        }
-        try { startActivityForResult(Intent.createChooser(i, if (gif) "Send a GIF" else "Send a photo or video"), CHAT_GALLERY) } catch (e: Exception) { toast("No picker on this phone") }
+    private fun openCamera(code: String) { photoTo = code; startActivityForResult(Intent(this, CameraActivity::class.java), CHAT_GALLERY) }
+
+    // ---- sending queue (several photos / videos) + upload progress bar ----
+    private val sendQueue = ArrayDeque<android.net.Uri>()
+    private var sendingNow = false; private var sendTotal = 0; private var sendDone = 0
+    private val upText by lazy { Ui.text(this, 13f, Ui.ON) }
+    private val upProg by lazy { com.google.android.material.progressindicator.LinearProgressIndicator(this).apply { max = 100; trackCornerRadius = px(2) } }
+    private val upBar by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(16), px(8), px(16), px(4)); setBackgroundColor(Ui.SURFACE)
+        visibility = View.GONE; addView(upText); addView(upProg, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4) }) } }
+    private fun enqueue(uris: List<android.net.Uri>) {
+        if (uris.isEmpty()) return
+        sendQueue.addAll(uris); sendTotal += uris.size
+        if (!sendingNow) sendNext()
     }
-    private fun recordChatVideo(code: String) {
-        photoTo = code
-        val i = Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_DURATION_LIMIT, 60)
-        try { startActivityForResult(i, CHAT_VIDEO) } catch (e: Exception) { toast("No camera app found") }
+    private fun showUp(what: String, pct: Int) {
+        upBar.visibility = View.VISIBLE
+        upText.text = (if (sendTotal > 1) "Sending ${sendDone + 1} of $sendTotal · " else "Sending ") + what + (if (pct >= 0) "  $pct%" else "…")
+        upProg.isIndeterminate = pct < 0; if (pct >= 0) upProg.setProgressCompat(pct, true)
     }
-    /** Gallery result: video, GIF or picture. */
-    private fun sendPicked(uri: android.net.Uri) {
-        val mime = contentResolver.getType(uri) ?: ""
+    private fun sendNext() {
+        val u = sendQueue.removeFirstOrNull()
+        if (u == null) { sendingNow = false; sendTotal = 0; sendDone = 0; upBar.visibility = View.GONE; return }
+        sendingNow = true
+        val done: (String?) -> Unit = { err -> runOnUiThread { if (err != null) mediaError(err); sendDone++; sendNext() } }
+        val mime = contentResolver.getType(u) ?: if (u.toString().endsWith(".mp4")) "video/mp4" else "image/jpeg"
         when {
-            mime.startsWith("video/") -> sendVideo(uri, mime)
-            mime == "image/gif" -> sendGif(uri)
-            else -> sendPicture(uri)
+            mime.startsWith("video/") -> sendVideo(u, mime, done)
+            mime == "image/gif" -> sendGif(u, done)
+            else -> sendPicture(u, done)
         }
     }
     private fun sizeOf(uri: android.net.Uri): Long = try {
-        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else -1L } ?: -1L
+        if (uri.scheme == "file") java.io.File(uri.path ?: "").length()
+        else contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else -1L } ?: -1L
     } catch (e: Exception) { -1L }
-    private fun sendGif(uri: android.net.Uri) {
-        val code = photoTo ?: return
+    private fun sendGif(uri: android.net.Uri, done: (String?) -> Unit) {
+        val code = photoTo ?: return done(null)
         val size = sizeOf(uri)
-        if (size > 15_000_000) { toast("GIF too big (max 15 MB)"); return }
-        toast("Sending GIF…")
-        Chat.sendMedia(this, code, "gif", { contentResolver.openInputStream(uri) }, size, "image/gif", null) { err -> if (err != null) runOnUiThread { mediaError(err) } }
+        if (size > 15_000_000) return done("GIF too big (max 15 MB)")
+        showUp("GIF", -1)
+        Chat.sendMedia(this, code, "gif", { contentResolver.openInputStream(uri) }, size, "image/gif", null, { p -> runOnUiThread { showUp("GIF", p) } }, done)
     }
-    private fun sendVideo(uri: android.net.Uri, mime: String) {
-        val code = photoTo ?: return
+    private fun sendVideo(uri: android.net.Uri, mime: String, done: (String?) -> Unit) {
+        val code = photoTo ?: return done(null)
         val size = sizeOf(uri)
-        if (size > 50_000_000) { toast("Video too big (max 50 MB). Try a shorter clip."); return }
-        toast("Sending video…")
+        if (size > 50_000_000) return done("Video too big (max 50 MB). Try a shorter clip.")
+        showUp("video", -1)
         Thread {
             val thumb = try {
                 val r = android.media.MediaMetadataRetriever(); r.setDataSource(this, uri)
@@ -264,7 +272,8 @@ class ChatActivity : Activity() {
                     val out = java.io.ByteArrayOutputStream(); t.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
                     android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP) }
             } catch (e: Exception) { null }
-            runOnUiThread { Chat.sendMedia(this, code, "video", { contentResolver.openInputStream(uri) }, size, mime.ifBlank { "video/mp4" }, thumb) { err -> if (err != null) mediaError(err) else toast("Video sent") } }
+            runOnUiThread { Chat.sendMedia(this, code, "video", { contentResolver.openInputStream(uri) }, size, mime.ifBlank { "video/mp4" }, thumb,
+                { p -> runOnUiThread { showUp("video", p) } }, done) }
         }.start()
     }
     private fun mediaError(err: String) =
@@ -353,19 +362,10 @@ class ChatActivity : Activity() {
             toast("Saving to Movies/SnowSlope…")
         } catch (e: Exception) { toast("Couldn't save: ${e.message}") }
     }
-    private fun takeChatPhoto(code: String) {
-        photoTo = code
-        val dir = java.io.File(cacheDir, "photos").apply { mkdirs() }
-        val f = java.io.File(dir, "cam.jpg")
-        cameraUri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
-        val i = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraUri)
-            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        try { startActivityForResult(i, CHAT_CAMERA) } catch (e: Exception) { toast("No camera app found") }
-    }
     /** Shrink to max 1280 px, JPEG, under ~700 KB, upright (EXIF), then send. */
-    private fun sendPicture(uri: android.net.Uri) {
-        val code = photoTo ?: return
-        toast("Sending picture…")
+    private fun sendPicture(uri: android.net.Uri, done: (String?) -> Unit) {
+        val code = photoTo ?: return done(null)
+        showUp("photo", -1)
         Thread {
             val b64 = try {
                 val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -380,8 +380,8 @@ class ChatActivity : Activity() {
                 var q = 80; var bytes: ByteArray
                 do { val out = java.io.ByteArrayOutputStream(); bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, out); bytes = out.toByteArray(); q -= 10 } while (bytes.size > 700_000 && q >= 30)
                 android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-            } catch (e: Exception) { runOnUiThread { toast("Couldn't send: ${e.message}") }; null }
-            if (b64 != null) runOnUiThread { Chat.sendPhoto(this, code, b64, "") { err -> if (err != null) toast("Not sent: $err") } }
+            } catch (e: Exception) { done("Couldn't read the picture: ${e.message}"); null }
+            if (b64 != null) runOnUiThread { Chat.sendPhoto(this, code, b64, "") { err -> done(err) } }
         }.start()
     }
     private val photoCache = android.util.LruCache<Int, android.graphics.Bitmap>(24)
@@ -440,9 +440,10 @@ class ChatActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == CHAT_CAMERA) { if (resultCode == RESULT_OK) cameraUri?.let { sendPicture(it) }; return }
-        if (requestCode == CHAT_GALLERY) { if (resultCode == RESULT_OK) data?.data?.let { sendPicked(it) }; return }
-        if (requestCode == CHAT_VIDEO) { if (resultCode == RESULT_OK) data?.data?.let { sendVideo(it, contentResolver.getType(it) ?: "video/mp4") }; return }
+        if (requestCode == CHAT_GALLERY) {
+            if (resultCode == RESULT_OK) enqueue(@Suppress("DEPRECATION") (data?.getParcelableArrayListExtra<android.net.Uri>("uris") ?: arrayListOf()))
+            return
+        }
         val uri = data?.data
         if (requestCode != PICK_PHOTO || resultCode != RESULT_OK || uri == null) return
         val g = photoFor
@@ -836,9 +837,8 @@ class ChatActivity : Activity() {
                     // + = photo from the gallery or the camera
                     addView(Ui.iconButton(this@ChatActivity, R.drawable.ic_add, Ui.PRIMARY) {
                         Chat.needName(this@ChatActivity, "Set your name before your first message.") {
-                            Ui.menu(this@ChatActivity, "Send", listOf("🖼  Photo or video" to { pickChatPhoto(code) }, "🎞  GIF" to { GifPicker.show(this@ChatActivity) { url -> Chat.sendGifUrl(this@ChatActivity, code, url) { err -> if (err != null) toast("Not sent: $err") } } },
-                                "📁  GIF from the gallery" to { pickChatPhoto(code, gif = true) },
-                                "📷  Take a photo" to { takeChatPhoto(code) }, "🎥  Record a video" to { recordChatVideo(code) }))
+                            Ui.menu(this@ChatActivity, "Send", listOf("📷  Photo or video" to { openCamera(code) },
+                                "🎞  GIF" to { GifPicker.show(this@ChatActivity) { url -> Chat.sendGifUrl(this@ChatActivity, code, url) { err -> if (err != null) toast("Not sent: $err") } } }))
                         }
                     }, LinearLayout.LayoutParams(px(44), px(48)))
                     addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
@@ -848,7 +848,8 @@ class ChatActivity : Activity() {
         }
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(bar); addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)); addView(bottom)
+            addView(bar); addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            (upBar.parent as? android.view.ViewGroup)?.removeView(upBar); addView(upBar); addView(bottom)
         })
 
         val me = Chat.uid()
