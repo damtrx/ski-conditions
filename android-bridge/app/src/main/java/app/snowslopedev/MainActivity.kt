@@ -561,6 +561,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.26 · Friends on the map: each friend's status",
         "0.4.25 · Exit explains what stops (watch link, sharing, day tracking)",
         "0.4.24 · Settings: Mute notifications for all chats; clearer About and update icons",
         "0.4.22 · Navigation banner: black Exit button, white text",
@@ -1120,6 +1121,7 @@ class MainActivity : Activity() {
         for (f in list) {
             val d = l?.let { val r = FloatArray(1); Location.distanceBetween(it.latitude, it.longitude, f.lat, f.lon, r); r[0] }
             val sub = listOfNotNull(d?.let { if (it >= 1000) "%.1f km".format(it / 1000) else "${(it / 10).toInt() * 10} m" }, f.on.ifBlank { null }, ago(now - f.ts)).joinToString(" · ")
+                .let { if (f.st.isNotBlank()) "💬 " + f.st + "\n" + it else it }   // their status bubble on top
             val row = Ui.row(this, f.name, sub, Ui.avatar(this, f.name, 40, f.uid))
             row.isClickable = true; row.setOnClickListener { dlg.dismiss(); focusOn(f.lat, f.lon) }
             if (f.uid != Chat.TEST_UID) row.setOnLongClickListener { dlg.dismiss(); confirmRemoveFriend(f.uid, f.name); true }
