@@ -47,6 +47,8 @@ class MainActivity : Activity() {
         @Volatile var visible = false
         /** Open (1) / closed (0) per element id, shared with the 3D map. */
         @Volatile var liveById: Map<Int, Int> = emptyMap()
+        /** Run / lift picked in search or on the map: highlighted on the 2D and 3D maps. */
+        @Volatile var selectedIds: Set<Int> = emptySet()
         private var askedName = false
     }
     private val io = Executors.newSingleThreadExecutor()
@@ -219,7 +221,7 @@ class MainActivity : Activity() {
         map.overlays.add(0, wx)
         // press and hold the map: set a meeting point for a group
         map.overlays.add(0, org.osmdroid.views.overlay.MapEventsOverlay(object : org.osmdroid.events.MapEventsReceiver {
-            override fun singleTapConfirmedHelper(p: GeoPoint?) = false
+            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean { if (selectedIds.isNotEmpty()) highlight(null); return false }
             override fun longPressHelper(p: GeoPoint?): Boolean { p?.let { meetSheet(it) }; return p != null }
         }))
         handleMeetIntent(intent)
@@ -565,6 +567,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.46 · The run or lift you pick (search or tap) is highlighted on the 2D and 3D maps",
         "0.4.45 · One button style everywhere (icon + text); no caption on photos, videos and GIFs",
         "0.4.44 · Friend eye and group eye: a person shows if either is on",
         "0.4.43 · New send arrow and round save button for photos and videos",
@@ -2204,8 +2207,27 @@ class MainActivity : Activity() {
     }
 
     private val eleCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
+    /** Yellow glow under the picked run / lift (all its parts with the same name); tap the map to clear. */
+    private val hlLines = ArrayList<Polyline>()
+    private fun highlight(e: Element?) {
+        hlLines.forEach { map.overlays.remove(it) }; hlLines.clear()
+        val m = resort
+        val group = if (e == null || m == null) emptyList() else if (e.name == "LIFT" || e.name == "RUN" || e.name.isBlank()) listOf(e)
+            else m.elements.filter { it.name == e.name && it.kind == e.kind && it.isLift == e.isLift }
+        selectedIds = group.map { it.id }.toSet()
+        for (g in group) hlLines += Polyline(map).apply {
+            setPoints(g.lat.indices.map { GeoPoint(g.lat[it], g.lon[it]) })
+            outlinePaint.color = Color.argb(190, 255, 214, 0); outlinePaint.strokeWidth = 16 * dp
+            outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND; outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+            infoWindow = null; setOnClickListener { _, _, _ -> false }
+        }
+        if (hlLines.isNotEmpty()) map.overlays.addAll(1.coerceAtMost(map.overlays.size), hlLines)
+        map.invalidate()
+    }
+
     private fun liftTapped(e: Element) {
         val m = resort ?: return
+        highlight(e)
         val s = liftOpen(e, cond?.status)
         val col = when (s) { 1 -> Color.rgb(46, 204, 113); 0 -> Color.rgb(239, 68, 68); else -> Color.rgb(120, 126, 138) }
         val len = m.elements.filter { it.name == e.name && it.kind == e.kind && it.isLift == e.isLift }.sumOf { it.length }.takeIf { e.name != "LIFT" && e.name != "RUN" } ?: e.length

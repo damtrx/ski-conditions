@@ -280,6 +280,11 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             style.setTerrain(terrain("dem") { exaggeration(1.4) })
             // pistes + lifts
             style.addSource(geoJsonSource("ski") { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
+            // the run / lift picked on the 2D map: yellow glow underneath
+            style.addLayer(lineLayer("sel", "ski") {
+                filter(Expression.eq(Expression.get("sel"), Expression.literal(true)))
+                lineColor(Color.rgb(255, 214, 0)); lineWidth(14.0); lineOpacity(0.8); lineBlur(2.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
+            })
             style.addLayer(lineLayer("lifts", "ski") {
                 filter(Expression.eq(Expression.get("lift"), Expression.literal(true)))
                 lineColor(Color.rgb(25, 25, 30)); lineWidth(2.2); lineDasharray(listOf(2.0, 1.0)); lineOpacity(closedFade())
@@ -337,6 +342,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
                 Feature.fromGeometry(LineString.fromLngLats(e.lat.indices.map { Point.fromLngLat(e.lon[it], e.lat[it]) })).apply {
                     addBooleanProperty("lift", e.isLift); addStringProperty("color", colour(e)); addStringProperty("name", e.name.trim())
                     addNumberProperty("st", MainActivity.liveById[e.id] ?: -1)
+                    addBooleanProperty("sel", e.id in MainActivity.selectedIds)
                 }
             })
             val dots = FeatureCollection.fromFeatures(m.elements.mapNotNull { e ->
