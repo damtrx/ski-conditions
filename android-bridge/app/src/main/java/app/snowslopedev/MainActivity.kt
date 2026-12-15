@@ -49,6 +49,9 @@ class MainActivity : Activity() {
         @Volatile var liveById: Map<Int, Int> = emptyMap()
         /** Run / lift picked in search or on the map: highlighted on the 2D and 3D maps. */
         @Volatile var selectedIds: Set<Int> = emptySet()
+        /** Current route for the 3D map: slope part and the road/path approach ([lat, lon] points). */
+        @Volatile var route3d: List<Pair<Double, Double>> = emptyList()
+        @Volatile var approach3d: List<Pair<Double, Double>> = emptyList()
         private var askedName = false
     }
     private val io = Executors.newSingleThreadExecutor()
@@ -567,6 +570,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.47 · Your route shows on the 3D map too",
         "0.4.46 · The run or lift you pick (search or tap) is highlighted on the 2D and 3D maps",
         "0.4.45 · One button style everywhere (icon + text); no caption on photos, videos and GIFs",
         "0.4.44 · Friend eye and group eye: a person shows if either is on",
@@ -2325,7 +2329,7 @@ class MainActivity : Activity() {
 
     private fun clearTarget() {
         if (navOn) stopNav(false)
-        followUid = null; target = null; route = null; lastRouteFrom = null
+        followUid = null; target = null; route = null; lastRouteFrom = null; route3d = emptyList(); approach3d = emptyList()
         routeLine?.let { map.overlays.remove(it) }; routeLine = null; routeCase?.let { map.overlays.remove(it) }; routeCase = null
         approachLine?.let { map.overlays.remove(it) }; approachLine = null; approachCase?.let { map.overlays.remove(it) }; approachCase = null; approach = null; approachFrom = null; approachTo = null
         BridgeService.nav = null; BridgeService.pushNav()
@@ -2515,6 +2519,7 @@ class MainActivity : Activity() {
         // on the slopes: runs and lifts from the piste graph
         val pts = ArrayList<GeoPoint>()
         if (r != null) for (e in r) for (i in e.lat.indices) pts.add(GeoPoint(e.lat[i], e.lon[i]))
+        route3d = pts.map { it.latitude to it.longitude }
         if (pts.isNotEmpty()) {
             routeCase = casing(pts, 24f); map.overlays.add(routeCase)
             routeLine = Polyline(map).apply {
@@ -2526,7 +2531,7 @@ class MainActivity : Activity() {
         // getting there: real roads / paths from you to where the slope part starts
         val start = pts.firstOrNull() ?: GeoPoint(t.lat[0], t.lon[0])
         val d = distanceM(l.latitude, l.longitude, start.latitude, start.longitude)
-        if (d < 120) { approachLine?.let { map.overlays.remove(it) }; approachLine = null; approachCase?.let { map.overlays.remove(it) }; approachCase = null; approach = null; approachTo = null; map.invalidate(); return }
+        if (d < 120) { approach3d = emptyList(); approachLine?.let { map.overlays.remove(it) }; approachLine = null; approachCase?.let { map.overlays.remove(it) }; approachCase = null; approach = null; approachTo = null; map.invalidate(); return }
         val moved = approachFrom?.distanceTo(l) ?: Float.MAX_VALUE
         val sameEnd = approachTo?.let { distanceM(it.latitude, it.longitude, start.latitude, start.longitude) < 30 } ?: false
         if (approach != null && sameEnd && moved < 250) { drawApproach(); return }
@@ -2574,6 +2579,7 @@ class MainActivity : Activity() {
         val l = here ?: return
         val leg = approach
         val pts = leg?.pts?.map { GeoPoint(it.first, it.second) } ?: listOf(GeoPoint(l.latitude, l.longitude), to)
+        approach3d = pts.map { it.latitude to it.longitude }
         approachLine = Polyline(map).apply {
             setPoints(pts)
             outlinePaint.color = if (leg != null) ROUTE else Color.argb(230, 0, 90, 255)

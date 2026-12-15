@@ -87,7 +87,14 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
     }
     private var northArrow: android.widget.ImageView? = null
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
-    private val redraw = object : Runnable { override fun run() { drawFriends(); ticker.postDelayed(this, 30_000L) } }   // ages and distances stay current
+    private val redraw = object : Runnable { override fun run() { drawFriends(); drawRoute(); ticker.postDelayed(this, 30_000L) } }
+    /** Route from the 2D map (slopes + approach), blue with a white casing. */
+    private fun drawRoute() {
+        val st = styleReady ?: return
+        fun line(p: List<Pair<Double, Double>>, a: Boolean) = if (p.size < 2) null else
+            Feature.fromGeometry(LineString.fromLngLats(p.map { Point.fromLngLat(it.second, it.first) })).apply { addBooleanProperty("a", a) }
+        st.getSourceAs<GeoJsonSource>("route")?.featureCollection(FeatureCollection.fromFeatures(listOfNotNull(line(MainActivity.route3d, false), line(MainActivity.approach3d, true))))
+    }   // ages and distances stay current
     private fun distTo(lat: Double, lon: Double): String? = me?.let { p ->
         val m = distanceM(p.latitude(), p.longitude(), lat, lon)
         if (m >= 1000) "%.1f km".format(m / 1000) else "${(m / 10).toInt() * 10} m"
@@ -297,6 +304,13 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
                 filter(Expression.eq(Expression.get("lift"), Expression.literal(false)))
                 lineColor(Expression.get("color")); lineWidth(3.6); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND); lineOpacity(closedFade())
             })
+            // your route (from the 2D map)
+            style.addSource(geoJsonSource("route") { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
+            style.addLayer(lineLayer("route-case", "route") { lineColor(Color.WHITE); lineWidth(9.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND) })
+            style.addLayer(lineLayer("route", "route") {
+                lineColor(Color.rgb(0, 90, 255)); lineWidth(5.5); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
+            })
+            drawRoute()
             // open / closed dots (green / red) in the middle of each run and lift, like the 2D map
             style.addSource(geoJsonSource("status") { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
             style.addLayer(com.mapbox.maps.extension.style.layers.generated.circleLayer("status", "status") {
@@ -433,7 +447,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); ticker.removeCallbacks(redraw); ticker.postDelayed(redraw, 30_000L) }
+    override fun onResume() { super.onResume(); drawRoute(); ticker.removeCallbacks(redraw); ticker.postDelayed(redraw, 30_000L) }
     override fun onPause() { ticker.removeCallbacks(redraw); super.onPause() }
     override fun onDestroy() { friendsRegs.forEach { it.remove() }; io.shutdownNow(); super.onDestroy() }
 }
