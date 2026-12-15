@@ -508,7 +508,7 @@ class MainActivity : Activity() {
         box.addView(actionRow(R.drawable.ic_cloud, "Weather", "14-day forecast and graphs") { go { openForecast() }() })
         box.addView(actionRow(R.drawable.ic_cam, "Webcams", if (camUrl == null) "None found for this resort" else null, camUrl != null) { go { openWebcams() }() })
         box.addView(actionRow(R.drawable.ic_web, "Resort website", null, resort != null) { go { openWebsite() }() })
-        box.addView(actionRow(R.drawable.ic_my_location, "GPS & battery", Gps.level(this).name + if (Gps.motionOff(this)) " · off when still" else "") { go { gpsSheet() }() })
+        box.addView(actionRow(R.drawable.ic_my_location, "GPS & battery", "Every ${Gps.secs(this)} s" + if (Gps.motionOff(this)) " · off when still" else "") { go { gpsSheet() }() })
         header("Friends")
         box.addView(actionRow(R.drawable.ic_eye, if (Chat.friendsHidden(this)) "Show friends on the map" else "Hide friends on the map",
             if (Chat.friendsHidden(this)) "Hidden on your map · they still see you if you share" else null) { go {
@@ -571,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.50 · GPS slider: any refresh from 1 to 60 s",
         "0.4.49 · Settings › GPS & battery: refresh slider, GPS off when the phone is still",
         "0.4.48 · Lifts/runs lists highlight like search; highlight drawn under the slope",
         "0.4.47 · Your route shows on the 3D map too",
@@ -2220,17 +2221,21 @@ class MainActivity : Activity() {
     private fun gpsSheet() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), 0, px(24), px(20)) }
         val name = Ui.text(this, 18f, Ui.ON, 600); val info = Ui.text(this, 14f, Ui.MUTED).apply { setPadding(0, px(2), 0, px(8)) }
-        fun show(i: Int) { name.text = Gps.LEVELS[i].name; info.text = Gps.LEVELS[i].info }
-        show(Gps.levelIdx(this))
+        fun show(v: Int) { name.text = "GPS position every $v s"; info.text = Gps.describe(v) + " · day tracking every ${maxOf(1, (v * 0.6).toInt())} s" }
+        show(Gps.secs(this))
         box.addView(name); box.addView(info)
         box.addView(com.google.android.material.slider.Slider(this).apply {
-            valueFrom = 0f; valueTo = (Gps.LEVELS.size - 1).toFloat(); stepSize = 1f; value = Gps.levelIdx(this@MainActivity).toFloat()
-            setLabelFormatter { Gps.LEVELS[it.toInt()].name }
-            addOnChangeListener { _, v, user -> show(v.toInt()); if (user) Gps.setLevel(this@MainActivity, v.toInt()) }
+            valueFrom = 1f; valueTo = 60f; stepSize = 1f; value = Gps.secs(this@MainActivity).toFloat()
+            setLabelFormatter { "${it.toInt()} s" }
+            addOnChangeListener { _, v, _ -> show(v.toInt()) }
+            addOnSliderTouchListener(object : com.google.android.material.slider.Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(sl: com.google.android.material.slider.Slider) {}
+                override fun onStopTrackingTouch(sl: com.google.android.material.slider.Slider) { Gps.setSecs(this@MainActivity, sl.value.toInt()) }
+            })
         })
         box.addView(LinearLayout(this).apply {
-            addView(Ui.text(this@MainActivity, 12f, Ui.MUTED).apply { text = "🔋 Longer battery" }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(Ui.text(this@MainActivity, 12f, Ui.MUTED).apply { text = "More accurate 🎯" })
+            addView(Ui.text(this@MainActivity, 12f, Ui.MUTED).apply { text = "1 s · more accurate 🎯" }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(Ui.text(this@MainActivity, 12f, Ui.MUTED).apply { text = "🔋 longer battery · 60 s" })
         })
         box.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(20), 0, 0)
