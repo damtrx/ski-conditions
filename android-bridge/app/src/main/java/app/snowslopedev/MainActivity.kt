@@ -571,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.53 · Friends: Hide all / Show all next to Find friends",
         "0.4.52 · Friends: distance slider for who shows on the map (default 40 km … any)",
         "0.4.51 · 🔍 with no resort nearby searches ski resorts",
         "0.4.50 · GPS slider: any refresh from 1 to 60 s",
@@ -1167,8 +1168,18 @@ class MainActivity : Activity() {
                     drawFriendMarkers(); renderFriendStrip() }
             })
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(12), 0, px(12), px(4)) })
-        box.addView(actionRow(R.drawable.ic_people, "Find friends", "Search people by name and send a request") {
-            dlg.dismiss(); startActivity(Intent(this, ChatActivity::class.java).putExtra("find", true))
+        // Find friends | Hide all (or Show all), split by a thin line
+        val hidden = Chat.friendsHidden(this)
+        box.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(actionRow(R.drawable.ic_people, "Find friends", "Search by name") {
+                dlg.dismiss(); startActivity(Intent(this@MainActivity, ChatActivity::class.java).putExtra("find", true))
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(View(this@MainActivity).apply { setBackgroundColor(Ui.OUTLINE) }, LinearLayout.LayoutParams(px(1), px(40)))
+            addView(actionRow(if (hidden) R.drawable.ic_eye else R.drawable.ic_eye_off, if (hidden) "Show all" else "Hide all", "on the map") {
+                Chat.setFriendsHidden(this@MainActivity, !hidden); arrows.friends = Chat.onMap(this@MainActivity, friendList) { it.uid }
+                drawFriendMarkers(); renderFriendStrip(); dlg.dismiss(); friendsSheet()
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         })
         for (f in list) {
             val d = l?.let { val r = FloatArray(1); Location.distanceBetween(it.latitude, it.longitude, f.lat, f.lon, r); r[0] }
