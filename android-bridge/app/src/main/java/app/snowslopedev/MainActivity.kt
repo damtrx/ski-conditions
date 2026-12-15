@@ -571,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.52 · Friends: distance slider for who shows on the map (default 40 km … any)",
         "0.4.51 · 🔍 with no resort nearby searches ski resorts",
         "0.4.50 · GPS slider: any refresh from 1 to 60 s",
         "0.4.49 · Settings › GPS & battery: refresh slider, GPS off when the phone is still",
@@ -1150,6 +1151,22 @@ class MainActivity : Activity() {
         if (list.isEmpty()) box.addView(Ui.text(this, 14f, MUTED).apply {
             text = "Nobody in your groups is sharing their position right now. Friends show up here when they have the app open with map sharing on."
             setPadding(px(24), 0, px(24), px(16)); setLineSpacing(0f, 1.2f) })
+        // which friends show on the map: within N km (default 40) … unlimited
+        val rangeTxt = Ui.text(this, 14f, Ui.ON).apply { setPadding(px(24), 0, px(24), 0) }
+        fun rangeShow(i: Int) { val k = Chat.RANGE_KM[i]; rangeTxt.text = "Show friends on the map: " + if (k < 0) "any distance" else "within $k km" }
+        rangeShow(Chat.rangeIdx(this))
+        box.addView(rangeTxt)
+        box.addView(com.google.android.material.slider.Slider(this).apply {
+            valueFrom = 0f; valueTo = (Chat.RANGE_KM.size - 1).toFloat(); stepSize = 1f; value = Chat.rangeIdx(this@MainActivity).toFloat()
+            setLabelFormatter { Chat.RANGE_KM[it.toInt()].let { k -> if (k < 0) "∞" else "$k km" } }
+            addOnChangeListener { _, v, _ -> rangeShow(v.toInt()) }
+            addOnSliderTouchListener(object : com.google.android.material.slider.Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(sl: com.google.android.material.slider.Slider) {}
+                override fun onStopTrackingTouch(sl: com.google.android.material.slider.Slider) {
+                    Chat.setRangeIdx(this@MainActivity, sl.value.toInt()); arrows.friends = Chat.onMap(this@MainActivity, friendList) { it.uid }
+                    drawFriendMarkers(); renderFriendStrip() }
+            })
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(12), 0, px(12), px(4)) })
         box.addView(actionRow(R.drawable.ic_people, "Find friends", "Search people by name and send a request") {
             dlg.dismiss(); startActivity(Intent(this, ChatActivity::class.java).putExtra("find", true))
         })
@@ -1456,7 +1473,7 @@ class MainActivity : Activity() {
 
     private fun onLocation(l: Location) {
         val first = here == null
-        here = l; if (first && pendingRoute != null) main.post { runPendingRoute() }; if (::arrows.isInitialized) arrows.me = GeoPoint(l.latitude, l.longitude)
+        here = l; Chat.myPos = l.latitude to l.longitude; if (first && pendingRoute != null) main.post { runPendingRoute() }; if (::arrows.isInitialized) arrows.me = GeoPoint(l.latitude, l.longitude)
         if (friendList.isNotEmpty()) renderFriendStrip()
         val p = GeoPoint(l.latitude, l.longitude)
         val m = me ?: MyLocation(dp).also { map.overlays.add(it); me = it; it.onTap = { editStatus() } }

@@ -179,7 +179,19 @@ object Chat {
     fun shownOnMap(ctx: Context, uid: String) = friendCodes[uid]?.any { visible(ctx, it) } ?: true
     /** The private chat with this person, if you are friends. */
     fun friendDm(ctx: Context, uid: String): String? = uid()?.let { dmCode(it, uid) }?.takeIf { it in codes(ctx) }
-    fun <T> onMap(ctx: Context, list: List<T>, uid: (T) -> String): List<T> = if (friendsHidden(ctx)) emptyList() else list.filter { shownOnMap(ctx, uid(it)) }
+    fun onMap(ctx: Context, list: List<Friend>, uid: (Friend) -> String): List<Friend> {
+        if (friendsHidden(ctx)) return emptyList()
+        val km = rangeKm(ctx); val me = myPos
+        return list.filter { f -> shownOnMap(ctx, uid(f)) && (km == null || me == null || uid(f) == TEST_UID || run {
+            val r = FloatArray(1); android.location.Location.distanceBetween(me.first, me.second, f.lat, f.lon, r); r[0] <= km * 1000 }) }
+    }
+    /** Map range for friends (Friends sheet slider): km steps, last = unlimited (null). Default 40 km. */
+    val RANGE_KM = listOf(1, 2, 5, 10, 20, 40, 60, 100, 200, 500, 1000, -1)
+    fun rangeIdx(ctx: Context) = prefs(ctx).getInt("range_idx", RANGE_KM.indexOf(40)).coerceIn(0, RANGE_KM.size - 1)
+    fun setRangeIdx(ctx: Context, i: Int) = prefs(ctx).edit().putInt("range_idx", i).apply()
+    fun rangeKm(ctx: Context): Int? = RANGE_KM[rangeIdx(ctx)].takeIf { it > 0 }
+    /** My last position (set by the map screens) for the range filter. */
+    @Volatile var myPos: Pair<Double, Double>? = null
     fun setFriendsHidden(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("hide_map", on).apply()
     fun setSharing(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("share", on).apply()
     // ---- status bubble ("what's on your mind"); empty = auto-generated ski/snowboard line ----
