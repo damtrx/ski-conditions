@@ -19,6 +19,9 @@ object CrashLog {
 
     private class Handler(val app: Context, val prev: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
         override fun uncaughtException(t: Thread, e: Throwable) {
+            try { app.getSharedPreferences("geek", Context.MODE_PRIVATE).edit().putLong("crashes", app.getSharedPreferences("geek", Context.MODE_PRIVATE).getLong("crashes", 0) + 1)
+                    .putLong("last_crash", System.currentTimeMillis()).commit() } catch (_: Exception) {}
+            try { File(app.filesDir, "last_crash.txt").writeText(android.util.Log.getStackTraceString(e).take(4000)) } catch (_: Exception) {}
             try { file(app).writeText("SnowSlope-DEV ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}\n" + android.util.Log.getStackTraceString(e)) } catch (_: Exception) {}
             prev?.uncaughtException(t, e)
         }

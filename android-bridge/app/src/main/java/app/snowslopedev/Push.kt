@@ -123,6 +123,7 @@ object Push {
 class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) { Chat.uid()?.let { Push.save(it, token) } ?: Push.register(this) }
     override fun onMessageReceived(m: RemoteMessage) {
+        Geek.init(this); Geek.count("push")
         val d = m.data; val code = d["code"] ?: return
         if (d["kind"] == "member") { Push.member(this, code, d["what"] ?: "", d["group"] ?: "", d["by"] ?: "", d["note"] ?: ""); return }
         Push.show(this, code, d["uid"] ?: "", d["name"] ?: "?", d["text"] ?: "", d["ts"]?.toLongOrNull() ?: System.currentTimeMillis(),

@@ -93,7 +93,7 @@ class BridgeService : Service() {
     private var startedAt = 0L
 
     private var slowGps = false
-    private val locListener = LocationListener { loc -> here = loc; refresh(); adaptGps(); share(loc); track(loc) }
+    private val locListener = LocationListener { loc -> Geek.count("fix_bg"); here = loc; refresh(); adaptGps(); share(loc); track(loc) }
     @Volatile private var trackMap: ResortMap? = null
     private var trackEl: Element? = null
     private fun track(l: Location) {
@@ -167,6 +167,7 @@ class BridgeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Geek.init(this); Geek.count("service_starts")
         running = true; instance = this
         Tracker.onIdle = { retrack() }
         startedAt = System.currentTimeMillis()
@@ -205,6 +206,7 @@ class BridgeService : Service() {
 
     // ---- GPS off while the phone is still (accelerometer), back on at the first movement; never while on a lift ----
     private var gpsOn = true
+    private var offAt = 0L
     @Volatile private var lastMoveAt = System.currentTimeMillis()
     private var motionOn = false
     private val motion = object : android.hardware.SensorEventListener {
@@ -212,7 +214,7 @@ class BridgeService : Service() {
             val a = Math.sqrt((e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]).toDouble())
             if (Math.abs(a - 9.81) > 0.6) {
                 lastMoveAt = System.currentTimeMillis()
-                if (!gpsOn) { gpsOn = true; Log.i("SnowSlope-DEV", "moving: GPS on"); startLocation() }
+                if (!gpsOn) { gpsOn = true; Geek.count("still_off_ms", System.currentTimeMillis() - offAt); Log.i("SnowSlope-DEV", "moving: GPS on"); startLocation() }
             }
         }
         override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
@@ -220,7 +222,7 @@ class BridgeService : Service() {
     private val stillCheck = object : Runnable { override fun run() {
         val still = System.currentTimeMillis() - lastMoveAt > 90_000L && trackEl?.isLift != true && (here?.speed ?: 0f) < 1f
         if (gpsOn && still && Gps.motionOff(this@BridgeService)) {
-            gpsOn = false; Log.i("SnowSlope-DEV", "still: GPS off")
+            gpsOn = false; offAt = System.currentTimeMillis(); Geek.count("still_off"); Log.i("SnowSlope-DEV", "still: GPS off")
             (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         }
         main.postDelayed(this, 30_000L)

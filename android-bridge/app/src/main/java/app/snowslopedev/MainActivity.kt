@@ -176,14 +176,14 @@ class MainActivity : Activity() {
         return p.toTypedArray()
     }
 
-    private val locListener = LocationListener { onLocation(it) }
+    private val locListener = LocationListener { Geek.count("fix_map"); onLocation(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Ui.applyTheme(this)
         super.onCreate(savedInstanceState)
         MessageService.start(this)   // only if the always-on listener was turned on
         Push.register(this)
-        CrashLog.install(this); window.decorView.postDelayed({ if (!isFinishing) CrashLog.showIfAny(this) }, 800)
+        Geek.init(this); Geek.count("starts"); CrashLog.install(this); window.decorView.postDelayed({ if (!isFinishing) CrashLog.showIfAny(this) }, 800)
         LiftRadar.cacheDir = cacheDir
         Configuration.getInstance().userAgentValue = "SnowSlope-DEV/0.3 (personal ski map)"
         Configuration.getInstance().osmdroidBasePath = File(filesDir, "osmdroid")
@@ -567,10 +567,85 @@ class MainActivity : Activity() {
                 "Lift status: the resorts' own sites, LiftRadar (liftradar.eu, CC BY 4.0), Liftie and skiresort.info. Webcams: skiresort.info."
             setLineSpacing(0f, 1.25f); setPadding(0, px(18), 0, 0)
         })
+        box.addView(Ui.button(this, "Geek area", 1, R.drawable.ic_info) { dlg.dismiss(); geekSheet() },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(16) })
         dlg = Ui.sheet(this, "SnowSlope-DEV $ver", androidx.core.widget.NestedScrollView(this).apply { addView(box) }); dlg.show()
     }
     /** Latest updates, newest first (keep it short; update with each release). */
+    /** About › Geek area: counters and a snapshot of the app, GPS, battery, permissions and storage. Copy = send it to us. */
+    private fun geekSheet() {
+        Geek.flush(this)
+        fun g(k: String) = Geek.get(this, k)
+        val hrs = ((System.currentTimeMillis() - Geek.since(this)) / 3_600_000.0).coerceAtLeast(0.01)
+        val df = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault())
+        val bm = getSystemService(BATTERY_SERVICE) as android.os.BatteryManager
+        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        fun perm(p: String) = if (checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED) "yes" else "no"
+        fun size(f: java.io.File): Long = if (f.isDirectory) (f.listFiles()?.sumOf { size(it) } ?: 0L) else f.length()
+        fun mb(b: Long) = "%.1f MB".format(b / 1048576.0)
+        val l = here
+        val sections = linkedMapOf(
+            "APP" to listOf(
+                "Version" to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                "Android" to "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
+                "Phone" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+                "Counting since" to df.format(java.util.Date(Geek.since(this))) + " (%.1f h)".format(hrs),
+                "App starts" to "${g("starts")}",
+                "Crashes" to "${g("crashes")}" + (g("last_crash").takeIf { it > 0 }?.let { " · last " + df.format(java.util.Date(it)) } ?: ""),
+                "Account id" to (Chat.uid()?.take(8)?.let { "$it…" } ?: "not signed in")),
+            "GPS" to listOf(
+                "Refresh" to "every ${Gps.secs(this)} s" + if (Gps.motionOff(this)) " · off when still" else "",
+                "Fixes (background)" to "${g("fix_bg")} · %.0f / h".format(g("fix_bg") / hrs),
+                "Fixes (map open)" to "${g("fix_map")} · %.0f / h".format(g("fix_map") / hrs),
+                "Switched off when still" to "${g("still_off")}× · %.0f min saved".format(g("still_off_ms") / 60000.0),
+                "Last fix" to (l?.let { "±%.0f m · %s · %d s ago".format(it.accuracy, it.provider ?: "?", (System.currentTimeMillis() - it.time) / 1000) } ?: "none yet"),
+                "Day tracking" to (if (Tracker.on(this)) (if (Tracker.idle(this)) "on · paused" else "on") else "off")),
+            "BATTERY" to listOf(
+                "Level" to "${bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)}%" + if (bm.isCharging) " · charging" else "",
+                "Battery saver" to if (pm.isPowerSaveMode) "on" else "off",
+                "Unrestricted for this app" to if (pm.isIgnoringBatteryOptimizations(packageName)) "yes" else "no (Android may stop it in the background)"),
+            "PERMISSIONS" to listOf(
+                "Location" to perm(android.Manifest.permission.ACCESS_FINE_LOCATION),
+                "Notifications" to if (android.os.Build.VERSION.SDK_INT >= 33) perm(android.Manifest.permission.POST_NOTIFICATIONS) else "yes",
+                "Camera" to perm(android.Manifest.permission.CAMERA),
+                "Microphone" to perm(android.Manifest.permission.RECORD_AUDIO)),
+            "WATCH & CHAT" to listOf(
+                "Background service" to if (BridgeService.running) "running · ${g("service_starts")} starts" else "stopped",
+                "Watch link" to BridgeService.lastText,
+                "Packets to the watch" to "${g("ble_packets")}",
+                "Push messages received" to "${g("push")}",
+                "Uploads ok / failed" to "${g("uploads_ok")} / ${g("uploads_fail")}",
+                "Chats / friends on map" to "${Chat.codes(this).size} / ${Chat.onMap(this, friendList) { it.uid }.size}"),
+            "STORAGE" to listOf(
+                "App data" to mb(size(filesDir)),
+                "Cache (maps, media)" to mb(size(cacheDir)),
+                "Map tiles" to mb(size(java.io.File(filesDir, "osmdroid")) + size(java.io.File(cacheDir, "osmdroid")))))
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), 0, px(24), px(20)) }
+        for ((title, rows) in sections) {
+            box.addView(Ui.text(this, 12f, MUTED, 600).apply { text = title; letterSpacing = 0.08f; setPadding(0, px(14), 0, px(4)) })
+            for ((k, v) in rows) box.addView(LinearLayout(this).apply {
+                setPadding(0, px(3), 0, px(3))
+                addView(Ui.text(this@MainActivity, 14f, MUTED).apply { text = k }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(Ui.text(this@MainActivity, 14f, Ui.ON, 500).apply { text = v; gravity = Gravity.END }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.2f))
+            })
+        }
+        val all = sections.entries.joinToString("\n\n") { (t, rows) -> t + "\n" + rows.joinToString("\n") { (k, v) -> "$k: $v" } }
+        val lastCrash = java.io.File(filesDir, "last_crash.txt").takeIf { it.exists() }?.readText()
+        box.addView(LinearLayout(this).apply {
+            setPadding(0, px(18), 0, 0)
+            addView(Ui.button(this@MainActivity, "Copy all", 0, R.drawable.ic_send) {
+                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("geek",
+                    all + (lastCrash?.let { "\n\nLAST CRASH\n$it" } ?: "")))
+                toast("Copied: paste it to us") })
+            addView(View(this@MainActivity), LinearLayout.LayoutParams(px(8), 1))
+            addView(Ui.button(this@MainActivity, "Reset counters", 1, R.drawable.ic_remove) { Geek.reset(this@MainActivity); toast("Counters reset") })
+        })
+        if (lastCrash != null) box.addView(Ui.text(this, 11f, MUTED).apply { text = "Last crash:\n" + lastCrash.take(800); typeface = android.graphics.Typeface.MONOSPACE; setPadding(0, px(14), 0, 0) })
+        Ui.sheet(this, "Geek area", androidx.core.widget.NestedScrollView(this).apply { addView(box) }, tall = true).show()
+    }
+
     private val WHATS_NEW = listOf(
+        "0.4.62 · About › Geek area: GPS fixes, crashes, battery, permissions, storage (Copy all)",
         "0.4.61 · Lifts / slopes lists: no explanation text, straight to the list",
         "0.4.60 · Chat: steady recording bar; hold a photo, video or voice message to edit / delete / react",
         "0.4.59 · Chat: hold your message to edit or delete it; voice messages with a waveform",

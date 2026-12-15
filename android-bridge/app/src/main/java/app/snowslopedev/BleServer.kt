@@ -217,6 +217,7 @@ class BleServer(private val ctx: Context, private val onState: (String) -> Unit)
     }
 
     fun send(packets: List<ByteArray>) {
+        Geek.count("ble_packets", packets.size.toLong())
         main.post { queue.addAll(packets); pump() }
     }
 

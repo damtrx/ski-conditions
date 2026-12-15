@@ -631,6 +631,7 @@ object Chat {
             .continueWithTask { t -> if (!t.isSuccessful) throw t.exception ?: Exception("Upload failed"); ref.downloadUrl }
             .addOnCompleteListener { t ->
                 try { ins.close() } catch (_: Exception) {}
+                Geek.count(if (t.isSuccessful) "uploads_ok" else "uploads_fail")
                 if (!t.isSuccessful) return@addOnCompleteListener done(t.exception?.let { e ->
                     val se = e as? com.google.firebase.storage.StorageException ?: e.cause as? com.google.firebase.storage.StorageException
                     (se?.let { "${it.errorCode} (HTTP ${it.httpResultCode}) " } ?: "") + (e.message ?: "") + (e.cause?.message?.let { " · $it" } ?: "") } ?: "Upload failed")
