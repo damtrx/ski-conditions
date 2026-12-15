@@ -48,20 +48,18 @@ object Tracker {
             p(c).edit().clear().putBoolean("on", on(c)).putBoolean("paused", paused(c)).putString("day", t).putString("hist", arr.toString()).apply()
         }
     }
-    // TEMPORARY demo (remove later): fake past days to preview the list
-    fun demoHistory(c: Context, on: Boolean) {
-        if (!on) { p(c).edit().remove("hist").apply(); return }
-        val f = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US); val cal = java.util.Calendar.getInstance()
-        val r = java.util.Random(7); val arr = org.json.JSONArray()
-        for (i in 1..7) {
-            cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
-            if (i == 4) continue   // a rest day
-            val ski = 18000.0 + r.nextInt(22000); val rides = 9 + r.nextInt(14)
-            arr.put(org.json.JSONArray(listOf(f.format(cal.time), ski, rides * 1300.0, ski * 0.17, ski * 0.17, rides, 58 + r.nextInt(30), 0, 0, 0, listOf("BANSKO", "BOROVETS", "PAMPOROVO")[i % 3], 9000 + r.nextInt(9000),
-                6000 + r.nextInt(5000), 3000 + r.nextInt(3000), rides + 2,
-                runsJson(listOf("Plato", "Tomba", "Shiligarnika", "Kolarski", "Strazhite", "Banderitsa").shuffled(r).take(4).withIndex().associate { (j, n) -> n to 5 - j + r.nextInt(2) }))))
-        }
-        p(c).edit().putString("hist", arr.toString()).apply()
+    /** Removes the fake preview days the old "Show demo history" button added (once). Real days are kept. */
+    fun purgeDemo(c: Context) {
+        if (p(c).getBoolean("demo_purged", false)) return
+        try {
+            val a = org.json.JSONArray(p(c).getString("hist", "[]")); val keep = org.json.JSONArray()
+            val fake = listOf("Plato", "Tomba", "Shiligarnika", "Kolarski", "Strazhite", "Banderitsa")
+            for (i in 0 until a.length()) { val r = a.getJSONArray(i)
+                val runs = r.optString(15, ""); val demo = r.optInt(7) == 0 && r.optInt(8) == 0 && r.optInt(9) == 0 && runs.isNotEmpty() && fake.any { runs.contains("\"$it\"") } &&
+                    org.json.JSONObject(runs).keys().asSequence().all { it in fake }
+                if (!demo) keep.put(r) }
+            p(c).edit().putString("hist", keep.toString()).putBoolean("demo_purged", true).apply()
+        } catch (e: Exception) { p(c).edit().putBoolean("demo_purged", true).apply() }
     }
     /** Past days, newest first: (yyyyMMdd, totals). */
     fun history(c: Context): List<Pair<String, Day>> = try {

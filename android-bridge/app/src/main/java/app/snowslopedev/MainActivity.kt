@@ -419,10 +419,10 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             setBackgroundColor(Ui.SURFACE); setPadding(px(4), 0, px(4), 0)
             Ui.insets(this, top = false, bottom = true)
-            addView(navBtn(R.drawable.ic_pin, "Pin") { pinMode(true) }.apply { setOnLongClickListener { meetsSheet(); true } }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))   // hold = meeting points
+            addView(navBtn(R.drawable.ic_cloud, "Weather") { openForecast() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_people, "Friends") { friendsSheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(navBtn(R.drawable.ic_chat, "Chat", chatBadge, main = true) { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(navBtn(R.drawable.ic_cloud, "Weather") { openForecast() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(navBtn(R.drawable.ic_pin, "Pin") { pinMode(true) }.apply { setOnLongClickListener { meetsSheet(); true } }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))   // hold = meeting points
             addView(navBtn(if (Chat.snowboard(this@MainActivity)) R.drawable.ic_snowboard else R.drawable.ic_track, "My day") { daySheet() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
         setExpanded(expanded())
@@ -571,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.57 · Bottom bar: Weather first, Pin where Weather was; demo days removed from My snow day",
         "0.4.56 · Chat: voice messages (hold the mic, slide left to cancel)",
         "0.4.55 · Compact 5-day weather under the conditions (tap = that day in Weather); dark navigation buttons in day mode",
         "0.4.54 · Removed the extra 🔍 on the resort card (search is in the lifts / runs lists)",
@@ -1311,7 +1312,7 @@ class MainActivity : Activity() {
             if (d.wAt > 0) box.addView(Ui.text(this, 13f, Ui.ON).apply {
                 text = "⌚ Watch exercise: ${km(d.wDistM.toDouble())} · ↑ ${d.wUpM} m · ↓ ${d.wDownM} m"; setPadding(px(4), px(12), px(4), 0) })
             // last 7 days
-            val hist = Tracker.history(this)
+            Tracker.purgeDemo(this); val hist = Tracker.history(this)
             if (hist.isNotEmpty()) {
                 box.addView(Ui.text(this, 13f, MUTED, 600).apply { text = "LAST 7 DAYS"; letterSpacing = 0.08f; setPadding(px(4), px(16), px(4), px(6)) })
                 val f = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US); val out = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.getDefault())
@@ -1350,8 +1351,6 @@ class MainActivity : Activity() {
                 setPadding(px(4), px(10), px(4), px(8)); setLineSpacing(0f, 1.15f) })
             if (on) box.addView(Ui.button(this, if (Tracker.paused(this)) "Resume" else "Pause", 0) {
                 val p = !Tracker.paused(this); Tracker.setPaused(this, p); toast(if (p) "Tracking paused" else "Tracking resumed"); fill() })
-            // TEMPORARY demo: preview the 7-day list (remove later)
-            box.addView(Ui.button(this, if (hist.isEmpty()) "Show demo history" else "Clear history", 3) { Tracker.demoHistory(this, hist.isEmpty()); fill() })
             box.addView(Ui.button(this, "Reset today", 3) { Ui.confirm(this, "Reset today's totals?", "Distances, heights and lift rides go back to zero.", "Reset", danger = true) { Tracker.reset(this); fill() } })
         }
         fill()
