@@ -195,6 +195,7 @@ class BridgeService : Service() {
     override fun onDestroy() {
         instance = null; msgRegs.forEach { it.remove() }; dmReg?.remove(); friendRegs.forEach { it.remove() }
         main.removeCallbacksAndMessages(null)
+        if (motionOn) (getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager).unregisterListener(motion)
         (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
         ble.stop(); io.shutdownNow()
         running = false
@@ -202,8 +203,41 @@ class BridgeService : Service() {
         super.onDestroy()
     }
 
+    // ---- GPS off while the phone is still (accelerometer), back on at the first movement; never while on a lift ----
+    private var gpsOn = true
+    @Volatile private var lastMoveAt = System.currentTimeMillis()
+    private var motionOn = false
+    private val motion = object : android.hardware.SensorEventListener {
+        override fun onSensorChanged(e: android.hardware.SensorEvent) {
+            val a = Math.sqrt((e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]).toDouble())
+            if (Math.abs(a - 9.81) > 0.6) {
+                lastMoveAt = System.currentTimeMillis()
+                if (!gpsOn) { gpsOn = true; Log.i("SnowSlope-DEV", "moving: GPS on"); startLocation() }
+            }
+        }
+        override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+    }
+    private val stillCheck = object : Runnable { override fun run() {
+        val still = System.currentTimeMillis() - lastMoveAt > 90_000L && trackEl?.isLift != true && (here?.speed ?: 0f) < 1f
+        if (gpsOn && still && Gps.motionOff(this@BridgeService)) {
+            gpsOn = false; Log.i("SnowSlope-DEV", "still: GPS off")
+            (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
+        }
+        main.postDelayed(this, 30_000L)
+    } }
+    private fun watchMotion() {
+        val want = Gps.motionOff(this)
+        val sm = getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager
+        if (want && !motionOn) sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)?.let {
+            motionOn = sm.registerListener(motion, it, android.hardware.SensorManager.SENSOR_DELAY_NORMAL, 2_000_000)
+            lastMoveAt = System.currentTimeMillis(); main.removeCallbacks(stillCheck); main.postDelayed(stillCheck, 30_000L)
+        }
+        if (!want && motionOn) { sm.unregisterListener(motion); motionOn = false; main.removeCallbacks(stillCheck) }
+    }
+
     @SuppressLint("MissingPermission")
     private fun startLocation() {
+        watchMotion(); gpsOn = true; lastMoveAt = maxOf(lastMoveAt, System.currentTimeMillis() - 60_000L)
         val lm = getSystemService(LOCATION_SERVICE) as LocationManager
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             try {
@@ -211,8 +245,8 @@ class BridgeService : Service() {
                     // Battery: full rate only near a resort; far away (home, on the road) once a minute / 250 m
                     if (slowGps) lm.requestLocationUpdates(p, 60_000L, 250f, locListener, Looper.getMainLooper())
                     else if (Tracker.idle(this)) lm.requestLocationUpdates(p, 10_000L, 15f, locListener, Looper.getMainLooper())   // tracking paused
-                    else if (Tracker.on(this)) lm.requestLocationUpdates(p, 3_000L, 0f, locListener, Looper.getMainLooper())   // ski-day tracking
-                    else lm.requestLocationUpdates(p, 5_000L, 10f, locListener, Looper.getMainLooper())
+                    else if (Tracker.on(this)) Gps.level(this).let { g -> lm.requestLocationUpdates(p, g.trackMs, g.trackM, locListener, Looper.getMainLooper()) }   // ski-day tracking
+                    else Gps.level(this).let { g -> lm.requestLocationUpdates(p, g.normalMs, g.normalM, locListener, Looper.getMainLooper()) }
                     lm.getLastKnownLocation(p)?.let { if (here == null) here = it }
                 }
             } catch (e: Exception) { Log.w("SnowSlope-DEV", "location $p: $e") }

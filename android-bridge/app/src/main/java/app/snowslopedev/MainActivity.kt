@@ -508,6 +508,7 @@ class MainActivity : Activity() {
         box.addView(actionRow(R.drawable.ic_cloud, "Weather", "14-day forecast and graphs") { go { openForecast() }() })
         box.addView(actionRow(R.drawable.ic_cam, "Webcams", if (camUrl == null) "None found for this resort" else null, camUrl != null) { go { openWebcams() }() })
         box.addView(actionRow(R.drawable.ic_web, "Resort website", null, resort != null) { go { openWebsite() }() })
+        box.addView(actionRow(R.drawable.ic_my_location, "GPS & battery", Gps.level(this).name + if (Gps.motionOff(this)) " · off when still" else "") { go { gpsSheet() }() })
         header("Friends")
         box.addView(actionRow(R.drawable.ic_eye, if (Chat.friendsHidden(this)) "Show friends on the map" else "Hide friends on the map",
             if (Chat.friendsHidden(this)) "Hidden on your map · they still see you if you share" else null) { go {
@@ -570,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.49 · Settings › GPS & battery: refresh slider, GPS off when the phone is still",
         "0.4.48 · Lifts/runs lists highlight like search; highlight drawn under the slope",
         "0.4.47 · Your route shows on the 3D map too",
         "0.4.46 · The run or lift you pick (search or tap) is highlighted on the 2D and 3D maps",
@@ -2214,6 +2216,34 @@ class MainActivity : Activity() {
     }
 
     private val eleCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
+    /** GPS refresh slider (battery vs accuracy) + "turn GPS off while the phone is still". */
+    private fun gpsSheet() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), 0, px(24), px(20)) }
+        val name = Ui.text(this, 18f, Ui.ON, 600); val info = Ui.text(this, 14f, Ui.MUTED).apply { setPadding(0, px(2), 0, px(8)) }
+        fun show(i: Int) { name.text = Gps.LEVELS[i].name; info.text = Gps.LEVELS[i].info }
+        show(Gps.levelIdx(this))
+        box.addView(name); box.addView(info)
+        box.addView(com.google.android.material.slider.Slider(this).apply {
+            valueFrom = 0f; valueTo = (Gps.LEVELS.size - 1).toFloat(); stepSize = 1f; value = Gps.levelIdx(this@MainActivity).toFloat()
+            setLabelFormatter { Gps.LEVELS[it.toInt()].name }
+            addOnChangeListener { _, v, user -> show(v.toInt()); if (user) Gps.setLevel(this@MainActivity, v.toInt()) }
+        })
+        box.addView(LinearLayout(this).apply {
+            addView(Ui.text(this@MainActivity, 12f, Ui.MUTED).apply { text = "🔋 Longer battery" }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(Ui.text(this@MainActivity, 12f, Ui.MUTED).apply { text = "More accurate 🎯" })
+        })
+        box.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(20), 0, 0)
+            addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL
+                addView(Ui.text(this@MainActivity, 16f, Ui.ON).apply { text = "Turn GPS off when the phone is still" })
+                addView(Ui.text(this@MainActivity, 13f, Ui.MUTED).apply { text = "After 1.5 min without movement (lunch, queues). Back on as soon as you move. Stays on while you ride a lift."; setLineSpacing(0f, 1.15f) })
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(12) })
+            addView(Ui.switch(this@MainActivity, Gps.motionOff(this@MainActivity)) { Gps.setMotionOff(this@MainActivity, it) })
+        })
+        box.addView(Ui.text(this, 12f, Ui.MUTED).apply { text = "Applies in the background (tracking, sharing, watch). The map uses fast GPS while it's on screen."; setPadding(0, px(16), 0, 0) })
+        Ui.sheet(this, "GPS & battery", box).show()
+    }
+
     /** Yellow glow under the picked run / lift (all its parts with the same name); tap the map to clear. */
     private val hlLines = ArrayList<Polyline>()
     private fun highlight(e: Element?) {
