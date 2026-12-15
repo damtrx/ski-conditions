@@ -268,7 +268,7 @@ class MainActivity : Activity() {
         }
         topCard.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(Ui.iconButton(this@MainActivity, R.drawable.ic_search, Ui.ON) { searchPistes() })
+            addView(menuBtn); addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))   // run/lift search lives in the LIFTS / RUNS lists
             // day / night in one tap (long-press: Auto by sunrise and sunset)
             addView(Ui.text(this@MainActivity, 20f, Ui.ON).apply {
                 text = if (Ui.day) "☾" else "☀"; gravity = Gravity.CENTER; isClickable = true
@@ -571,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.54 · Removed the extra 🔍 on the resort card (search is in the lifts / runs lists)",
         "0.4.53 · Friends: Hide all / Show all next to Find friends",
         "0.4.52 · Friends: distance slider for who shows on the map (default 40 km … any)",
         "0.4.51 · 🔍 with no resort nearby searches ski resorts",
