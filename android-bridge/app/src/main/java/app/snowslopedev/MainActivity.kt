@@ -571,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.51 · 🔍 with no resort nearby searches ski resorts",
         "0.4.50 · GPS slider: any refresh from 1 to 60 s",
         "0.4.49 · Settings › GPS & battery: refresh slider, GPS off when the phone is still",
         "0.4.48 · Lifts/runs lists highlight like search; highlight drawn under the slope",
@@ -1498,20 +1499,20 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun pickResort() {
+    private fun pickResort(typing: Boolean = false) {
         val l = here
         io.execute {
             val all = try { SkiData.bundledResorts(this) } catch (e: Exception) { emptyList() }
             if (all.isEmpty()) { main.post { toast("No ski areas found") }; return@execute }
             val byDist = if (l != null) all.map { it to distanceM(l.latitude, l.longitude, it.lat, it.lon) }.sortedBy { it.second }
                          else all.sortedBy { it.name }.map { it to -1.0 }
-            main.post { showPicker(byDist) }
+            main.post { showPicker(byDist, typing) }
         }
     }
 
     /** Searchable resort list: nearest first; typing searches every bundled European resort. */
     /** Resort search: a bottom sheet with a search bar, "nearest" first, then resorts by distance. */
-    private fun showPicker(all: List<Pair<Resort, Double>>) {
+    private fun showPicker(all: List<Pair<Resort, Double>>, typing: Boolean = false) {
         fun favFirst(l: List<Pair<Resort, Double>>): List<Pair<Resort, Double>> {
             val f = SkiData.favs(this)
             return all.filter { it.first.osmType in f }.sortedBy { it.first.name } + l.filter { it.first.osmType !in f }.take(60)
@@ -1587,6 +1588,8 @@ class MainActivity : Activity() {
         }
         dlg = Ui.sheet(this, "Ski resorts", box, tall = true)
         dlg.show()
+        if (typing) search.postDelayed({ search.requestFocus()
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(search, 0) }, 250)
     }
 
     /** Bottom-sheet list with a title and a grey subtitle per row (lifts, runs, menus). */
@@ -2173,7 +2176,7 @@ class MainActivity : Activity() {
     /** Tap on a lift or run: what it is, its status, route there, webcams. Same bottom sheet style as the rest of the app. */
     /** Find a run or lift by name in the resort shown (big resorts are hard to search by eye). */
     private fun searchPistes() {
-        val m = resort ?: run { toast("Pick a resort first"); return }
+        val m = resort ?: run { pickResort(typing = true); return }   // no resort here: 🔍 searches resorts
         val all = m.elements.filter { it.name.isNotBlank() }.distinctBy { it.name.trim().lowercase() + it.isLift }.sortedBy { it.name.lowercase() }
         var shown = all
         lateinit var dlg: android.app.Dialog
