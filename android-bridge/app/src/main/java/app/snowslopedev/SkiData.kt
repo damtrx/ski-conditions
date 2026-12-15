@@ -161,7 +161,8 @@ object SkiData {
     }
 
     /** Piste maps for resorts outside the bundle, built by CI from OpenSkiMap (branch world-data). */
-    private const val WORLD_URL = "https://raw.githubusercontent.com/damtrx/ski-conditions/world-data/"
+    // our own hosting (the code repo is private); GitHub as a fallback while it is still public
+    private val WORLD_URLS = listOf("https://snowslope-dev.web.app/w/", "https://raw.githubusercontent.com/damtrx/ski-conditions/world-data/")
     private val OVERPASS_MIRRORS = listOf(OVERPASS, "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter")
 
     /** Runs and lifts within 6 km of the resort centre. Cached on the phone so it works without signal. */
@@ -171,9 +172,9 @@ object SkiData {
         val f = File(ctx.filesDir, "resort-${r.osmType}-${r.osmId}.json")
         // world resorts: our prebuilt file first (fast, reliable), Overpass only as a fallback
         if (r.osmType.startsWith("world:")) {
-            if (!f.exists() && allowNetwork) try {
-                val t = Http.get(WORLD_URL + r.osmType.removePrefix("world:") + ".json")
-                if (t.trimStart().startsWith("{\"r\"")) f.writeText(t)
+            if (!f.exists() && allowNetwork) for (u in WORLD_URLS) try {
+                val t = Http.get(u + r.osmType.removePrefix("world:") + ".json")
+                if (t.trimStart().startsWith("{\"r\"")) { f.writeText(t); break }
             } catch (_: Exception) {}
             if (f.exists()) {
                 val o = JSONObject(f.readText())

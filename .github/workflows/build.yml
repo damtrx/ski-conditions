@@ -55,6 +55,13 @@ jobs:
           open(os.environ["GITHUB_ENV"], "a").write("GOOGLE_APPLICATION_CREDENTIALS=" + p + "\n")
           print("Service account:", k["client_email"].split("@")[0], "project", k["project_id"])
           PY
+      - name: Stage downloads for Firebase Hosting (APK, update check, world maps)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p firebase/public/app firebase/public/w
+          cp SnowSlope-DEV.apk version.json firebase/public/app/
+          git fetch --depth 1 origin world-data && git archive FETCH_HEAD | tar -x -C firebase/public/w || echo "::warning::world-data branch not copied"
+          ls firebase/public/w | wc -l
       - name: Deploy invite page + Firestore rules (Firebase)
         if: github.ref == 'refs/heads/main' && steps.fbauth.outcome == 'success'
         continue-on-error: true

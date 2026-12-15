@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
  * On start (at most every 6 h) and from the menu: newer version -> ask -> download -> Android's installer.
  */
 object Updater {
-    private const val BASE = "https://github.com/damtrx/ski-conditions/releases/download/latest/"
+    private const val BASE = "https://snowslope-dev.web.app/app/"   // Firebase Hosting (the code repo is private)
     private val io = Executors.newSingleThreadExecutor()
 
     private fun current(a: Activity): Long =

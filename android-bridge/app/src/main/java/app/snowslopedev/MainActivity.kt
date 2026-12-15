@@ -645,6 +645,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.63 · Updates and world maps now download from snowslope-dev.web.app",
         "0.4.62 · About › Geek area: GPS fixes, crashes, battery, permissions, storage (Copy all)",
         "0.4.61 · Lifts / slopes lists: no explanation text, straight to the list",
         "0.4.60 · Chat: steady recording bar; hold a photo, video or voice message to edit / delete / react",
