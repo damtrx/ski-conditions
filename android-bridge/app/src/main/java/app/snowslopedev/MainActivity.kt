@@ -571,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.58 · Fix: voice messages failed to start recording",
         "0.4.57 · Bottom bar: Weather first, Pin where Weather was; demo days removed from My snow day",
         "0.4.56 · Chat: voice messages (hold the mic, slide left to cancel)",
         "0.4.55 · Compact 5-day weather under the conditions (tap = that day in Weather); dark navigation buttons in day mode",

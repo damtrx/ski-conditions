@@ -300,7 +300,7 @@ class ChatActivity : Activity() {
             }
             recFile = f; recStart = System.currentTimeMillis(); recInput = input
             input.setTextColor(Ui.DANGER); recTick.run()
-            (getSystemService(VIBRATOR_SERVICE) as? android.os.Vibrator)?.vibrate(30)
+            input.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)   // no permission needed
         } catch (e: Exception) { recorder?.release(); recorder = null; toast("Can't record: ${e.message}") }
     }
     private fun stopVoice(input: android.widget.EditText, code: String, cancel: Boolean) {
