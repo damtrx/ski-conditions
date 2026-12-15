@@ -97,6 +97,11 @@ service cloud.firestore {
                       && get(/databases/$(db)/documents/groups/$(code)).data.get('declined', null) == null
                       && request.resource.data.text is string && request.resource.data.text.size() <= 500
                       && request.resource.data.name is string && request.resource.data.name.size() <= 30;
+        // the author deletes their own message, or edits its text (ed = edited)
+        allow delete: if isMember(code) && resource.data.uid == request.auth.uid;
+        allow update: if isMember(code) && resource.data.uid == request.auth.uid
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'ed'])
+                      && request.resource.data.text is string && request.resource.data.text.size() <= 500;
         // reactions: members change only their own entry in r (r.<uid> = one short emoji)
         allow update: if isMember(code)
                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r'])

@@ -282,10 +282,22 @@ class ChatActivity : Activity() {
     private var recorder: android.media.MediaRecorder? = null
     private var recFile: java.io.File? = null
     private var recStart = 0L
+    private val recAmps = ArrayList<Int>()
     private val recTick = object : Runnable { override fun run() {
-        recInput?.let { val s = (System.currentTimeMillis() - recStart) / 1000; it.hint = "🔴 %d:%02d   ‹ slide left to cancel".format(s / 60, s % 60) }
-        if (recorder != null) recInput?.postDelayed(this, 500)
+        val r = recorder ?: return
+        try { recAmps += r.maxAmplitude } catch (e: Exception) {}
+        recInput?.let { val s = (System.currentTimeMillis() - recStart) / 1000
+            val lvl = (recAmps.lastOrNull() ?: 0) * 8 / 32768
+            it.hint = "● %d:%02d  ".format(s / 60, s % 60) + "▮".repeat(1 + lvl.coerceIn(0, 7)) + "    ‹ slide to cancel" }
+        recInput?.postDelayed(this, 100)
     } }
+    /** 40 bars, 0-9, from the loudness while recording. */
+    private fun waveString(): String {
+        if (recAmps.isEmpty()) return ""
+        val n = 40; val mx = (recAmps.maxOrNull() ?: 1).coerceAtLeast(1)
+        return (0 until n).joinToString("") { i -> val a = recAmps.subList(i * recAmps.size / n, maxOf(i * recAmps.size / n + 1, (i + 1) * recAmps.size / n)).maxOrNull() ?: 0
+            (Math.sqrt(a.toDouble() / mx) * 9).toInt().coerceIn(0, 9).toString() }
+    }
     private var recInput: android.widget.EditText? = null
     private fun startVoice(input: android.widget.EditText) {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -298,14 +310,15 @@ class ChatActivity : Activity() {
                 setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC); setAudioEncodingBitRate(48_000); setAudioSamplingRate(44_100); setAudioChannels(1)
                 setMaxDuration(5 * 60_000); setOutputFile(f.path); prepare(); start()
             }
-            recFile = f; recStart = System.currentTimeMillis(); recInput = input
-            input.setTextColor(Ui.DANGER); recTick.run()
+            recFile = f; recStart = System.currentTimeMillis(); recInput = input; recAmps.clear()
+            input.setHintTextColor(Ui.DANGER); recTick.run()
             input.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)   // no permission needed
         } catch (e: Exception) { recorder?.release(); recorder = null; toast("Can't record: ${e.message}") }
     }
     private fun stopVoice(input: android.widget.EditText, code: String, cancel: Boolean) {
         val r = recorder ?: return
-        recorder = null; input.hint = "Message"; recInput = null
+        recorder = null; input.hint = "Message"; input.setHintTextColor(Ui.MUTED); recInput = null
+        val wave = waveString()
         val ms = System.currentTimeMillis() - recStart
         try { r.stop() } catch (e: Exception) {}
         r.release()
@@ -313,32 +326,55 @@ class ChatActivity : Activity() {
         if (cancel || ms < 1000) { f.delete(); toast(if (cancel) "Voice message cancelled" else "Hold the mic to record"); return }
         showUp("voice message", -1)
         Chat.sendMedia(this, code, "audio", { f.inputStream() }, f.length(), "audio/mp4", null, { p -> runOnUiThread { showUp("voice message", p) } },
-            { err -> runOnUiThread { if (err != null) mediaError(err); f.delete(); if (!sendingNow) upBar.visibility = View.GONE } }, mapOf("dur" to (ms / 1000).toInt()))
+            { err -> runOnUiThread { if (err != null) mediaError(err); f.delete(); if (!sendingNow) upBar.visibility = View.GONE } }, mapOf("dur" to (ms / 1000).toInt(), "wave" to wave))
     }
     // playback: one at a time
     private var player: android.media.MediaPlayer? = null
     private var playingUrl: String? = null
     private var playBtn: android.widget.ImageView? = null
-    private var playBar: com.google.android.material.progressindicator.LinearProgressIndicator? = null
+    private var playBar: WaveView? = null
+    private var playTime: TextView? = null
     private val playTick = object : Runnable { override fun run() {
         val p = player ?: return
-        try { if (p.duration > 0) playBar?.setProgressCompat(100 * p.currentPosition / p.duration, false) } catch (e: Exception) {}
-        playBar?.postDelayed(this, 200)
+        try { if (p.duration > 0) { playBar?.progress = p.currentPosition.toFloat() / p.duration
+            val s = p.currentPosition / 1000; playTime?.text = "%d:%02d".format(s / 60, s % 60) } } catch (e: Exception) {}
+        playBar?.postDelayed(this, 100)
     } }
     private fun stopPlay() {
         player?.release(); player = null; playingUrl = null
-        playBtn?.setImageResource(R.drawable.ic_play); playBar?.setProgressCompat(0, false); playBtn = null; playBar = null
+        playBtn?.setImageResource(R.drawable.ic_play); playBar?.progress = 0f
+        (playTime?.tag as? String)?.let { playTime?.text = it }
+        playBtn = null; playBar = null; playTime = null
+    }
+    /** Voice message waveform: bars from the recording's loudness, the played part in full colour. */
+    class WaveView(c: android.content.Context, val wave: String, val col: Int) : View(c) {
+        var progress = 0f; set(v) { field = v; invalidate() }
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { strokeCap = android.graphics.Paint.Cap.ROUND }
+        override fun onDraw(cv: android.graphics.Canvas) {
+            val bars = wave.ifEmpty { "3455676543456787654345676543234567654321" }
+            val n = bars.length; val w = width.toFloat() / n; p.strokeWidth = w * 0.55f
+            for (i in 0 until n) {
+                val h = (0.18f + 0.82f * (bars[i] - '0') / 9f) * height
+                p.color = if ((i + 0.5f) / n <= progress) col else Color.argb(90, Color.red(col), Color.green(col), Color.blue(col))
+                val x = i * w + w / 2; cv.drawLine(x, (height - h) / 2, x, (height + h) / 2, p)
+            }
+        }
     }
     private fun voiceView(m: Chat.Msg, mine: Boolean): View {
         val fg = if (mine) Ui.ON_PRIMARY_C else Ui.ON
-        val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply { max = 100; trackCornerRadius = px(2)
-            setIndicatorColor(fg); trackColor = Color.argb(60, Color.red(fg), Color.green(fg), Color.blue(fg)) }
-        val btn = Ui.icon(this, R.drawable.ic_play, fg).apply { setPadding(px(6), px(6), px(6), px(6)) }
+        val accent = if (mine) Ui.ON_PRIMARY_C else Ui.PRIMARY
+        val bar = WaveView(this, m.wave, accent)
+        val len = "%d:%02d".format(m.dur / 60, m.dur % 60)
+        val time = Ui.text(this, 12f, fg).apply { text = len; tag = len }
+        // round play button, filled
+        val btn = Ui.icon(this, R.drawable.ic_play, if (mine) Ui.PRIMARY_C else Color.WHITE).apply {
+            setPadding(px(9), px(9), px(9), px(9))
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(accent) } }
         btn.setOnClickListener {
             val url = m.media ?: run { toast("Still uploading"); return@setOnClickListener }
             if (playingUrl == url) { player?.let { if (it.isPlaying) { it.pause(); btn.setImageResource(R.drawable.ic_play) } else { it.start(); btn.setImageResource(R.drawable.ic_pause) } }; return@setOnClickListener }
             stopPlay()
-            playingUrl = url; playBtn = btn; playBar = bar; btn.setImageResource(R.drawable.ic_pause)
+            playingUrl = url; playBtn = btn; playBar = bar; playTime = time; btn.setImageResource(R.drawable.ic_pause)
             player = android.media.MediaPlayer().apply {
                 setAudioAttributes(android.media.AudioAttributes.Builder().setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())
                 setDataSource(url); setOnPreparedListener { it.start(); playTick.run() }
@@ -346,11 +382,16 @@ class ChatActivity : Activity() {
                 prepareAsync()
             }
         }
+        // tap the waveform to jump
+        bar.setOnTouchListener { v, e ->
+            if (e.action == android.view.MotionEvent.ACTION_UP) player?.takeIf { playingUrl == m.media && it.duration > 0 }?.let { it.seekTo((it.duration * (e.x / v.width)).toInt()) }
+            true
+        }
         return LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(2), 0, px(2))
-            addView(btn, LinearLayout.LayoutParams(px(36), px(36)))
-            addView(bar, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(6), 0, px(8), 0) })
-            addView(Ui.text(this@ChatActivity, 12f, fg).apply { text = "%d:%02d".format(m.dur / 60, m.dur % 60) })
+            gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(4), 0, px(2))
+            addView(btn, LinearLayout.LayoutParams(px(40), px(40)))
+            addView(bar, LinearLayout.LayoutParams(0, px(30), 1f).apply { setMargins(px(10), 0, px(10), 0) })
+            addView(time)
         }
     }
 
@@ -1027,7 +1068,7 @@ class ChatActivity : Activity() {
                         }
                     }
                     // time + ticks: ⏱ sending · ✓ sent · ✓✓ grey on everyone's phone · ✓✓ blue read by everyone
-                    var meta = clock.format(Date(m.ts)); var metaCol = Ui.MUTED
+                    var meta = (if (m.edited) "edited · " else "") + clock.format(Date(m.ts)); var metaCol = Ui.MUTED
                     if (mine) {
                         val got = others.count { (receipts[it]?.got ?: 0) >= m.ts }
                         val read = others.count { (receipts[it]?.read ?: 0) >= m.ts }
@@ -1106,6 +1147,18 @@ class ChatActivity : Activity() {
         if (mineNow != null) box.addView(Ui.row(this, "Remove my reaction", null).apply { isClickable = true; setOnClickListener { dlg.dismiss(); Chat.react(code, m.id, null) } })
         if (m.reactions.isNotEmpty()) box.addView(Ui.row(this, "Who reacted", m.reactions.size.toString() + (if (m.reactions.size == 1) " person" else " people")).apply { isClickable = true; setOnClickListener { dlg.dismiss(); whoReacted(code, m) } })
         if (receiptsFor != null) box.addView(Ui.row(this, "Message info", "Who has received and read it").apply { isClickable = true; setOnClickListener { dlg.dismiss(); showReceipts(m, receiptsFor) } })
+        if (m.uid == Chat.uid()) {
+            val plain = m.mt == null && m.img == null && m.meetLat == null
+            if (plain) box.addView(Ui.row(this, "Edit", "Change the text (shows \"edited\")").apply { isClickable = true; setOnClickListener { dlg.dismiss()
+                val f = Ui.field(this@ChatActivity, "Message", m.text).apply { setSingleLine(false); maxLines = 6; filters = arrayOf(android.text.InputFilter.LengthFilter(500)) }
+                Ui.ask(this@ChatActivity, "Edit message", null, "Save", content = f) {
+                    val t = f.text.toString().trim()
+                    if (t.isEmpty() || t == m.text) true else { Chat.editMsg(code, m.id, t) { err -> if (err != null) toast("Couldn't edit: $err") }; true }
+                } } })
+            box.addView(Ui.row(this, "Delete", "Removes it for everyone").apply { isClickable = true; setOnClickListener { dlg.dismiss()
+                Ui.confirm(this@ChatActivity, "Delete this message?", "It disappears for everyone in the chat.", "Delete", danger = true) {
+                    Chat.deleteMsg(code, m.id) { err -> if (err != null) toast("Couldn't delete: $err") } } } }.also { r -> (r.getChildAt(r.childCount - 1) as? TextView)?.setTextColor(Ui.DANGER) })
+        }
         box.addView(Ui.row(this, "Copy text", null).apply { isClickable = true; setOnClickListener {
             dlg.dismiss(); (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("message", m.text)); toast("Copied") } })
         dlg = Ui.sheet(this, "React", box); dlg.show()

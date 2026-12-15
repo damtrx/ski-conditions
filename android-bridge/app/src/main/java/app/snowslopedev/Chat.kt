@@ -27,10 +27,20 @@ import com.google.firebase.firestore.Query
 object Chat {
     data class Msg(val uid: String, val name: String, val text: String, val ts: Long, val pending: Boolean = false,
                    val meetLat: Double? = null, val meetLon: Double? = null, val id: String = "", val reactions: Map<String, String> = emptyMap(), val img: String? = null,
-                   val mt: String? = null, val media: String? = null, val gif: String? = null, val dur: Int = 0)
+                   val mt: String? = null, val media: String? = null, val gif: String? = null, val dur: Int = 0,
+                   val edited: Boolean = false, val wave: String = "")
     /** The reactions offered on messages (one per person per message; tap again to take it back). */
     val REACTIONS = listOf("🌲", "👍", "👎", "🪨", "💧", "😊", "😠")
     /** Set (or with null remove) my reaction on a message. */
+    /** Your own message: delete it for everyone, or change its text (marked "edited"). */
+    fun deleteMsg(c: String, msgId: String, done: (String?) -> Unit = {}) {
+        db().collection("groups").document(c).collection("messages").document(msgId).delete()
+            .addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
+    }
+    fun editMsg(c: String, msgId: String, text: String, done: (String?) -> Unit = {}) {
+        db().collection("groups").document(c).collection("messages").document(msgId).update(mapOf("text" to text.take(500), "ed" to true))
+            .addOnSuccessListener { done(null) }.addOnFailureListener { done(it.message) }
+    }
     fun react(c: String, msgId: String, emoji: String?, done: (String?) -> Unit = {}) {
         val u = uid() ?: return done("Not signed in")
         db().collection("groups").document(c).collection("messages").document(msgId)
@@ -671,7 +681,8 @@ object Chat {
                     Msg(d.getString("uid") ?: return@mapNotNull null, d.getString("name") ?: "?", d.getString("text") ?: "",
                         d.getLong("ts") ?: 0, d.metadata.hasPendingWrites(), (mt?.get("lat") as? Number)?.toDouble(), (mt?.get("lon") as? Number)?.toDouble(),
                         d.id, (d.get("r") as? Map<*, *>)?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }?.toMap() ?: emptyMap(), d.getString("img"),
-                        d.getString("mt"), d.getString("media"), d.getString("gif"), (d.getLong("dur") ?: 0L).toInt())
+                        d.getString("mt"), d.getString("media"), d.getString("gif"), (d.getLong("dur") ?: 0L).toInt(),
+                        d.getBoolean("ed") == true, d.getString("wave") ?: "")
                 }.reversed()
                 if (!s.metadata.isFromCache) markGot(ctx, c, list.filter { it.uid != uid() }.maxOfOrNull { it.ts } ?: 0)
                 onMsgs(list)
