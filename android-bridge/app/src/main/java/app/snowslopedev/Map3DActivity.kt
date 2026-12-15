@@ -290,7 +290,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             // the run / lift picked on the 2D map: yellow glow underneath
             style.addLayer(lineLayer("sel", "ski") {
                 filter(Expression.eq(Expression.get("sel"), Expression.literal(true)))
-                lineColor(Color.rgb(255, 214, 0)); lineWidth(14.0); lineOpacity(0.8); lineBlur(2.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
+                lineColor(Color.rgb(255, 214, 0)); lineWidth(11.0); lineOpacity(0.6); lineBlur(1.5); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
             })
             style.addLayer(lineLayer("lifts", "ski") {
                 filter(Expression.eq(Expression.get("lift"), Expression.literal(true)))

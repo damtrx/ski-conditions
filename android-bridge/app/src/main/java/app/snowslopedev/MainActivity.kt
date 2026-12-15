@@ -570,6 +570,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.48 · Lifts/runs lists highlight like search; highlight drawn under the slope",
         "0.4.47 · Your route shows on the 3D map too",
         "0.4.46 · The run or lift you pick (search or tap) is highlighted on the 2D and 3D maps",
         "0.4.45 · One button style everywhere (icon + text); no caption on photos, videos and GIFs",
@@ -1954,6 +1955,7 @@ class MainActivity : Activity() {
         val now = casings + lines
         if (now == attachedPistes) return
         map.overlays.removeAll(attachedPistes.toSet()); map.overlays.addAll(0, now); attachedPistes = now
+        if (hlLines.isNotEmpty()) { map.overlays.removeAll(hlLines.toSet()); map.overlays.addAll(0, hlLines) }   // highlight stays under the pistes
         map.invalidate()
     }
 
@@ -2130,7 +2132,8 @@ class MainActivity : Activity() {
             // difficulty colour bar for slopes
             if (!lifts) row.addView(View(this).apply { background = Ui.shape(this@MainActivity, colour(e), 3) }, 1, LinearLayout.LayoutParams(px(6), px(36)).apply { marginEnd = px(12) })
             (row.getChildAt(row.childCount - 1) as? TextView)?.setTextColor(col)
-            row.isClickable = true; row.setOnClickListener { dlg.dismiss(); setTarget(e) }
+            // same as search: show it on the map (highlighted) with its card
+            row.isClickable = true; row.setOnClickListener { dlg.dismiss(); val k = e.lat.size / 2; focusOn(e.lat[k], e.lon[k]); liftTapped(e) }
             row.tag = (name + " " + sub).lowercase()
             list.addView(row)
         }
@@ -2221,11 +2224,11 @@ class MainActivity : Activity() {
         selectedIds = group.map { it.id }.toSet()
         for (g in group) hlLines += Polyline(map).apply {
             setPoints(g.lat.indices.map { GeoPoint(g.lat[it], g.lon[it]) })
-            outlinePaint.color = Color.argb(190, 255, 214, 0); outlinePaint.strokeWidth = 16 * dp
+            outlinePaint.color = Color.argb(150, 255, 214, 0); outlinePaint.strokeWidth = 12 * dp
             outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND; outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
             infoWindow = null; setOnClickListener { _, _, _ -> false }
         }
-        if (hlLines.isNotEmpty()) map.overlays.addAll(1.coerceAtMost(map.overlays.size), hlLines)
+        if (hlLines.isNotEmpty()) map.overlays.addAll(0, hlLines)   // index 0 = under the pistes and lifts
         map.invalidate()
     }
 
