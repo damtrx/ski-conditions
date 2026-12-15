@@ -1,12 +1,13 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // chat GIFs and videos: signed-in users; GIF <= 15 MB, video <= 50 MB
+    // chat GIFs, videos and voice messages: signed-in users; GIF <= 15 MB, video <= 50 MB
     match /chat/{code}/{file} {
       allow read: if request.auth != null;
       allow create: if request.auth != null
                     && ((request.resource.contentType == 'image/gif' && request.resource.size <= 15 * 1024 * 1024)
-                        || (request.resource.contentType.matches('video/.*') && request.resource.size <= 50 * 1024 * 1024));
+                        || (request.resource.contentType.matches('video/.*') && request.resource.size <= 50 * 1024 * 1024)
+                        || (request.resource.contentType.matches('audio/.*') && request.resource.size <= 10 * 1024 * 1024));
     }
   }
 }

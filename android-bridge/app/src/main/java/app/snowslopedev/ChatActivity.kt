@@ -95,7 +95,7 @@ class ChatActivity : Activity() {
     }
 
     override fun onResume() { super.onResume(); Avatars.attach(this); Avatars.watchGroups(this, Chat.codes(this)); visible = true; openCode?.let { Chat.markSeen(this, it) }; drawMsgs?.invoke(); Chat.showShareTips(this) }
-    override fun onPause() { visible = false; openCode?.let { Chat.markSeen(this, it) }; super.onPause() }
+    override fun onPause() { stopPlay(); visible = false; openCode?.let { Chat.markSeen(this, it) }; super.onPause() }
     override fun onDestroy() { regs.forEach { it.remove() }; dmReg?.remove(); super.onDestroy() }
 
     private fun render() {
@@ -277,6 +277,82 @@ class ChatActivity : Activity() {
         }.start()
     }
     private fun mediaError(err: String) { android.util.Log.w("ChatMedia", err); toast("Not sent: $err") }
+
+    // ---- voice messages ----
+    private var recorder: android.media.MediaRecorder? = null
+    private var recFile: java.io.File? = null
+    private var recStart = 0L
+    private val recTick = object : Runnable { override fun run() {
+        recInput?.let { val s = (System.currentTimeMillis() - recStart) / 1000; it.hint = "🔴 %d:%02d   ‹ slide left to cancel".format(s / 60, s % 60) }
+        if (recorder != null) recInput?.postDelayed(this, 500)
+    } }
+    private var recInput: android.widget.EditText? = null
+    private fun startVoice(input: android.widget.EditText) {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 9); return }
+        if (recorder != null) return
+        val f = java.io.File(cacheDir, "voice_${System.currentTimeMillis()}.m4a")
+        try {
+            recorder = (if (android.os.Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(this) else @Suppress("DEPRECATION") android.media.MediaRecorder()).apply {
+                setAudioSource(android.media.MediaRecorder.AudioSource.MIC); setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC); setAudioEncodingBitRate(48_000); setAudioSamplingRate(44_100); setAudioChannels(1)
+                setMaxDuration(5 * 60_000); setOutputFile(f.path); prepare(); start()
+            }
+            recFile = f; recStart = System.currentTimeMillis(); recInput = input
+            input.setTextColor(Ui.DANGER); recTick.run()
+            (getSystemService(VIBRATOR_SERVICE) as? android.os.Vibrator)?.vibrate(30)
+        } catch (e: Exception) { recorder?.release(); recorder = null; toast("Can't record: ${e.message}") }
+    }
+    private fun stopVoice(input: android.widget.EditText, code: String, cancel: Boolean) {
+        val r = recorder ?: return
+        recorder = null; input.hint = "Message"; recInput = null
+        val ms = System.currentTimeMillis() - recStart
+        try { r.stop() } catch (e: Exception) {}
+        r.release()
+        val f = recFile ?: return
+        if (cancel || ms < 1000) { f.delete(); toast(if (cancel) "Voice message cancelled" else "Hold the mic to record"); return }
+        showUp("voice message", -1)
+        Chat.sendMedia(this, code, "audio", { f.inputStream() }, f.length(), "audio/mp4", null, { p -> runOnUiThread { showUp("voice message", p) } },
+            { err -> runOnUiThread { if (err != null) mediaError(err); f.delete(); if (!sendingNow) upBar.visibility = View.GONE } }, mapOf("dur" to (ms / 1000).toInt()))
+    }
+    // playback: one at a time
+    private var player: android.media.MediaPlayer? = null
+    private var playingUrl: String? = null
+    private var playBtn: android.widget.ImageView? = null
+    private var playBar: com.google.android.material.progressindicator.LinearProgressIndicator? = null
+    private val playTick = object : Runnable { override fun run() {
+        val p = player ?: return
+        try { if (p.duration > 0) playBar?.setProgressCompat(100 * p.currentPosition / p.duration, false) } catch (e: Exception) {}
+        playBar?.postDelayed(this, 200)
+    } }
+    private fun stopPlay() {
+        player?.release(); player = null; playingUrl = null
+        playBtn?.setImageResource(R.drawable.ic_play); playBar?.setProgressCompat(0, false); playBtn = null; playBar = null
+    }
+    private fun voiceView(m: Chat.Msg, mine: Boolean): View {
+        val fg = if (mine) Ui.ON_PRIMARY_C else Ui.ON
+        val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply { max = 100; trackCornerRadius = px(2)
+            setIndicatorColor(fg); trackColor = Color.argb(60, Color.red(fg), Color.green(fg), Color.blue(fg)) }
+        val btn = Ui.icon(this, R.drawable.ic_play, fg).apply { setPadding(px(6), px(6), px(6), px(6)) }
+        btn.setOnClickListener {
+            val url = m.media ?: run { toast("Still uploading"); return@setOnClickListener }
+            if (playingUrl == url) { player?.let { if (it.isPlaying) { it.pause(); btn.setImageResource(R.drawable.ic_play) } else { it.start(); btn.setImageResource(R.drawable.ic_pause) } }; return@setOnClickListener }
+            stopPlay()
+            playingUrl = url; playBtn = btn; playBar = bar; btn.setImageResource(R.drawable.ic_pause)
+            player = android.media.MediaPlayer().apply {
+                setAudioAttributes(android.media.AudioAttributes.Builder().setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())
+                setDataSource(url); setOnPreparedListener { it.start(); playTick.run() }
+                setOnCompletionListener { stopPlay() }; setOnErrorListener { _, _, _ -> toast("Can't play this voice message"); stopPlay(); true }
+                prepareAsync()
+            }
+        }
+        return LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(2), 0, px(2))
+            addView(btn, LinearLayout.LayoutParams(px(36), px(36)))
+            addView(bar, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(6), 0, px(8), 0) })
+            addView(Ui.text(this@ChatActivity, 12f, fg).apply { text = "%d:%02d".format(m.dur / 60, m.dur % 60) })
+        }
+    }
 
     // ---- GIFs and videos in the bubbles ----
     private val mediaCache = android.util.LruCache<String, ByteArray>(8)
@@ -810,10 +886,29 @@ class ChatActivity : Activity() {
             val t = input.text.toString().trim()
             if (t.isNotEmpty()) Chat.needName(this, "Set your name before your first message.") { input.setText(""); Chat.send(this, code, t) { err -> if (err != null) toast("Not sent: $err") } }
         }
-        val send = Ui.icon(this, R.drawable.ic_arrow_up, Ui.PRIMARY).apply {
+        // send arrow when there is text; mic (hold to record a voice message, slide left to cancel) when empty
+        val send = Ui.icon(this, R.drawable.ic_mic, Ui.PRIMARY).apply {
             setPadding(px(9), px(9), px(9), px(9))
             background = Ui.pressable(this@ChatActivity, Ui.SURFACE_HI, 20)
-            isClickable = true; setOnClickListener { sendNow() }
+            isClickable = true; setOnClickListener { if (input.text.isNotBlank()) sendNow() }
+        }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) { send.setImageResource(if (e.isNullOrBlank()) R.drawable.ic_mic else R.drawable.ic_arrow_up) }
+            override fun beforeTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        var downX = 0f
+        send.setOnTouchListener { v, e ->
+            if (input.text.isNotBlank()) return@setOnTouchListener false
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { downX = e.rawX; v.parent.requestDisallowInterceptTouchEvent(true)
+                    if (!Chat.hasName(this)) { Chat.needName(this, "Set your name before your first message.") {}; return@setOnTouchListener true }
+                    startVoice(input) }
+                android.view.MotionEvent.ACTION_MOVE -> if (downX - e.rawX > px(90)) stopVoice(input, code, cancel = true)
+                android.view.MotionEvent.ACTION_UP -> stopVoice(input, code, cancel = false)
+                android.view.MotionEvent.ACTION_CANCEL -> stopVoice(input, code, cancel = true)
+            }
+            true
         }
         val peerName = Chat.cachedName(this, code)
         val bottom: View = when {
@@ -907,7 +1002,7 @@ class ChatActivity : Activity() {
                     setPadding(px(12), px(8), px(12), px(6))
                     if (!mine && !grouped) addView(Ui.text(this@ChatActivity, 12f, Ui.PRIMARY, 600).apply { text = Chat.nameCache[m.uid] ?: m.name; setPadding(0, 0, 0, px(3)) })
                     // photos / videos / GIFs: no "📷 Photo" caption above the picture
-                    val label = (m.img != null || m.mt != null) && m.text in listOf("📷 Photo", "🎬 Video", "🎞 GIF")
+                    val label = (m.img != null || m.mt != null) && m.text in listOf("📷 Photo", "🎬 Video", "🎞 GIF", "🎤 Voice message")
                     if (!label) addView(Ui.text(this@ChatActivity, 15f, if (mine) Ui.ON_PRIMARY_C else Ui.ON).apply { text = m.text; setLineSpacing(0f, 1.15f)
                         // links open in the default browser
                         if (android.text.util.Linkify.addLinks(this, android.text.util.Linkify.WEB_URLS)) {
@@ -916,7 +1011,8 @@ class ChatActivity : Activity() {
                         }
                     })
                     LinkPreview.firstUrl(m.text)?.let { url -> addView(linkCard(url, mine)) }
-                    if (m.mt == "video") addView(videoView(m), LinearLayout.LayoutParams(px(220), px(220)).apply { topMargin = px(4) })
+                    if (m.mt == "audio") addView(voiceView(m, mine), LinearLayout.LayoutParams(px(230), WRAP_CONTENT))
+                    else if (m.mt == "video") addView(videoView(m), LinearLayout.LayoutParams(px(220), px(220)).apply { topMargin = px(4) })
                     else if (m.mt == "gif") addView(gifView(m), LinearLayout.LayoutParams(px(220), px(220)).apply { topMargin = px(4) })
                     else m.img?.let { b64 -> photoView(b64)?.let { v -> addView(v, LinearLayout.LayoutParams(px(220), px(220)).apply { topMargin = px(4) }) } }
                     if (m.meetLat != null && m.meetLon != null) {   // meeting point: tap for the route

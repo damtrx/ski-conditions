@@ -571,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.56 · Chat: voice messages (hold the mic, slide left to cancel)",
         "0.4.55 · Compact 5-day weather under the conditions (tap = that day in Weather); dark navigation buttons in day mode",
         "0.4.54 · Removed the extra 🔍 on the resort card (search is in the lifts / runs lists)",
         "0.4.53 · Friends: Hide all / Show all next to Find friends",
