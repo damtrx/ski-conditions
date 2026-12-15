@@ -158,13 +158,14 @@ object Ui {
         background = shape(c, FRIEND, 10); visibility = View.GONE
     }
 
-    /** Draw behind the status and navigation bars (edge to edge, as Android 15 requires), light icons on dark. */
+    /** Draw behind the status and navigation bars (edge to edge, as Android 15 requires): dark bar icons in day mode, light at night
+     *  (3-button bars and the gesture handle both follow it). */
     fun edgeToEdge(a: android.app.Activity) {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(a.window, false)
         a.window.statusBarColor = Color.TRANSPARENT; a.window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= 29) a.window.isNavigationBarContrastEnforced = false
         androidx.core.view.WindowInsetsControllerCompat(a.window, a.window.decorView).apply {
-            isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
+            isAppearanceLightStatusBars = day; isAppearanceLightNavigationBars = day
         }
     }
     /**
@@ -242,6 +243,7 @@ object Ui {
         }
         val h = (a.resources.displayMetrics.heightPixels * 0.85).toInt()
         d.setContentView(box, android.view.ViewGroup.LayoutParams(-1, if (tall) h else -2))
+        d.setOnShowListener { d.window?.let { w -> androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightNavigationBars = day } }
         d.behavior.apply { skipCollapsed = true; state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED; if (!tall) maxHeight = h }
         return d
     }

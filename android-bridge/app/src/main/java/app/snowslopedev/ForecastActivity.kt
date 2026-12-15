@@ -238,7 +238,10 @@ class ForecastActivity : Activity() {
             isBaselineAligned = false
             addView(labels, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(android.widget.HorizontalScrollView(this@ForecastActivity).apply { isHorizontalScrollBarEnabled = false
-                addView(grid, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) },
+                addView(grid, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                // opened from a day on the main screen: start at that day
+                val di = days.indexOfFirst { it.date == intent.getStringExtra("day") }
+                if (di > 0) post { scrollTo(di * (colW * 3 + gap), 0) } },
                 LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
     }

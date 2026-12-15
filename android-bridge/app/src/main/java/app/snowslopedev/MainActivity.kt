@@ -372,7 +372,7 @@ class MainActivity : Activity() {
             addView(linkRow); addView(logPanel); addView(grid)
             // 14 days, swipe sideways for more
             addView(android.widget.HorizontalScrollView(this@MainActivity).apply {
-                isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(fcRow)
+                isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; isFillViewport = true; addView(fcRow)
             })
             addView(hint)
             // the resort's own website (from OpenStreetMap) or a web search for it
@@ -571,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.55 · Compact 5-day weather under the conditions (tap = that day in Weather); dark navigation buttons in day mode",
         "0.4.54 · Removed the extra 🔍 on the resort card (search is in the lifts / runs lists)",
         "0.4.53 · Friends: Hide all / Show all next to Find friends",
         "0.4.52 · Friends: distance slider for who shows on the map (default 40 km … any)",
@@ -1727,44 +1728,36 @@ class MainActivity : Activity() {
         if (f.isNullOrEmpty()) { fcRow.visibility = View.GONE; return }
         fcRow.visibility = View.VISIBLE
         val names = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-        f.forEachIndexed { i, d ->
+        // compact: the next 5 days, filling the width; tap = that day in Weather
+        f.take(5).forEachIndexed { i, d ->
             val ld = try { java.time.LocalDate.parse(d.date) } catch (e: Exception) { null }
-            val day = if (i == 0) "Today" else ld?.let { names[it.dayOfWeek.value - 1] } ?: d.date.takeLast(5)
-            val date = ld?.let { "${it.dayOfMonth}.${it.monthValue.toString().padStart(2, '0')}" } ?: ""
+            val day = if (i == 0) "Today" else ld?.let { names[it.dayOfWeek.value - 1] + " " + it.dayOfMonth } ?: d.date.takeLast(5)
             val weekend = ld != null && ld.dayOfWeek.value >= 6
             val snow = d.snowCm?.takeIf { it >= 0.5 }
             fcRow.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                background = round(if (i == 0) Ui.PRIMARY_C else TILE, 18f)
-                setPadding(px(4), px(8), px(4), px(8))
-                addView(Ui.text(this@MainActivity, 11f, if (i == 0) ACCENT else if (weekend) Ui.ON else MUTED, 600).apply { text = day.uppercase(); letterSpacing = 0.06f })
-                addView(Ui.text(this@MainActivity, 15f, Ui.ON, 600).apply { text = date; setPadding(0, px(2), 0, 0) })
-                addView(text(18f, Ui.ON).apply { text = Forecast.icon(d.code) })
-                addView(text(12f, Ui.ON, bold = true).apply { text = d.tMax?.let { "%.0f°".format(it) } ?: "–" })
-                addView(text(11f, MUTED).apply { text = d.tMin?.let { "%.0f°".format(it) } ?: "" })
-                addView(text(11f, if (snow != null) Color.rgb(125, 211, 252) else MUTED).apply {
-                    text = snow?.let { "❄ %.0f".format(it) } ?: "–" })
+                background = round(if (i == 0) Ui.PRIMARY_C else TILE, 14f)
+                setPadding(px(2), px(6), px(2), px(6))
+                addView(Ui.text(this@MainActivity, 11f, if (i == 0) ACCENT else if (weekend) Ui.ON else MUTED, 600).apply { text = day; maxLines = 1 })
+                addView(text(17f, Ui.ON).apply { text = Forecast.icon(d.code) })
+                addView(text(12f, Ui.ON, bold = true).apply { text = (d.tMax?.let { "%.0f°".format(it) } ?: "–") + (d.tMin?.let { " / %.0f°".format(it) } ?: "") })
+                if (snow != null) addView(text(11f, Color.rgb(125, 211, 252)).apply { text = "❄ %.0f cm".format(snow) })
                 isClickable = true
-                setOnClickListener { openForecast() }
-                setOnLongClickListener {
-                    toast("$day at the top: ${d.tMin?.let { "%.0f".format(it) } ?: "?"}…${d.tMax?.let { "%.0f".format(it) } ?: "?"} °C" +
-                        (d.windKmh?.let { ", wind up to ${it.toInt()} km/h" } ?: "") + (snow?.let { ", %.0f cm new snow".format(it) } ?: ""))
-                    true
-                }
-            }, LinearLayout.LayoutParams(px(62), WRAP_CONTENT).apply { setMargins(px(3), px(3), px(3), px(3)) })
+                setOnClickListener { openForecast(day = d.date) }
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
         }
     }
 
-    private fun openForecast(graphs: Boolean = false) {
+    private fun openForecast(graphs: Boolean = false, day: String? = null) {
         val m = resort ?: run { toast("Pick a resort first"); return }
         val known = cond?.info?.takeIf { it.resort == m.resort && it.topEle != null }
-        if (known == null) { io.execute { val i = infoFromMap(m); main.post { startForecast(m, i, graphs) } }; return }
-        startForecast(m, known, graphs)
+        if (known == null) { io.execute { val i = infoFromMap(m); main.post { startForecast(m, i, graphs, day) } }; return }
+        startForecast(m, known, graphs, day)
     }
 
-    private fun startForecast(m: ResortMap, i: ResortInfo, graphs: Boolean = false) {
+    private fun startForecast(m: ResortMap, i: ResortInfo, graphs: Boolean = false, day: String? = null) {
         startActivity(Intent(this, if (graphs) GraphsActivity::class.java else ForecastActivity::class.java).apply {
-            putExtra("name", m.resort.name)
+            putExtra("name", m.resort.name); day?.let { putExtra("day", it) }
             putExtra("topLat", i.topLat); putExtra("topLon", i.topLon); putExtra("baseLat", i.baseLat); putExtra("baseLon", i.baseLon)
             i.topEle?.let { putExtra("topEle", it) }; i.baseEle?.let { putExtra("baseEle", it) }
         })
