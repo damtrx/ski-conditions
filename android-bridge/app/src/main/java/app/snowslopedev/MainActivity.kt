@@ -571,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.60 · Chat: steady recording bar; hold a photo, video or voice message to edit / delete / react",
         "0.4.59 · Chat: hold your message to edit or delete it; voice messages with a waveform",
         "0.4.58 · Fix: voice messages failed to start recording",
         "0.4.57 · Bottom bar: Weather first, Pin where Weather was; demo days removed from My snow day",

@@ -283,13 +283,25 @@ class ChatActivity : Activity() {
     private var recFile: java.io.File? = null
     private var recStart = 0L
     private val recAmps = ArrayList<Int>()
+    // recording bar shown in place of the message box: ● 0:05 ……… ‹ Slide to cancel (moves with your finger)
+    private val recDot by lazy { View(this).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Ui.DANGER) } } }
+    private val recTime by lazy { Ui.text(this, 16f, Ui.ON, 600).apply { text = "0:00"; minWidth = px(48) } }
+    private val recCancel by lazy { Ui.text(this, 14f, Ui.MUTED).apply { text = "‹  Slide to cancel" } }
+    private val recBar by lazy { LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE; setPadding(px(16), 0, px(12), 0)
+        background = Ui.shape(this@ChatActivity, Ui.SURFACE_HI, 24); minimumHeight = px(48)
+        addView(recDot, LinearLayout.LayoutParams(px(10), px(10)).apply { marginEnd = px(10) })
+        addView(recTime)
+        addView(View(this@ChatActivity), LinearLayout.LayoutParams(0, 1, 1f))
+        addView(recCancel)
+    } }
     private val recTick = object : Runnable { override fun run() {
         val r = recorder ?: return
         try { recAmps += r.maxAmplitude } catch (e: Exception) {}
-        recInput?.let { val s = (System.currentTimeMillis() - recStart) / 1000
-            val lvl = (recAmps.lastOrNull() ?: 0) * 8 / 32768
-            it.hint = "● %d:%02d  ".format(s / 60, s % 60) + "▮".repeat(1 + lvl.coerceIn(0, 7)) + "    ‹ slide to cancel" }
-        recInput?.postDelayed(this, 100)
+        val sec = (System.currentTimeMillis() - recStart) / 1000
+        recTime.text = "%d:%02d".format(sec / 60, sec % 60)
+        recDot.alpha = if ((System.currentTimeMillis() - recStart) / 500 % 2 == 0L) 1f else 0.25f   // gentle blink
+        recBar.postDelayed(this, 100)
     } }
     /** 40 bars, 0-9, from the loudness while recording. */
     private fun waveString(): String {
@@ -311,13 +323,13 @@ class ChatActivity : Activity() {
                 setMaxDuration(5 * 60_000); setOutputFile(f.path); prepare(); start()
             }
             recFile = f; recStart = System.currentTimeMillis(); recInput = input; recAmps.clear()
-            input.setHintTextColor(Ui.DANGER); recTick.run()
+            input.visibility = View.GONE; recBar.visibility = View.VISIBLE; recCancel.translationX = 0f; recTick.run()
             input.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)   // no permission needed
         } catch (e: Exception) { recorder?.release(); recorder = null; toast("Can't record: ${e.message}") }
     }
     private fun stopVoice(input: android.widget.EditText, code: String, cancel: Boolean) {
         val r = recorder ?: return
-        recorder = null; input.hint = "Message"; input.setHintTextColor(Ui.MUTED); recInput = null
+        recorder = null; recInput = null; recBar.visibility = View.GONE; input.visibility = View.VISIBLE
         val wave = waveString()
         val ms = System.currentTimeMillis() - recStart
         try { r.stop() } catch (e: Exception) {}
@@ -383,10 +395,9 @@ class ChatActivity : Activity() {
             }
         }
         // tap the waveform to jump
-        bar.setOnTouchListener { v, e ->
-            if (e.action == android.view.MotionEvent.ACTION_UP) player?.takeIf { playingUrl == m.media && it.duration > 0 }?.let { it.seekTo((it.duration * (e.x / v.width)).toInt()) }
-            true
-        }
+        var touchX = 0f
+        bar.setOnTouchListener { _, e -> if (e.action == android.view.MotionEvent.ACTION_DOWN) touchX = e.x; false }
+        bar.setOnClickListener { v -> player?.takeIf { playingUrl == m.media && it.duration > 0 }?.let { it.seekTo((it.duration * (touchX / v.width)).toInt()) } }
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(4), 0, px(2))
             addView(btn, LinearLayout.LayoutParams(px(40), px(40)))
@@ -945,7 +956,8 @@ class ChatActivity : Activity() {
                 android.view.MotionEvent.ACTION_DOWN -> { downX = e.rawX; v.parent.requestDisallowInterceptTouchEvent(true)
                     if (!Chat.hasName(this)) { Chat.needName(this, "Set your name before your first message.") {}; return@setOnTouchListener true }
                     startVoice(input) }
-                android.view.MotionEvent.ACTION_MOVE -> if (downX - e.rawX > px(90)) stopVoice(input, code, cancel = true)
+                android.view.MotionEvent.ACTION_MOVE -> { recCancel.translationX = -(downX - e.rawX).coerceIn(0f, px(90).toFloat())
+                    if (downX - e.rawX > px(90)) stopVoice(input, code, cancel = true) }
                 android.view.MotionEvent.ACTION_UP -> stopVoice(input, code, cancel = false)
                 android.view.MotionEvent.ACTION_CANCEL -> stopVoice(input, code, cancel = true)
             }
@@ -991,6 +1003,8 @@ class ChatActivity : Activity() {
                             GifPicker.show(this@ChatActivity) { url -> Chat.sendGifUrl(this@ChatActivity, code, url) { err -> if (err != null) toast("Not sent: $err") } } } }
                     }, LinearLayout.LayoutParams(px(40), px(30)).apply { gravity = Gravity.CENTER_VERTICAL; setMargins(px(2), 0, px(8), 0) })
                     addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
+                    (recBar.parent as? android.view.ViewGroup)?.removeView(recBar)
+                    addView(recBar, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(8) })
                     addView(send, LinearLayout.LayoutParams(px(40), px(40)).apply { gravity = Gravity.BOTTOM; bottomMargin = px(4) })
                 })
             }
@@ -1056,6 +1070,11 @@ class ChatActivity : Activity() {
                     else if (m.mt == "video") addView(videoView(m), LinearLayout.LayoutParams(px(220), px(220)).apply { topMargin = px(4) })
                     else if (m.mt == "gif") addView(gifView(m), LinearLayout.LayoutParams(px(220), px(220)).apply { topMargin = px(4) })
                     else m.img?.let { b64 -> photoView(b64)?.let { v -> addView(v, LinearLayout.LayoutParams(px(220), px(220)).apply { topMargin = px(4) }) } }
+                    // holding the photo / video / GIF / voice message works like holding the bubble (react, edit, delete)
+                    val host = this
+                    fun forward(v: View) { if (v is TextView) return; v.setOnLongClickListener { host.performLongClick(); true }
+                        if (v is android.view.ViewGroup) for (k in 0 until v.childCount) forward(v.getChildAt(k)) }
+                    for (k in 0 until childCount) forward(getChildAt(k))
                     if (m.meetLat != null && m.meetLon != null) {   // meeting point: tap for the route
                         isClickable = true; foreground = Ui.pressable(this@ChatActivity, Color.TRANSPARENT, 18)
                         setOnClickListener {
