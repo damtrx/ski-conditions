@@ -571,6 +571,7 @@ class MainActivity : Activity() {
     }
     /** Latest updates, newest first (keep it short; update with each release). */
     private val WHATS_NEW = listOf(
+        "0.4.61 · Lifts / slopes lists: no explanation text, straight to the list",
         "0.4.60 · Chat: steady recording bar; hold a photo, video or voice message to edit / delete / react",
         "0.4.59 · Chat: hold your message to edit or delete it; voice messages with a waveform",
         "0.4.58 · Fix: voice messages failed to start recording",
@@ -2147,7 +2148,6 @@ class MainActivity : Activity() {
                 if (st.contains(-1)) " Which slopes isn't published, so those show grey." else ""
             else -> "No open/closed report for this resort today. Grey = not known."
         }
-        list.addView(Ui.text(this, 13f, MUTED).apply { text = head; setPadding(px(24), 0, px(24), px(10)); setLineSpacing(0f, 1.2f) })
         lateinit var dlg: android.app.Dialog
         for (i in order) {
             val (e, len) = els[i]; val s = st[i]
