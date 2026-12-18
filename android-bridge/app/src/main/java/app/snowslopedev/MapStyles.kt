@@ -49,17 +49,38 @@ object MapStyles {
     }
 
     /** Apply the chosen style; OSM tiles get the style's colour filter, Mapbox keeps its own colours. */
+    /** Set when Mapbox refused a test tile (limit reached, token blocked): OpenStreetMap for the rest of this session. */
+    @Volatile private var refused = false
+    @Volatile var lastCheck = "not checked"
     fun apply(c: Context, map: MapView) {
         val s = current(c); val t = token(c)
-        if (s.mapbox != null && t != null) {
+        if (s.mapbox != null && t != null && !refused) {
             map.setTileSource(Mapbox(s.mapbox, t))
             map.overlayManager.tilesOverlay.setColorFilter(null)
+            probe(c.applicationContext, map, s.mapbox, t)
         } else {
             map.setTileSource(TileSourceFactory.MAPNIK)
             map.overlayManager.tilesOverlay.setColorFilter(filter(s.filter))
         }
         map.invalidate()
     }
+    /** One test tile, so a grey grid gets a reason: HTTP 401/403 = token refused, 429 = too many requests / free limit used up. */
+    private fun probe(c: Context, map: MapView, style: String, token: String) = Thread {
+        val code = try {
+            val u = java.net.URL("https://api.mapbox.com/styles/v1/$style/tiles/512/10/580/380@2x?access_token=$token")
+            (u.openConnection() as java.net.HttpURLConnection).run { connectTimeout = 8000; readTimeout = 8000; val r = responseCode; disconnect(); r }
+        } catch (e: Exception) { -1 }
+        val why = when (code) { 200 -> "OK"; -1 -> "no connection"; 401, 403 -> "token refused"; 402 -> "billing needed"; 429 -> "rate or free limit reached"; else -> "error" }
+        lastCheck = "Mapbox tiles: HTTP $code ($why)"
+        if (code in setOf(401, 402, 403, 429)) {
+            refused = true
+            map.post {
+                apply(c, map)
+                android.widget.Toast.makeText(c, "Mapbox map not available ($why, HTTP $code). Showing OpenStreetMap instead.", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }.start()
+
     private fun filter(kind: String?): android.graphics.ColorFilter? {
         val m = android.graphics.ColorMatrix()
         when (kind) {

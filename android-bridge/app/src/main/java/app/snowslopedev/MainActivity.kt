@@ -210,6 +210,7 @@ class MainActivity : Activity() {
             tileDownloadMaxQueueSize = 200.toShort(); tileFileSystemMaxQueueSize = 200.toShort()
             cacheMapTileCount = 60.toShort()
             tileFileSystemCacheMaxBytes = 600L * 1024 * 1024; tileFileSystemCacheTrimBytes = 500L * 1024 * 1024
+            expirationOverrideDuration = 30L * 86_400_000L   // keep downloaded tiles a month: far fewer Mapbox requests
         }
         dp = resources.displayMetrics.density
         Ui.edgeToEdge(this)
@@ -635,6 +636,7 @@ class MainActivity : Activity() {
                 "Version" to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 "Android" to "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
                 "Phone" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+                "Map tiles" to MapStyles.lastCheck,
                 "Counting since" to df.format(java.util.Date(Geek.since(this))) + " (%.1f h)".format(hrs),
                 "App starts" to "${g("starts")}",
                 "Crashes" to "${g("crashes")}" + (g("last_crash").takeIf { it > 0 }?.let { " · last " + df.format(java.util.Date(it)) } ?: ""),
@@ -691,6 +693,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.76 · Map tiles kept for a month (fewer downloads); if Mapbox refuses tiles the map switches to OpenStreetMap and says why",
         "0.4.75 · Route card: small arrow (navigate) and ✕ (cancel) buttons, 3 steps shown; while navigating it stays folded, ▴ opens it",
         "0.4.74 · Simpler route: one compact card (where to, next step, Navigate, Cancel; tap for all steps, ▾ folds it); hidden while navigating; no route lines in the top card",
         "0.4.73 · Route drawn in violet with a glow, so it stands out from blue runs (2D and 3D)",
