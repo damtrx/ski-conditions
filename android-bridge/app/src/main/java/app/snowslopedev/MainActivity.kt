@@ -320,7 +320,7 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(this@MainActivity, MapLibreActivity::class.java)) }
                 layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply { setMargins(0, px(5), 0, px(5)) }
             })
-            addView(fab(R.drawable.ic_layers) { if (wx.layer == null) setWxLayer(WeatherLayer.Layer.WIND) else setWxLayer(null) })
+            addView(fab(R.drawable.ic_layers) { layersSheet() })
             addView(fab(R.drawable.ic_my_location) { here?.let { focusOn(it.latitude, it.longitude) } ?: toast("Waiting for GPS") })
             syncBtn = Ui.text(this@MainActivity, 12f, Ui.ON, 700).apply {
                 gravity = Gravity.CENTER; setLineSpacing(0f, 0.9f)
@@ -773,6 +773,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.87 · Layers button: map colours, weather on the map, show or hide friends and run names",
         "0.4.86 · 3D map: tapping a run or lift shows a small card, so you can still move, turn and zoom the map",
         "0.4.85 · 3D map: the run or lift you tap glows yellow",
         "0.4.84 · Offline maps: retries busy map servers, Update gets only missing pieces",
@@ -2112,6 +2113,32 @@ class MainActivity : Activity() {
 
     private val previewCache = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
     /** Map colours: a grid of preview cards; tap one to switch at once. */
+    /** Layers button: map colours, weather on the map, and what's shown (friends, run and lift names). */
+    private fun layersSheet() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
+        lateinit var dlg: android.app.Dialog
+        fun head(t: String) = box.addView(Ui.text(this, 13f, MUTED, 600).apply { text = t; letterSpacing = 0.08f; setPadding(px(24), px(14), px(24), px(4)) })
+        box.addView(actionRow(R.drawable.ic_layers, "Map colours", "${MapStyles.chosen(this).title} · ${MapStyles.provider(MapStyles.chosen(this))}") { dlg.dismiss(); pickMapStyle() })
+        head("WEATHER ON THE MAP")
+        for (l in listOf<WeatherLayer.Layer?>(null) + WeatherLayer.Layer.values()) box.addView(Ui.row(this, l?.title ?: "Off", null, selected = wx.layer == l).apply {
+            minimumHeight = px(48); isClickable = true; setOnClickListener { dlg.dismiss(); setWxLayer(l) }
+        })
+        head("SHOW ON THE MAP")
+        fun toggle(title: String, sub: String?, on: Boolean, f: (Boolean) -> Unit) {
+            val sw = Ui.switch(this, on).apply { isClickable = false; isFocusable = false }
+            box.addView((Ui.row(this, title, sub).apply {
+                isClickable = true; setOnClickListener { sw.isChecked = !sw.isChecked; f(sw.isChecked) }
+            } as LinearLayout).apply { addView(sw) })
+        }
+        toggle("Friends", "People from your visible chats", !Chat.friendsHidden(this)) { on ->
+            Chat.setFriendsHidden(this, !on); arrows.friends = Chat.onMap(this, friendList) { it.uid }; drawFriendMarkers(); renderFriendStrip()
+        }
+        toggle("Run and lift names", null, getSharedPreferences("ui", 0).getBoolean("labels", true)) { on ->
+            getSharedPreferences("ui", 0).edit().putBoolean("labels", on).apply(); labels?.isEnabled = on; map.invalidate()
+        }
+        dlg = Ui.sheet(this, "Map layers", androidx.core.widget.NestedScrollView(this).apply { addView(box) }, tall = true); dlg.show()
+    }
+
     private fun pickMapStyle() {
         val cur = MapStyles.chosen(this)
         lateinit var dlg: android.app.Dialog
@@ -2193,7 +2220,7 @@ class MainActivity : Activity() {
         updatePistes()
         // names along runs and lifts, above the lines and below the markers
         map.overlays.removeAll { it is PisteLabels }
-        labels = PisteLabels(m.elements, { colour(it) }, resources.displayMetrics.density)
+        labels = PisteLabels(m.elements, { colour(it) }, resources.displayMetrics.density).apply { isEnabled = getSharedPreferences("ui", 0).getBoolean("labels", true) }
         map.overlays.add(map.overlays.indexOfFirst { it !is Polyline && it !is org.osmdroid.views.overlay.MapEventsOverlay && it !== wx }.let { if (it < 0) map.overlays.size else it }, labels!!)
         refreshStatusDots()
         updatePosition(); map.invalidate()
