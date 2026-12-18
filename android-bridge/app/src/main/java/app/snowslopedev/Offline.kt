@@ -35,12 +35,17 @@ object Offline {
     fun has(c: Context, r: Resort) = prefs(c).contains(key(r))
 
     private fun ua() = org.osmdroid.config.Configuration.getInstance().userAgentValue ?: "SnowSlope-DEV"
-    private fun fetch(url: String): ByteArray? = try {
+    private fun fetch1(url: String): ByteArray? = try {
         (URL(url).openConnection() as HttpURLConnection).run {
             setRequestProperty("User-Agent", ua()); connectTimeout = 10000; readTimeout = 15000
             if (responseCode == 200) inputStream.use { it.readBytes() } else null
         }
     } catch (e: Exception) { null }
+    /** Up to 3 tries (busy tile servers answer 429/5xx to bursts). */
+    private fun fetch(url: String, tries: Int = 1): ByteArray? {
+        for (k in 0 until tries) { fetch1(url)?.let { return it }; if (k < tries - 1) Thread.sleep(1500L * (k + 1)) }
+        return null
+    }
 
     private fun tx(lon: Double, z: Int) = floor((lon + 180) / 360 * (1 shl z)).toInt()
     private fun ty(lat: Double, z: Int): Int { val r = Math.toRadians(lat); return floor((1 - ln(tan(r) + 1 / cos(r)) / PI) / 2 * (1 shl z)).toInt() }
@@ -61,7 +66,7 @@ object Offline {
     }
 
     /** Download a resort: map data, places, 2D tiles and 3D terrain + tiles in the chosen look (topo or satellite). */
-    fun download(ctx: Context, r: Resort) {
+    fun download(ctx: Context, r: Resort, force: Boolean = false) {
         val c = ctx.applicationContext
         if (running != null) return
         running = r.name; done = 0; total = 0; listener?.invoke()
@@ -77,19 +82,21 @@ object Offline {
                 val b = bbox(m)
                 val sat = MapStyles.chosen(c).id == "satellite"
                 val src2d: org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase = if (sat) MapStyles.SAT else MapStyles.TOPO
-                val jobs = ArrayList<() -> Boolean>()
+                val jobs = ArrayList<() -> Boolean>(); f2d.set(0); f3d.set(0); fDem.set(0)
                 val writer = org.osmdroid.tileprovider.modules.SqlTileWriter()
-                for ((z, x, y) in tiles(b, ZMIN, ZMAX)) jobs += {
+                for ((z, x, y) in tiles(b, ZMIN, ZMAX)) jobs += fun(): Boolean {
                     val idx = org.osmdroid.util.MapTileIndex.getTileIndex(z, x, y)
-                    val bytes = fetch(src2d.getTileURLString(idx))
-                    bytes != null && writer.saveFile(src2d, idx, bytes.inputStream(), System.currentTimeMillis() + 30L * 86_400_000)
+                    if (!force && writer.exists(src2d, idx)) return true
+                    val bytes = fetch(src2d.getTileURLString(idx), 3)
+                    if (bytes == null) f2d.incrementAndGet()
+                    return bytes != null && writer.saveFile(src2d, idx, bytes.inputStream(), System.currentTimeMillis() + 30L * 86_400_000)
                 }
                 val t3d = if (sat) listOf(SAT3D) else TOPO3D
-                for ((z, x, y) in tiles(b, ZMIN, DEM_MAX)) jobs += { save3d(c, url(DEM, z, x, y)) }
+                for ((z, x, y) in tiles(b, ZMIN, DEM_MAX)) jobs += { save3d(c, url(DEM, z, x, y)).also { if (!it) fDem.incrementAndGet() } }
                 var i = 0
-                for ((z, x, y) in tiles(b, ZMIN, ZMAX)) { val t = t3d[i++ % t3d.size]; jobs += { save3d(c, url(t, z, x, y)) } }
+                for ((z, x, y) in tiles(b, ZMIN, ZMAX)) { val t = t3d[i++ % t3d.size]; jobs += { save3d(c, url(t, z, x, y)).also { if (!it) f3d.incrementAndGet() } } }
                 total = jobs.size; listener?.invoke()
-                val workers = Executors.newFixedThreadPool(4); val n = AtomicInteger(); val good = AtomicInteger()
+                val workers = Executors.newFixedThreadPool(2); val n = AtomicInteger(); val good = AtomicInteger()
                 jobs.forEach { j -> workers.execute { if (try { j() } catch (e: Exception) { false }) good.incrementAndGet(); done = n.incrementAndGet(); if (done % 10 == 0) listener?.invoke() } }
                 workers.shutdown(); workers.awaitTermination(1, java.util.concurrent.TimeUnit.HOURS)
                 try { writer.onDetach() } catch (e: Exception) {}
@@ -101,11 +108,12 @@ object Offline {
         }
     }
     @Volatile var lastResult: Pair<Int, Int>? = null
+    val f2d = AtomicInteger(); val f3d = AtomicInteger(); val fDem = AtomicInteger()   // failed: 2D map, 3D map, 3D terrain
 
     private fun save3d(c: Context, url: String): Boolean {
         val f = file3d(c, url, true)
         if (f.exists() && f.length() > 0) return true
-        val b = fetch(url) ?: return false
+        val b = fetch(url, 3) ?: return false
         f.parentFile?.mkdirs(); f.writeBytes(b); return true
     }
 

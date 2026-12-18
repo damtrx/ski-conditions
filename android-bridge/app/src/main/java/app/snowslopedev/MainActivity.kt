@@ -618,7 +618,7 @@ class MainActivity : Activity() {
             if (Offline.total > 0) bar.progress = 100 * Offline.done / Offline.total
             status.text = when {
                 r != null -> if (Offline.total == 0) "Getting $r ready…" else "Downloading $r · ${Offline.done} / ${Offline.total}"
-                else -> Offline.lastResult?.let { (ok, t) -> if (t > 0 && ok < t) "Done, but ${t - ok} pieces failed. Try Update with better signal." else null } ?: ""
+                else -> Offline.lastResult?.let { (ok, t) -> if (t > 0 && ok < t) "Done, but ${t - ok} pieces failed (2D map ${Offline.f2d.get()}, 3D map ${Offline.f3d.get()}, terrain ${Offline.fDem.get()}). Tap the resort › Update to get only the missing ones." else null } ?: ""
             }
             status.visibility = if (status.text.isNullOrEmpty()) View.GONE else View.VISIBLE
             list.removeAllViews()
@@ -773,6 +773,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.84 · Offline maps: retries busy map servers, Update gets only missing pieces",
         "0.4.83 · Offline maps (Settings): download your resort or any other, 2D and 3D, for no signal",
         "0.4.82 · Map colours: real preview of each map at your spot, and which map service it uses",
         "0.4.81 · Performance increase",
