@@ -329,7 +329,7 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(this@MainActivity, MapLibreActivity::class.java)) }
                 layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply { setMargins(0, px(5), 0, px(5)) }
             })
-            addView(fab(R.drawable.ic_layers) { layersSheet() })
+            addView(fab(R.drawable.ic_layers) { wxOpen = !(wxOpen || wx.layer != null); if (!wxOpen) setWxLayer(null) else renderWx() })
             addView(fab(R.drawable.ic_my_location) { here?.let { focusOn(it.latitude, it.longitude) } ?: toast("Waiting for GPS") })
             syncBtn = Ui.text(this@MainActivity, 12f, Ui.ON, 700).apply {
                 gravity = Gravity.CENTER; setLineSpacing(0f, 0.9f)
@@ -782,10 +782,10 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.91 · Layers button: map chip cycles Satellite, Topo, OpenStreetMap; weather chips scroll (› shows more)",
         "0.4.90 · Friend arrows turn with the map when you rotate it",
         "0.4.89 · Picked run or lift: brighter yellow with a dark edge, easy to see on Topo",
         "0.4.88 · Lifts stand out more on the map: thicker, white-edged and drawn over the runs (2D and 3D)",
-        "0.4.87 · Layers button: map colours, weather on the map, show or hide friends and run names",
         "0.4.86 · 3D map: tapping a run or lift shows a small card, so you can still move, turn and zoom the map",
         "0.4.85 · 3D map: the run or lift you tap glows yellow",
         "0.4.84 · Offline maps: retries busy map servers, Update gets only missing pieces",
@@ -1284,11 +1284,26 @@ class MainActivity : Activity() {
     }
 
     // --- weather on the map ---
+    private var wxOpen = false
+    private lateinit var wxMore: TextView
+    private lateinit var wxRow: View
+    /** First chip: the map itself, cycles Satellite -> Topo -> OpenStreetMap. */
+    private val MAP_CYCLE = listOf("satellite", "topo", "osm-classic")
+    private fun mapChipText() = "🗺 " + when (MapStyles.chosen(this).id) { "satellite" -> "Satellite"; "topo" -> "Topo"; "osm-classic" -> "OpenStreetMap"; else -> MapStyles.chosen(this).title }
     private fun buildWxPanel() {
         wxChips = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        wxChips.addView(Ui.text(this, 13f, Ui.ON, 600).apply {
+            text = mapChipText(); tag = "map"; gravity = Gravity.CENTER; setPadding(px(12), px(6), px(12), px(6))
+            isClickable = true
+            setOnClickListener {
+                val i = MAP_CYCLE.indexOf(MapStyles.chosen(this@MainActivity).id)
+                MapStyles.setCurrent(this@MainActivity, MAP_CYCLE[(i + 1) % MAP_CYCLE.size]); MapStyles.apply(this@MainActivity, map)
+                text = mapChipText(); map.invalidate()
+            }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(10) })
         for (l in WeatherLayer.Layer.values()) wxChips.addView(Ui.text(this, 13f, Ui.ON, 600).apply {
             text = l.title; tag = l; gravity = Gravity.CENTER; setPadding(px(12), px(6), px(12), px(6))
-            isClickable = true; setOnClickListener { setWxLayer(l) }
+            isClickable = true; setOnClickListener { setWxLayer(if (wx.layer == l) null else l) }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
         wxLegend = WeatherLayer.Legend(this)
         wxTime = text(12f, Color.WHITE, bold = true)
@@ -1306,17 +1321,31 @@ class MainActivity : Activity() {
             setPadding(px(10), px(8), px(10), px(6)); visibility = View.GONE
             addView(LinearLayout(this@MainActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(android.widget.HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled = false; addView(wxChips) },
-                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                addView(Ui.text(this@MainActivity, 18f, MUTED).apply { text = "✕"; gravity = Gravity.CENTER; isClickable = true; background = Ui.pressable(this@MainActivity, Color.TRANSPARENT, 18); setOnClickListener { setWxLayer(null) } },
+                // chips scroll sideways: a › hint on the right until the end is reached
+                val hs = android.widget.HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled = false; addView(wxChips) }
+                wxMore = Ui.text(this@MainActivity, 22f, Color.WHITE, 700).apply {
+                    text = "›"; gravity = Gravity.CENTER; setPadding(px(10), 0, px(4), 0)
+                    background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.argb(0, 24, 27, 33), Color.argb(235, 24, 27, 33)))
+                    isClickable = true; setOnClickListener { hs.smoothScrollBy(px(160), 0) }
+                }
+                fun hint() { wxMore.visibility = if (hs.canScrollHorizontally(1)) View.VISIBLE else View.GONE }
+                hs.setOnScrollChangeListener { _, _, _, _, _ -> hint() }
+                hs.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> hint() }
+                addView(android.widget.FrameLayout(this@MainActivity).apply {
+                    addView(hs); addView(wxMore, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END))
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(Ui.text(this@MainActivity, 18f, MUTED).apply { text = "✕"; gravity = Gravity.CENTER; isClickable = true; background = Ui.pressable(this@MainActivity, Color.TRANSPARENT, 18); setOnClickListener { wxOpen = false; setWxLayer(null) } },
                     LinearLayout.LayoutParams(px(36), px(36)))
             })
-            addView(wxLegend, LinearLayout.LayoutParams(MATCH_PARENT, px(18)).apply { topMargin = px(8) })
             addView(LinearLayout(this@MainActivity).apply {
-                gravity = Gravity.CENTER_VERTICAL; setPadding(px(2), px(6), px(2), 0)
-                addView(wxTime); addView(wxValue, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(8) })
+                orientation = LinearLayout.VERTICAL; wxRow = this
+                addView(wxLegend, LinearLayout.LayoutParams(MATCH_PARENT, px(18)).apply { topMargin = px(8) })
+                addView(LinearLayout(this@MainActivity).apply {
+                    gravity = Gravity.CENTER_VERTICAL; setPadding(px(2), px(6), px(2), 0)
+                    addView(wxTime); addView(wxValue, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(8) })
+                })
+                addView(wxSeek, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             })
-            addView(wxSeek, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         getSharedPreferences("ui", 0).getString("wx", null)?.let { n -> WeatherLayer.Layer.values().find { it.name == n }?.let { map.post { setWxLayer(it) } } }
     }
@@ -1329,12 +1358,14 @@ class MainActivity : Activity() {
     private fun renderWx() {
         if (!::wxPanel.isInitialized) return
         val l = wx.layer
-        wxPanel.visibility = if (l == null) View.GONE else View.VISIBLE
-        if (l == null) return
+        wxPanel.visibility = if (l == null && !wxOpen) View.GONE else View.VISIBLE
         for (i in 0 until wxChips.childCount) {
-            val c = wxChips.getChildAt(i) as TextView; val on = c.tag == l
+            val c = wxChips.getChildAt(i) as TextView; val on = c.tag == l || c.tag == "map"
+            if (c.tag == "map") c.text = mapChipText()
             c.background = round(if (on) Ui.PRIMARY_C else Ui.SURFACE_TOP, 16f); c.setTextColor(if (on) Ui.ON_PRIMARY_C else Ui.ON)
         }
+        wxRow.visibility = if (l == null) View.GONE else View.VISIBLE
+        if (l == null) return
         wxLegend.scale = wx.scale(l)
         wxSeek.max = (wx.hours - 1).coerceAtLeast(1); wxSeek.progress = wx.hour
         wxTime.text = wx.error ?: wx.timeLabel()
@@ -2125,32 +2156,6 @@ class MainActivity : Activity() {
 
     private val previewCache = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
     /** Map colours: a grid of preview cards; tap one to switch at once. */
-    /** Layers button: map colours, weather on the map, and what's shown (friends, run and lift names). */
-    private fun layersSheet() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(16)) }
-        lateinit var dlg: android.app.Dialog
-        fun head(t: String) = box.addView(Ui.text(this, 13f, MUTED, 600).apply { text = t; letterSpacing = 0.08f; setPadding(px(24), px(14), px(24), px(4)) })
-        box.addView(actionRow(R.drawable.ic_layers, "Map colours", "${MapStyles.chosen(this).title} · ${MapStyles.provider(MapStyles.chosen(this))}") { dlg.dismiss(); pickMapStyle() })
-        head("WEATHER ON THE MAP")
-        for (l in listOf<WeatherLayer.Layer?>(null) + WeatherLayer.Layer.values()) box.addView(Ui.row(this, l?.title ?: "Off", null, selected = wx.layer == l).apply {
-            minimumHeight = px(48); isClickable = true; setOnClickListener { dlg.dismiss(); setWxLayer(l) }
-        })
-        head("SHOW ON THE MAP")
-        fun toggle(title: String, sub: String?, on: Boolean, f: (Boolean) -> Unit) {
-            val sw = Ui.switch(this, on).apply { isClickable = false; isFocusable = false }
-            box.addView((Ui.row(this, title, sub).apply {
-                isClickable = true; setOnClickListener { sw.isChecked = !sw.isChecked; f(sw.isChecked) }
-            } as LinearLayout).apply { addView(sw) })
-        }
-        toggle("Friends", "People from your visible chats", !Chat.friendsHidden(this)) { on ->
-            Chat.setFriendsHidden(this, !on); arrows.friends = Chat.onMap(this, friendList) { it.uid }; drawFriendMarkers(); renderFriendStrip()
-        }
-        toggle("Run and lift names", null, getSharedPreferences("ui", 0).getBoolean("labels", true)) { on ->
-            getSharedPreferences("ui", 0).edit().putBoolean("labels", on).apply(); labels?.isEnabled = on; map.invalidate()
-        }
-        dlg = Ui.sheet(this, "Map layers", androidx.core.widget.NestedScrollView(this).apply { addView(box) }, tall = true); dlg.show()
-    }
-
     private fun pickMapStyle() {
         val cur = MapStyles.chosen(this)
         lateinit var dlg: android.app.Dialog
