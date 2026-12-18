@@ -10,8 +10,17 @@ import java.io.File
 object CrashLog {
     private fun file(c: Context) = File(c.filesDir, "crash.txt")
 
+    /** The Geek area's "Last crash" (with its version). A new version clears it: that crash is fixed or will show again. */
+    fun last(c: Context): String? = File(c.filesDir, "last_crash.txt").takeIf { it.exists() }?.readText()
+    fun clear(c: Context) { File(c.filesDir, "last_crash.txt").delete(); File(c.filesDir, "last_crash.vc").delete() }
+    private fun clearIfOld(c: Context) {
+        val vc = File(c.filesDir, "last_crash.vc").takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull()
+        if (File(c.filesDir, "last_crash.txt").exists() && vc != BuildConfig.VERSION_CODE) clear(c)
+    }
+
     fun install(c: Context) {
         val app = c.applicationContext
+        try { clearIfOld(app) } catch (_: Exception) {}
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         if (prev is Handler) return
         Thread.setDefaultUncaughtExceptionHandler(Handler(app, prev))
@@ -21,7 +30,11 @@ object CrashLog {
         override fun uncaughtException(t: Thread, e: Throwable) {
             try { app.getSharedPreferences("geek", Context.MODE_PRIVATE).edit().putLong("crashes", app.getSharedPreferences("geek", Context.MODE_PRIVATE).getLong("crashes", 0) + 1)
                     .putLong("last_crash", System.currentTimeMillis()).commit() } catch (_: Exception) {}
-            try { File(app.filesDir, "last_crash.txt").writeText(android.util.Log.getStackTraceString(e).take(4000)) } catch (_: Exception) {}
+            try {
+                val head = "SnowSlope-DEV ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · " + java.text.SimpleDateFormat("d MMM yyyy HH:mm", java.util.Locale.US).format(java.util.Date()) + "\n"
+                File(app.filesDir, "last_crash.txt").writeText(head + android.util.Log.getStackTraceString(e).take(4000))
+                File(app.filesDir, "last_crash.vc").writeText("${BuildConfig.VERSION_CODE}")
+            } catch (_: Exception) {}
             try { file(app).writeText("SnowSlope-DEV ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}\n" + android.util.Log.getStackTraceString(e)) } catch (_: Exception) {}
             prev?.uncaughtException(t, e)
         }

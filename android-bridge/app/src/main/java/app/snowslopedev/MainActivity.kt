@@ -841,7 +841,7 @@ class MainActivity : Activity() {
             })
         }
         val all = sections.entries.joinToString("\n\n") { (t, rows) -> t + "\n" + rows.joinToString("\n") { (k, v) -> "$k: $v" } }
-        val lastCrash = java.io.File(filesDir, "last_crash.txt").takeIf { it.exists() }?.readText()
+        val lastCrash = CrashLog.last(this)
         box.addView(LinearLayout(this).apply {
             setPadding(0, px(18), 0, 0)
             addView(Ui.button(this@MainActivity, "Copy all", 0, R.drawable.ic_send) {
@@ -856,11 +856,24 @@ class MainActivity : Activity() {
             addView(Ui.text(this@MainActivity, 16f, Ui.ON, 500).apply { text = "Chobansko" }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(Ui.switch(this@MainActivity, getSharedPreferences("ui", 0).getBoolean("chobansko", false)) { v -> getSharedPreferences("ui", 0).edit().putBoolean("chobansko", v).apply() })
         })
-        if (lastCrash != null) box.addView(Ui.text(this, 11f, MUTED).apply { text = "Last crash:\n" + lastCrash.take(800); typeface = android.graphics.Typeface.MONOSPACE; setPadding(0, px(14), 0, 0) })
+        if (lastCrash != null) {
+            val crashBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, px(14), 0, 0) }
+            crashBox.addView(Ui.text(this, 13f, MUTED, 600).apply { text = "LAST CRASH · " + lastCrash.substringBefore('\n').removePrefix("SnowSlope-DEV ").uppercase(); letterSpacing = 0.06f })
+            crashBox.addView(Ui.text(this, 11f, MUTED).apply { text = lastCrash.substringAfter('\n').take(800); typeface = android.graphics.Typeface.MONOSPACE; setPadding(0, px(6), 0, px(8)) })
+            crashBox.addView(LinearLayout(this).apply {
+                addView(Ui.button(this@MainActivity, "Copy crash", 0, R.drawable.ic_send) {
+                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("crash", lastCrash)); toast("Copied") })
+                addView(View(this@MainActivity), LinearLayout.LayoutParams(px(8), 1))
+                addView(Ui.button(this@MainActivity, "Clear", 2, R.drawable.ic_remove) { CrashLog.clear(this@MainActivity); crashBox.visibility = View.GONE; toast("Crash log cleared") })
+            })
+            crashBox.addView(Ui.text(this, 12f, MUTED).apply { text = "Cleared by itself when you update the app."; setPadding(0, px(6), 0, 0) })
+            box.addView(crashBox)
+        } else box.addView(Ui.text(this, 13f, MUTED).apply { text = "No crash since this version was installed."; setPadding(0, px(14), 0, 0) })
         Ui.sheet(this, "Geek area", androidx.core.widget.NestedScrollView(this).apply { addView(box) }, tall = true).show()
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.3 · Geek area: last crash shows its version and time, with Copy and Clear; an update clears it",
         "0.5.2 · 3D map: tapped run or lift shows its top and bottom height",
         "0.5.1 · Light theme by default, also at night (change it in Settings › Day / night)",
         "0.5.0 · Top tile shows the top height like Base; wind moved next to the temperature",
