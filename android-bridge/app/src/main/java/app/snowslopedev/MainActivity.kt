@@ -679,6 +679,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.70 · 3D map: tap a run or lift to route there; search grouped into lifts, runs and places",
         "0.4.69 · Routing from town tries the next lifts until one leads there; the first lift is step 1",
         "0.4.68 · Routing finds a way when the map has small gaps (falls back to a longer walk) and turns round runs mapped uphill",
         "0.4.67 · 3D map: 🔍 search lifts, runs and places, route there, route card with the steps",
@@ -2343,29 +2344,33 @@ class MainActivity : Activity() {
         fun d(lat: Double, lon: Double) = if (l == null) distanceM(m.resort.lat, m.resort.lon, lat, lon) else distanceM(l.latitude, l.longitude, lat, lon)
         fun km(x: Double) = if (x < 1000) "%.0f m".format(x) else "%.1f km".format(x / 1000)
         class Hit(val title: String, val sub: String, val lead: View, val dist: Double, val go: () -> Unit)
-        val hits = ArrayList<Hit>()
+        val liftHits = ArrayList<Hit>(); val runHits = ArrayList<Hit>(); val placeHits = ArrayList<Hit>()
         val seen = HashSet<String>()
         for (e in m.elements) {
             if (e.name.isBlank() || e.name == "LIFT" || e.name == "RUN" || !seen.add("${e.isLift}|${e.name}")) continue
             val k = e.lat.size / 2; val dd = d(e.lat[k], e.lon[k])
             val st = MainActivity.liveById[e.id]
             val lead = Ui.icon(h, if (e.isLift) liftIcon(e.kind) else R.drawable.ic_run, if (e.isLift) Ui.ON else colour(e))
-            hits.add(Hit(e.name, (if (e.isLift) liftType(e) else diffName(e.kind)) + (if (st == 0) " · closed" else if (st == 1) " · open" else "") + " · " + km(dd), lead, dd) { if (pick != null) pick(e.lat[k], e.lon[k], e.name) else { focusOn(e.lat[k], e.lon[k]); liftTapped(e) } })
+            (if (e.isLift) liftHits else runHits).add(Hit(e.name, (if (e.isLift) liftType(e) else diffName(e.kind)) + (if (st == 0) " · closed" else if (st == 1) " · open" else "") + " · " + km(dd), lead, dd) { if (pick != null) pick(e.lat[k], e.lon[k], e.name) else { focusOn(e.lat[k], e.lon[k]); liftTapped(e) } })
         }
         for (p in places.orEmpty()) {
             val dd = d(p.lat, p.lon)
-            hits.add(Hit(p.name, (if (p.name == p.type) "" else p.type + " · ") + km(dd), TextView(h).apply { text = p.emoji; textSize = 20f; gravity = Gravity.CENTER }, dd) { if (pick != null) pick(p.lat, p.lon, p.name) else showPoi(p) })
+            placeHits.add(Hit(p.name, (if (p.name == p.type) "" else p.type + " · ") + km(dd), TextView(h).apply { text = p.emoji; textSize = 20f; gravity = Gravity.CENTER }, dd) { if (pick != null) pick(p.lat, p.lon, p.name) else showPoi(p) })
         }
-        if (hits.isEmpty()) { toast("Nothing mapped here yet"); return }
-        hits.sortBy { it.dist }
+        if (liftHits.isEmpty() && runHits.isEmpty() && placeHits.isEmpty()) { toast("Nothing mapped here yet"); return }
         val box = LinearLayout(h).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(12)) }
         lateinit var dlg: android.app.Dialog
-        if (places == null) box.addView(Ui.text(h, 12f, MUTED).apply { text = "Places are still downloading…"; setPadding(px(24), px(4), px(24), px(8)) })
-        for (x in hits) {
-            val row = Ui.row(h, x.title, x.sub, x.lead, null)
-            row.isClickable = true; row.setOnClickListener { dlg.dismiss(); x.go() }
-            row.tag = (x.title + " " + x.sub).lowercase()
-            box.addView(row)
+        // sections: lifts, runs, then places; nearest first in each
+        for ((head, list) in listOf("Lifts" to liftHits, "Runs" to runHits, "Places" to placeHits)) {
+            if (list.isEmpty() && !(head == "Places" && places == null)) continue
+            box.addView(Ui.text(h, 13f, MUTED, 600).apply { text = "${head.uppercase()} · ${list.size}"; letterSpacing = 0.08f; setPadding(px(24), px(14), px(24), px(4)) })
+            if (head == "Places" && places == null) box.addView(Ui.text(h, 12f, MUTED).apply { text = "Still downloading…"; setPadding(px(24), px(4), px(24), px(8)) })
+            for (x in list.sortedBy { it.dist }) {
+                val row = Ui.row(h, x.title, x.sub, x.lead, null)
+                row.isClickable = true; row.setOnClickListener { dlg.dismiss(); x.go() }
+                row.tag = (x.title + " " + x.sub + " " + head).lowercase()
+                box.addView(row)
+            }
         }
         dlg = Ui.sheet(h, "Search ${m.resort.name}", android.widget.ScrollView(h).apply { addView(box) }, tall = true, onSearch = { q ->
             for (i in 0 until box.childCount) box.getChildAt(i).let { v -> if (v.tag != null) v.visibility = if (q.isEmpty() || (v.tag as String).contains(q.lowercase())) View.VISIBLE else View.GONE }
@@ -2650,6 +2655,13 @@ class MainActivity : Activity() {
         routeToFriend(Chat.Friend("poi", name, lat, lon, System.currentTimeMillis(), "")); followUid = null; fitRoute(); updatePosition()
     }
     fun clearRoute() = clearTarget()
+    /** Route to a run/lift picked on the 3D map (same resort, same element ids). */
+    fun routeToElement(m: ResortMap, id: Int): Boolean {
+        val r = resort ?: return false
+        if (r.resort.osmId != m.resort.osmId || r.resort.osmType != m.resort.osmType) return false
+        val e = r.elements.getOrNull(id) ?: return false
+        setTarget(e); fitRoute(); return true
+    }
     private fun directionsSheet() {
         val t = target ?: return
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(16), px(4), px(16), px(16)) }

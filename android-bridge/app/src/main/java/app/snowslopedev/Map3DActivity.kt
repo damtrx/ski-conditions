@@ -215,7 +215,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         mapView.mapboxMap.addOnMapClickListener { p ->
             val sc = mapView.mapboxMap.pixelForCoordinate(p)
             mapView.mapboxMap.queryRenderedFeatures(RenderedQueryGeometry(ScreenCoordinate(sc.x, sc.y)), RenderedQueryOptions(listOf("friends", "meets"), null)) { res ->
-                val ft = res.value?.firstOrNull()?.queriedFeature?.feature ?: return@queryRenderedFeatures
+                val ft = res.value?.firstOrNull()?.queriedFeature?.feature ?: run { runOnUiThread { tapPiste(sc) }; return@queryRenderedFeatures }
                 ft.getStringProperty("meet")?.let { c -> meets.find { it.code == c }?.let { m -> runOnUiThread { meetCard(m) } }; return@queryRenderedFeatures }
                 val uid = ft.getStringProperty("uid") ?: return@queryRenderedFeatures
                 friends.find { it.uid == uid }?.let { runOnUiThread { personCard(it) } }
@@ -373,7 +373,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             val m = try { SkiData.load(this, r, false) } catch (e: Exception) { null } ?: return@execute
             val fc = FeatureCollection.fromFeatures(m.elements.map { e ->
                 Feature.fromGeometry(LineString.fromLngLats(e.lat.indices.map { Point.fromLngLat(e.lon[it], e.lat[it]) })).apply {
-                    addBooleanProperty("lift", e.isLift); addStringProperty("color", colour(e)); addStringProperty("name", e.name.trim())
+                    addBooleanProperty("lift", e.isLift); addStringProperty("color", colour(e)); addStringProperty("name", e.name.trim()); addNumberProperty("id", e.id)
                     addNumberProperty("st", MainActivity.liveById[e.id] ?: -1)
                     addBooleanProperty("sel", e.id in MainActivity.selectedIds)
                 }
@@ -383,7 +383,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
                 val k = e.lat.size / 2
                 Feature.fromGeometry(Point.fromLngLat(e.lon[k], e.lat[k])).apply { addNumberProperty("st", st) }
             })
-            runOnUiThread { styleReady?.getSourceAs<GeoJsonSource>("ski")?.featureCollection(fc); styleReady?.getSourceAs<GeoJsonSource>("status")?.featureCollection(dots) }
+            runOnUiThread { skiMap = m; styleReady?.getSourceAs<GeoJsonSource>("ski")?.featureCollection(fc); styleReady?.getSourceAs<GeoJsonSource>("status")?.featureCollection(dots) }
         }
     }
 
@@ -446,6 +446,29 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
     private fun meetCard(m: Chat.Meet) {
         val where = listOfNotNull(distTo(m.lat, m.lon), dirTo(m.lat, m.lon)).joinToString(" ")
         Ui.ask(this, "📍 " + m.group, listOf(m.note, where).filter { it.isNotBlank() }.joinToString("\n"), "Route", cancel = "Close") { routeTo(m.lat, m.lon, "📍 " + m.group); true }
+    }
+    /** Runs and lifts shown here (for taps). */
+    private var skiMap: ResortMap? = null
+    /** Tap on a run or lift: what it is, and Route here. */
+    private fun tapPiste(sc: ScreenCoordinate) {
+        val r = 22.0
+        mapView.mapboxMap.queryRenderedFeatures(RenderedQueryGeometry(com.mapbox.maps.ScreenBox(ScreenCoordinate(sc.x - r, sc.y - r), ScreenCoordinate(sc.x + r, sc.y + r))),
+            RenderedQueryOptions(listOf("lifts", "runs"), null)) { res ->
+            val hits = res.value.orEmpty().mapNotNull { it.queriedFeature.feature.getNumberProperty("id")?.toInt() }
+            val m = skiMap ?: return@queryRenderedFeatures
+            // lifts win (they are thin and sit on top of runs)
+            val e = hits.mapNotNull { m.elements.getOrNull(it) }.sortedBy { !it.isLift }.firstOrNull() ?: return@queryRenderedFeatures
+            runOnUiThread {
+                val st = when (MainActivity.liveById[e.id]) { 1 -> "Open"; 0 -> "Closed"; else -> null }
+                val kind = if (e.isLift) e.kind.replace('_', ' ').ifBlank { "lift" } else e.kind.ifBlank { "run" }
+                val name = e.name.takeUnless { it.isBlank() || it == "LIFT" || it == "RUN" } ?: if (e.isLift) "Lift" else "Run"
+                Ui.ask(this, name, listOfNotNull(kind.replaceFirstChar { it.uppercase() }, "%.1f km".format(e.length / 1000), st).joinToString(" · "), "Route here", cancel = "Close") {
+                    val main = MainActivity.inst?.get()
+                    if (main != null && main.routeToElement(m, e.id)) { drawRoute(); updateRouteCard() } else { val k = e.lat.size / 2; routeTo(e.lat[k], e.lon[k], name) }
+                    true
+                }
+            }
+        }
     }
     private lateinit var routeCard: LinearLayout
     private lateinit var routeTitle: android.widget.TextView
