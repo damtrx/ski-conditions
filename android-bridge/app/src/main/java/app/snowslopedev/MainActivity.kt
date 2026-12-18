@@ -204,19 +204,19 @@ class MainActivity : Activity() {
         Configuration.getInstance().userAgentValue = "SnowSlope-DEV/0.3 (personal ski map)"
         Configuration.getInstance().osmdroidBasePath = File(filesDir, "osmdroid")
         Configuration.getInstance().osmdroidTileCache = File(cacheDir, "tiles")
-        // osmdroid defaults to 2 download threads: far too few for 512 px Mapbox tiles on a fast connection
+        // free tile servers (OSM, OpenTopoMap) ask for few parallel downloads
         Configuration.getInstance().apply {
-            tileDownloadThreads = 8.toShort(); tileFileSystemThreads = 4.toShort()
+            tileDownloadThreads = 4.toShort(); tileFileSystemThreads = 4.toShort()
             tileDownloadMaxQueueSize = 200.toShort(); tileFileSystemMaxQueueSize = 200.toShort()
             cacheMapTileCount = 60.toShort()
             tileFileSystemCacheMaxBytes = 600L * 1024 * 1024; tileFileSystemCacheTrimBytes = 500L * 1024 * 1024
-            expirationOverrideDuration = 30L * 86_400_000L   // keep downloaded tiles a month: far fewer Mapbox requests
+            expirationOverrideDuration = 30L * 86_400_000L   // keep downloaded tiles a month: fewer downloads, works offline
         }
         dp = resources.displayMetrics.density
         Ui.edgeToEdge(this)
 
         map = MapView(this).apply {
-            // base map: grey OSM, or a Mapbox style (token built in by CI)
+            // base map: free tiles (Topo, Satellite, OSM styles)
             MapStyles.apply(this@MainActivity, this)
             isTilesScaledToDpi = true
             setMultiTouchControls(true)
@@ -610,7 +610,7 @@ class MainActivity : Activity() {
         box.addView(Ui.text(this, 13f, MUTED, 600).apply { text = "WHAT'S NEW"; letterSpacing = 0.08f; setPadding(0, 0, 0, px(6)) })
         box.addView(Ui.text(this, 14f, Ui.ON).apply { text = WHATS_NEW.joinToString("\n") { "• $it" }; setLineSpacing(0f, 1.3f) })
         box.addView(Ui.text(this, 13f, MUTED).apply {
-            text = "Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap, © Mapbox. Weather: Open-Meteo. " +
+            text = "Ski map, conditions and the link to your Suunto watch.\n\nMap data © OpenStreetMap contributors, OpenSkiMap, OpenTopoMap, Esri World Imagery, AWS Terrain Tiles; 3D: MapLibre. Weather: Open-Meteo. " +
                 "Lift status: the resorts' own sites, LiftRadar (liftradar.eu, CC BY 4.0), Liftie and skiresort.info. Webcams: skiresort.info."
             setLineSpacing(0f, 1.25f); setPadding(0, px(18), 0, 0)
         })
@@ -693,6 +693,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.79 · Mapbox removed: 2D map uses the same free maps as 3D (Topo is the new default, Satellite, OSM styles); smaller app",
         "0.4.78 · New free 3D map (MapLibre, no Mapbox account): terrain, Topo/Streets/Satellite, pistes, route, friends, falling snow",
         "0.4.77 · Weather strip retries when the forecast service is busy; terrain heights asked for far fewer points",
         "0.4.76 · Map tiles kept for a month (fewer downloads); if Mapbox refuses tiles the map switches to OpenStreetMap and says why",
