@@ -325,9 +325,10 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             })
             // your route (from the 2D map)
             style.addSource(geoJsonSource("route") { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
+            style.addLayer(lineLayer("route-glow", "route") { lineColor(Color.rgb(147, 51, 234)); lineOpacity(0.35); lineWidth(18.0); lineBlur(4.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND) })
             style.addLayer(lineLayer("route-case", "route") { lineColor(Color.WHITE); lineWidth(9.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND) })
             style.addLayer(lineLayer("route", "route") {
-                lineColor(Color.rgb(0, 90, 255)); lineWidth(5.5); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
+                lineColor(Color.rgb(147, 51, 234)); lineWidth(5.5); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
             })
             drawRoute()
             // open / closed dots (green / red) in the middle of each run and lift, like the 2D map

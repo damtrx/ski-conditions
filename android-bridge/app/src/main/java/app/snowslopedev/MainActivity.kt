@@ -101,7 +101,8 @@ class MainActivity : Activity() {
     private var routeLine: Polyline? = null
     private var routeCase: Polyline? = null      // white casing under the route
     private var approachCase: Polyline? = null
-    private val ROUTE = Color.rgb(0, 90, 255)    // high-contrast blue, readable in sunlight
+    private val ROUTE = Color.rgb(147, 51, 234)    // violet: no piste uses it, so the route stands out from blue runs
+    private var routeGlow: Polyline? = null
     private fun casing(pts: List<GeoPoint>, w: Float, dash: FloatArray? = null) = Polyline(map).apply {
         setPoints(pts); outlinePaint.color = Color.WHITE; outlinePaint.strokeWidth = w
         outlinePaint.strokeCap = Paint.Cap.ROUND; outlinePaint.strokeJoin = Paint.Join.ROUND
@@ -684,6 +685,8 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.73 · Route drawn in violet with a glow, so it stands out from blue runs (2D and 3D)",
+        "0.4.72 · Tapping the route card opens all the steps",
         "0.4.71 · Route card: Navigate and Cancel route buttons",
         "0.4.70 · 3D map: tap a run or lift to route there; search grouped into lifts, runs and places",
         "0.4.69 · Routing from town tries the next lifts until one leads there; the first lift is step 1",
@@ -2680,7 +2683,7 @@ class MainActivity : Activity() {
         if (st.isEmpty() && current !== t) list.addView(Ui.text(this, 14f, MUTED).apply { text = "No way found on the mapped runs and lifts" })
         lateinit var d: android.app.Dialog
         if (approachTo != null) list.addView(Ui.button(this, "Way to the slopes", 1, R.drawable.ic_route) { d.dismiss(); chooseMode() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8) })
-        d = Ui.sheet(this, "Directions to ${routeFor ?: t.name}", android.widget.ScrollView(this).apply { addView(list) })
+        d = Ui.sheet(this, "Directions to ${routeFor ?: t.name}", android.widget.ScrollView(this).apply { addView(list) }); d.show()
     }
 
     private fun setTarget(t: Element) {
@@ -2700,7 +2703,7 @@ class MainActivity : Activity() {
     private fun clearTarget() {
         if (navOn) stopNav(false)
         followUid = null; target = null; route = null; lastRouteFrom = null; route3d = emptyList(); approach3d = emptyList()
-        routeLine?.let { map.overlays.remove(it) }; routeLine = null; routeCase?.let { map.overlays.remove(it) }; routeCase = null
+        routeLine?.let { map.overlays.remove(it) }; routeLine = null; routeCase?.let { map.overlays.remove(it) }; routeCase = null; routeGlow?.let { map.overlays.remove(it) }; routeGlow = null
         approachLine?.let { map.overlays.remove(it) }; approachLine = null; approachCase?.let { map.overlays.remove(it) }; approachCase = null; approach = null; approachFrom = null; approachTo = null
         BridgeService.nav = null; BridgeService.pushNav()
         updatePosition(); map.invalidate()
@@ -2884,6 +2887,7 @@ class MainActivity : Activity() {
 
     private fun drawRoute(l: Location) {
         routeLine?.let { map.overlays.remove(it) }; routeLine = null; routeCase?.let { map.overlays.remove(it) }; routeCase = null
+        routeGlow?.let { map.overlays.remove(it) }; routeGlow = null
         val t = target ?: return
         val r = route
         // on the slopes: runs and lifts from the piste graph
@@ -2893,6 +2897,7 @@ class MainActivity : Activity() {
         else if (r != null) for (e in r) for (i in e.lat.indices) pts.add(GeoPoint(e.lat[i], e.lon[i]))
         route3d = pts.map { it.latitude to it.longitude }
         if (pts.isNotEmpty()) {
+            routeGlow = casing(pts, 44f).apply { outlinePaint.color = Color.argb(90, 147, 51, 234) }; map.overlays.add(routeGlow)   // soft halo
             routeCase = casing(pts, 24f); map.overlays.add(routeCase)
             routeLine = Polyline(map).apply {
                 setPoints(pts); outlinePaint.color = ROUTE; outlinePaint.strokeWidth = 14f
@@ -2954,7 +2959,7 @@ class MainActivity : Activity() {
         approach3d = pts.map { it.latitude to it.longitude }
         approachLine = Polyline(map).apply {
             setPoints(pts)
-            outlinePaint.color = if (leg != null) ROUTE else Color.argb(230, 0, 90, 255)
+            outlinePaint.color = if (leg != null) ROUTE else Color.argb(230, 147, 51, 234)
             outlinePaint.strokeWidth = 12f; outlinePaint.strokeCap = Paint.Cap.ROUND; outlinePaint.strokeJoin = Paint.Join.ROUND
             outlinePaint.pathEffect = android.graphics.DashPathEffect(if (leg != null) floatArrayOf(28f, 14f) else floatArrayOf(4f, 18f), 0f)
         }
