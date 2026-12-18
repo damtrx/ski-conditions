@@ -693,6 +693,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.77 · Weather strip retries when the forecast service is busy; terrain heights asked for far fewer points",
         "0.4.76 · Map tiles kept for a month (fewer downloads); if Mapbox refuses tiles the map switches to OpenStreetMap and says why",
         "0.4.75 · Route card: small arrow (navigate) and ✕ (cancel) buttons, 3 steps shown; while navigating it stays folded, ▴ opens it",
         "0.4.74 · Simpler route: one compact card (where to, next step, Navigate, Cancel; tap for all steps, ▾ folds it); hidden while navigating; no route lines in the top card",
@@ -2147,7 +2148,8 @@ class MainActivity : Activity() {
             val info = infoFromMap(m)
             val top = try { OpenMeteo.weather(info.topLat, info.topLon, info.topEle) } catch (e: Exception) { null }
             val base = try { OpenMeteo.weather(info.baseLat, info.baseLon, info.baseEle) } catch (e: Exception) { null }
-            val fc = try { Forecast.days(info.topLat, info.topLon, info.topEle, 14) } catch (e: Exception) { null }
+            // Open-Meteo sometimes answers "too many requests": try again a little later before giving up
+            val fc = (0..2).firstNotNullOfOrNull { k -> if (k > 0) Thread.sleep(2500L * k); try { Forecast.days(info.topLat, info.topLon, info.topEle, 14) } catch (e: Exception) { null } }
             main.post { if (resort?.resort == m.resort) { forecast = fc; renderForecast() } }
             val live = statusProviders.firstNotNullOfOrNull { p -> try { p.status(m.resort) } catch (e: Exception) { null } }
             val d = here?.let { distanceM(it.latitude, it.longitude, m.resort.lat, m.resort.lon) } ?: 0.0

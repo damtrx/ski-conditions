@@ -392,9 +392,16 @@ object Elevations {
     fun fetch(ctx: android.content.Context, m: ResortMap): FloatArray? {
         val pts = m.elements.flatMap { listOf(it.lat.first() to it.lon.first(), it.lat.last() to it.lon.last()) }
         if (pts.isEmpty() || pts.size > 6000) return null
-        val out = ArrayList<Float>(pts.size)
-        try { for (c in pts.chunked(100)) out.addAll(OpenMeteo.elevations(c).map { it.toFloat() }) } catch (e: Exception) { return null }
-        if (out.size != pts.size) return null
+        // Open-Meteo is free but rate-limited: ask once per ~10 m spot, and not again for a day after a failure
+        val fail = java.io.File(ctx.filesDir, "ele/${m.resort.osmType}_${m.resort.osmId}.fail")
+        if (fail.exists() && System.currentTimeMillis() - fail.lastModified() < 86_400_000L) return null
+        fun key(p: Pair<Double, Double>) = "%.4f,%.4f".format(java.util.Locale.US, p.first, p.second)
+        val uniq = pts.distinctBy { key(it) }
+        val got = HashMap<String, Float>()
+        try {
+            for (c in uniq.chunked(100)) { OpenMeteo.elevations(c).forEachIndexed { i, h -> got[key(c[i])] = h.toFloat() }; Thread.sleep(300) }
+        } catch (e: Exception) { fail.parentFile?.mkdirs(); fail.writeText(e.message ?: "failed"); return null }
+        val out = pts.map { got[key(it)] ?: return null }
         val f = java.io.File(ctx.filesDir, "ele/${m.resort.osmType}_${m.resort.osmId}.txt")
         f.parentFile?.mkdirs(); f.writeText(out.joinToString(","))
         return out.toFloatArray()
