@@ -679,6 +679,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.68 · Routing finds a way when the map has small gaps (falls back to a longer walk) and turns round runs mapped uphill",
         "0.4.67 · 3D map: 🔍 search lifts, runs and places, route there, route card with the steps",
         "0.4.66 · 🔍 in the conditions bar searches lifts, runs and places; places download by themselves; route card with the steps",
         "0.4.65 · Places search in the resort (☰ › Places): huts, food, rental, parking, toilets, first aid; route there",
@@ -2359,10 +2360,10 @@ class MainActivity : Activity() {
         val box = LinearLayout(h).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(12)) }
         lateinit var dlg: android.app.Dialog
         if (places == null) box.addView(Ui.text(h, 12f, MUTED).apply { text = "Places are still downloading…"; setPadding(px(24), px(4), px(24), px(8)) })
-        for (h in hits) {
-            val row = Ui.row(h, h.title, h.sub, h.lead, null)
-            row.isClickable = true; row.setOnClickListener { dlg.dismiss(); h.go() }
-            row.tag = (h.title + " " + h.sub).lowercase()
+        for (x in hits) {
+            val row = Ui.row(h, x.title, x.sub, x.lead, null)
+            row.isClickable = true; row.setOnClickListener { dlg.dismiss(); x.go() }
+            row.tag = (x.title + " " + x.sub).lowercase()
             box.addView(row)
         }
         dlg = Ui.sheet(h, "Search ${m.resort.name}", android.widget.ScrollView(h).apply { addView(box) }, tall = true, onSearch = { q ->
