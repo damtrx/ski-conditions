@@ -90,6 +90,7 @@ class MapLibreActivity : androidx.activity.ComponentActivity() {
                 orientation = LinearLayout.VERTICAL
                 addView(bar, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(routeCard, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8); marginEnd = px(72) })
+                addView(pickCard(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8); marginEnd = px(72) })
             }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(12), px(8), px(12), 0) })
         }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
 
@@ -125,6 +126,7 @@ class MapLibreActivity : androidx.activity.ComponentActivity() {
     inner class Bridge {
         @JavascriptInterface fun ready() = runOnUiThread { ready = true; loadPistes(); drawRoute(); drawFriends(); drawMeets(); showFriends(); me?.let { onLoc(it) }; checkSnow() }
         @JavascriptInterface fun tapPiste(id: Int) = runOnUiThread { tapPisteId(id) }
+        @JavascriptInterface fun tapEmpty() = runOnUiThread { clearPick() }
         @JavascriptInterface fun tapFriend(uid: String) = runOnUiThread { friends.find { it.uid == uid }?.let { personCard(it) } }
         @JavascriptInterface fun tapMeet(code: String) = runOnUiThread { meets.find { it.code == code }?.let { meetCard(it) } }
         @JavascriptInterface fun bearing(deg: Double) = runOnUiThread { northArrow?.rotation = -deg.toFloat() }
@@ -229,12 +231,46 @@ class MapLibreActivity : androidx.activity.ComponentActivity() {
         // yellow glow on the whole run / lift (all parts with the same name), like the 2D map; Close clears it
         MainActivity.selectedIds = (if (name == e.name) m.elements.filter { it.name == e.name && it.kind == e.kind && it.isLift == e.isLift } else listOf(e)).map { it.id }.toSet()
         loadPistes()
-        Ui.ask(this, name, listOfNotNull(kind.replaceFirstChar { it.uppercase() }, "%.1f km".format(e.length / 1000), st).joinToString(" · "), "Route here", cancel = "Close",
-            onCancel = { MainActivity.selectedIds = emptySet(); loadPistes() }) {
+        // small card (no popup): the map keeps moving, rotating and zooming; ✕ or a tap on empty map clears
+        pickTitle.text = name
+        pickText.text = listOfNotNull(kind.replaceFirstChar { it.uppercase() }, "%.1f km".format(e.length / 1000), st).joinToString(" · ")
+        pickRoute = {
+            clearPick()
             val main = MainActivity.inst?.get()
             if (main != null && main.routeToElement(m, e.id)) { drawRoute(); updateRouteCard() } else { val k = e.lat.size / 2; routeTo(e.lat[k], e.lon[k], name) }
-            true
         }
+        pick.visibility = View.VISIBLE
+    }
+    private lateinit var pick: LinearLayout
+    private lateinit var pickTitle: android.widget.TextView
+    private lateinit var pickText: android.widget.TextView
+    private var pickRoute: () -> Unit = {}
+    private fun clearPick() {
+        if (!::pick.isInitialized || pick.visibility != View.VISIBLE) return
+        pick.visibility = View.GONE
+        if (MainActivity.selectedIds.isNotEmpty()) { MainActivity.selectedIds = emptySet(); loadPistes() }
+    }
+    private fun pickCard(): View {
+        pickTitle = Ui.text(this, 15f, Ui.ON, 600).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        pickText = Ui.text(this, 13f, Ui.MUTED).apply { maxLines = 1 }
+        pick = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE; background = Ui.shape(this@MapLibreActivity, Ui.SURFACE_HI, 20); elevation = px(6).toFloat()
+            setPadding(px(14), px(8), px(8), px(8)); isClickable = true
+            addView(LinearLayout(this@MapLibreActivity).apply {
+                orientation = LinearLayout.VERTICAL; addView(pickTitle); addView(pickText)
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(FrameLayout(this@MapLibreActivity).apply {
+                background = Ui.pressable(this@MapLibreActivity, Ui.SURFACE_TOP, 18); isClickable = true
+                setOnClickListener { pickRoute() }
+                addView(Ui.icon(this@MapLibreActivity, R.drawable.ic_navigation, Ui.PRIMARY), FrameLayout.LayoutParams(px(18), px(18), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(6) })
+            addView(FrameLayout(this@MapLibreActivity).apply {
+                background = Ui.pressable(this@MapLibreActivity, Ui.SURFACE_TOP, 18); isClickable = true
+                setOnClickListener { clearPick() }
+                addView(Ui.icon(this@MapLibreActivity, R.drawable.ic_close, Ui.DANGER), FrameLayout.LayoutParams(px(18), px(18), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(px(36), px(36)))
+        }
+        return pick
     }
 
     // ---- you ----
