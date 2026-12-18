@@ -782,6 +782,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.92 · Layers panel: ‹ and › arrows show there is more to scroll either way",
         "0.4.91 · Layers button: map chip cycles Satellite, Topo, OpenStreetMap; weather chips scroll (› shows more)",
         "0.4.90 · Friend arrows turn with the map when you rotate it",
         "0.4.89 · Picked run or lift: brighter yellow with a dark edge, easy to see on Topo",
@@ -1321,18 +1322,27 @@ class MainActivity : Activity() {
             setPadding(px(10), px(8), px(10), px(6)); visibility = View.GONE
             addView(LinearLayout(this@MainActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                // chips scroll sideways: a › hint on the right until the end is reached
+                // chips scroll sideways: ‹ / › hints on each side while there's more that way
                 val hs = android.widget.HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled = false; addView(wxChips) }
                 wxMore = Ui.text(this@MainActivity, 22f, Color.WHITE, 700).apply {
                     text = "›"; gravity = Gravity.CENTER; setPadding(px(10), 0, px(4), 0)
                     background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.argb(0, 24, 27, 33), Color.argb(235, 24, 27, 33)))
                     isClickable = true; setOnClickListener { hs.smoothScrollBy(px(160), 0) }
                 }
-                fun hint() { wxMore.visibility = if (hs.canScrollHorizontally(1)) View.VISIBLE else View.GONE }
+                val wxLess = Ui.text(this@MainActivity, 22f, Color.WHITE, 700).apply {
+                    text = "‹"; gravity = Gravity.CENTER; setPadding(px(4), 0, px(10), 0)
+                    background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT, intArrayOf(Color.argb(0, 24, 27, 33), Color.argb(235, 24, 27, 33)))
+                    isClickable = true; setOnClickListener { hs.smoothScrollBy(-px(160), 0) }
+                }
+                fun hint() {
+                    wxMore.visibility = if (hs.canScrollHorizontally(1)) View.VISIBLE else View.GONE
+                    wxLess.visibility = if (hs.canScrollHorizontally(-1)) View.VISIBLE else View.GONE
+                }
                 hs.setOnScrollChangeListener { _, _, _, _, _ -> hint() }
                 hs.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> hint() }
                 addView(android.widget.FrameLayout(this@MainActivity).apply {
                     addView(hs); addView(wxMore, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END))
+                    addView(wxLess, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.START))
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(Ui.text(this@MainActivity, 18f, MUTED).apply { text = "✕"; gravity = Gravity.CENTER; isClickable = true; background = Ui.pressable(this@MainActivity, Color.TRANSPARENT, 18); setOnClickListener { wxOpen = false; setWxLayer(null) } },
                     LinearLayout.LayoutParams(px(36), px(36)))
