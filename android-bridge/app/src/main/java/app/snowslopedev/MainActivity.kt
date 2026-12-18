@@ -679,6 +679,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.69 · Routing from town tries the next lifts until one leads there; the first lift is step 1",
         "0.4.68 · Routing finds a way when the map has small gaps (falls back to a longer walk) and turns round runs mapped uphill",
         "0.4.67 · 3D map: 🔍 search lifts, runs and places, route there, route card with the steps",
         "0.4.66 · 🔍 in the conditions bar searches lifts, runs and places; places download by themselves; route card with the steps",
@@ -2604,7 +2605,7 @@ class MainActivity : Activity() {
     private var routeFor: String? = null
     /** Numbered directions: consecutive pieces of the same run/lift merged, e.g. "Take the chairlift Plato", "Ski Tomba (red)". */
     private fun steps(): List<String> {
-        val r = route ?: return emptyList()
+        val r = (route ?: return emptyList()).let { p -> lastRouteFrom?.takeIf { current == null && target?.id != it.id }?.let { listOf(it) + p } ?: p }   // off the slopes: the first lift is a step too
         val out = ArrayList<String>(); var last: Element? = null
         for (e in r) {
             if (e === current) continue
@@ -2667,8 +2668,9 @@ class MainActivity : Activity() {
         val l = here ?: run { toast("Waiting for GPS"); return }
         val g = graph ?: run { toast("Still preparing routes, try again in a moment"); return }
         target = t
-        val from = g.start(l.latitude, l.longitude, current)
-        route = from?.let { if (it === t) emptyList() else g.route(it, t) }
+        var from = g.start(l.latitude, l.longitude, current)
+        route = from?.let { if (it.id == t.id) emptyList() else g.route(it, t) }
+        if (route == null && current == null) g.lifts(l.latitude, l.longitude).take(12).firstNotNullOfOrNull { s -> g.route(s, t)?.let { s to it } }?.let { from = it.first; route = it.second }   // off the slopes: try the next lifts
         lastRouteFrom = from
         if (route == null) toast("No way found to ${t.name} on the mapped runs")
         drawRoute(l)

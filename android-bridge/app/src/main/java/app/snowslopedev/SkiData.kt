@@ -358,6 +358,10 @@ class SkiGraph(private val m: ResortMap, private val ele: FloatArray? = null) {
             ?.takeIf { distanceM(lat, lon, it.lat[0], it.lon[0]) < 5000 } ?: n
     }
 
+    /** Working lifts, nearest bottom station first (where to start from off the slopes). */
+    fun lifts(lat: Double, lon: Double): List<Element> =
+        els.filter { it.isLift && !dead(it) }.sortedBy { distanceM(lat, lon, it.lat[0], it.lon[0]) }
+
     /** The line to draw: from us along the rest of `from`, then each lift whole and each run from where we join it. */
     fun polyline(lat: Double, lon: Double, from: Element?, path: List<Element>): List<Pair<Double, Double>> {
         val from = from?.let { els.getOrNull(it.id) ?: it }   // our (possibly turned round) copy
