@@ -861,6 +861,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.0 · Top tile shows the top height like Base; wind moved next to the temperature",
         "0.4.99 · Setup guide: location, notifications, watch and battery, each with an Allow button (also in Settings › Permissions)",
         "0.4.98 · Tracking in your pocket: GPS wakes again when you move with the screen off; asks to run unrestricted",
         "0.4.97 · Your dot stays blue when you stand still (it turned grey after a minute without moving)",
@@ -2096,10 +2097,10 @@ class MainActivity : Activity() {
         tiles[1].second.text = if (live?.kmOpen != null) "SLOPES OPEN" else "RUNS"
         val sTop = live?.snowTopCm ?: c.top?.snowDepthCm; val sBase = live?.snowBaseCm ?: c.base?.snowDepthCm
         t(2, if (sTop == null && sBase == null) "–" else "${sTop ?: "–"}/${sBase ?: "–"} cm")
-        t(3, c.top?.tempC?.let { "%.0f°".format(it) } ?: "–")
+        t(3, (c.top?.tempC?.let { "%.0f°".format(it) } ?: "–") + (c.top?.windKmh?.let { "  💨${it.toInt()}" } ?: ""))   // wind (km/h) after the temperature
         t(4, c.base?.tempC?.let { "%.0f°".format(it) } ?: "–")
         t(5, c.top?.newSnow24hCm?.let { "$it cm" } ?: "–")
-        tiles[3].second.text = c.top?.windKmh?.let { "TOP · ${it.toInt()} KM/H" } ?: ("TOP " + (i.topEle?.let { "${it.toInt()} M" } ?: ""))
+        tiles[3].second.text = "TOP " + (i.topEle?.let { "${it.toInt()} M" } ?: "")
         tiles[4].second.text = "BASE " + (i.baseEle?.let { "${it.toInt()} M" } ?: "")
     }
 
