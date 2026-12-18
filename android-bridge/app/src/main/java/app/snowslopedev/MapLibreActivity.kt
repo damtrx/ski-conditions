@@ -162,7 +162,7 @@ class MapLibreActivity : androidx.activity.ComponentActivity() {
         }
     }
     private fun applySnow() {
-        if (SkiData.lastResort(this)?.name?.lowercase()?.contains("bansko") == true) { js("setSnow(0);setMeteors(true)"); return }   // special weather
+        if (prefs().getBoolean("chobansko", false) && SkiData.lastResort(this)?.name?.lowercase()?.contains("bansko") == true) { js("setSnow(0);setMeteors(true)"); return }   // special weather (Geek area › Chobansko)
         js("setSnow(${if (snowOn()) snowNow ?: 0.0 else 0.0})")
     }
 

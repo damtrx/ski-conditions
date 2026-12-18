@@ -688,11 +688,17 @@ class MainActivity : Activity() {
             addView(View(this@MainActivity), LinearLayout.LayoutParams(px(8), 1))
             addView(Ui.button(this@MainActivity, "Reset counters", 1, R.drawable.ic_remove) { Geek.reset(this@MainActivity); toast("Counters reset") })
         })
+        box.addView(LinearLayout(this).apply {   // the Bansko "weather" on the 3D map
+            gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(16), 0, 0)
+            addView(Ui.text(this@MainActivity, 16f, Ui.ON, 500).apply { text = "Chobansko" }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(Ui.switch(this@MainActivity, getSharedPreferences("ui", 0).getBoolean("chobansko", false)) { v -> getSharedPreferences("ui", 0).edit().putBoolean("chobansko", v).apply() })
+        })
         if (lastCrash != null) box.addView(Ui.text(this, 11f, MUTED).apply { text = "Last crash:\n" + lastCrash.take(800); typeface = android.graphics.Typeface.MONOSPACE; setPadding(0, px(14), 0, 0) })
         Ui.sheet(this, "Geek area", androidx.core.widget.NestedScrollView(this).apply { addView(box) }, tall = true).show()
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.81 · Performance increase",
         "0.4.80 · Performance increase",
         "0.4.79 · Mapbox removed: 2D map uses the same free maps as 3D (Topo is the new default, Satellite, OSM styles); smaller app",
         "0.4.78 · New free 3D map (MapLibre, no Mapbox account): terrain, Topo/Streets/Satellite, pistes, route, friends, falling snow",

@@ -133,7 +133,8 @@ function metTick(){
   var w = cv.width = innerWidth, h = cv.height = innerHeight;
   if (met.length < 7 && Math.random() < 0.06) {
     var tx = w * (0.15 + Math.random() * 0.7), ty = h * (0.35 + Math.random() * 0.5);
-    met.push({x:tx - h * 0.9, y:ty - h * 1.1, tx:tx, ty:ty, r:11 + Math.random() * 9, v:0.012 + Math.random() * 0.01, t:0, sx:tx - h * 0.9, sy:ty - h * 1.1, spin:Math.random()*6});
+    var side = Math.random() < 0.5 ? -1 : 1, off = h * (0.5 + Math.random() * 0.6);   // from the left or the right, random angle
+    met.push({x:tx + side * off, y:ty - h * 1.1, tx:tx, ty:ty, r:11 + Math.random() * 9, v:0.012 + Math.random() * 0.01, t:0, sx:tx + side * off, sy:ty - h * 1.1, spin:Math.random()*6});
   }
   cx.clearRect(0,0,w,h);
   met = met.filter(function(m){
