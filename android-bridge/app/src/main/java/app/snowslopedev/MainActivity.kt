@@ -782,6 +782,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.93 · Layers panel: icons instead of words, clear ‹ › buttons",
         "0.4.92 · Layers panel: ‹ and › arrows show there is more to scroll either way",
         "0.4.91 · Layers button: map chip cycles Satellite, Topo, OpenStreetMap; weather chips scroll (› shows more)",
         "0.4.90 · Friend arrows turn with the map when you rotate it",
@@ -1290,21 +1291,23 @@ class MainActivity : Activity() {
     private lateinit var wxRow: View
     /** First chip: the map itself, cycles Satellite -> Topo -> OpenStreetMap. */
     private val MAP_CYCLE = listOf("satellite", "topo", "osm-classic")
-    private fun mapChipText() = "🗺 " + when (MapStyles.chosen(this).id) { "satellite" -> "Satellite"; "topo" -> "Topo"; "osm-classic" -> "OpenStreetMap"; else -> MapStyles.chosen(this).title }
+    private fun mapChipText() = when (MapStyles.chosen(this).id) { "satellite" -> "🛰"; "topo" -> "⛰"; else -> "🗺" }
+    private fun mapName() = when (MapStyles.chosen(this).id) { "satellite" -> "Satellite"; "topo" -> "Topo"; "osm-classic" -> "OpenStreetMap"; else -> MapStyles.chosen(this).title }
+    private fun wxIcon(l: WeatherLayer.Layer) = when (l) { WeatherLayer.Layer.WIND -> "💨"; WeatherLayer.Layer.GUST -> "🌬"; WeatherLayer.Layer.TEMP -> "🌡"; WeatherLayer.Layer.SNOW -> "❄"; WeatherLayer.Layer.RAIN -> "🌧"; WeatherLayer.Layer.CLOUD -> "☁" }
     private fun buildWxPanel() {
         wxChips = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         wxChips.addView(Ui.text(this, 13f, Ui.ON, 600).apply {
-            text = mapChipText(); tag = "map"; gravity = Gravity.CENTER; setPadding(px(12), px(6), px(12), px(6))
+            text = mapChipText(); tag = "map"; textSize = 20f; gravity = Gravity.CENTER; setPadding(px(12), px(4), px(12), px(4)); contentDescription = "Map"
             isClickable = true
             setOnClickListener {
                 val i = MAP_CYCLE.indexOf(MapStyles.chosen(this@MainActivity).id)
                 MapStyles.setCurrent(this@MainActivity, MAP_CYCLE[(i + 1) % MAP_CYCLE.size]); MapStyles.apply(this@MainActivity, map)
-                text = mapChipText(); map.invalidate()
+                text = mapChipText(); map.invalidate(); toast("Map: ${mapName()}")
             }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(10) })
         for (l in WeatherLayer.Layer.values()) wxChips.addView(Ui.text(this, 13f, Ui.ON, 600).apply {
-            text = l.title; tag = l; gravity = Gravity.CENTER; setPadding(px(12), px(6), px(12), px(6))
-            isClickable = true; setOnClickListener { setWxLayer(if (wx.layer == l) null else l) }
+            text = wxIcon(l); tag = l; textSize = 20f; gravity = Gravity.CENTER; setPadding(px(12), px(4), px(12), px(4)); contentDescription = l.title
+            isClickable = true; setOnClickListener { setWxLayer(if (wx.layer == l) null else l); if (wx.layer == l) toast(l.title) }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
         wxLegend = WeatherLayer.Legend(this)
         wxTime = text(12f, Color.WHITE, bold = true)
@@ -1324,26 +1327,21 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 // chips scroll sideways: ‹ / › hints on each side while there's more that way
                 val hs = android.widget.HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled = false; addView(wxChips) }
-                wxMore = Ui.text(this@MainActivity, 22f, Color.WHITE, 700).apply {
-                    text = "›"; gravity = Gravity.CENTER; setPadding(px(10), 0, px(4), 0)
-                    background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.argb(0, 24, 27, 33), Color.argb(235, 24, 27, 33)))
-                    isClickable = true; setOnClickListener { hs.smoothScrollBy(px(160), 0) }
+                fun arrowBtn(t: String, dx: Int) = Ui.text(this@MainActivity, 20f, Ui.ON, 700).apply {
+                    text = t; gravity = Gravity.CENTER; background = Ui.pressable(this@MainActivity, Ui.SURFACE_TOP, 16)
+                    isClickable = true; setOnClickListener { hs.smoothScrollBy(px(dx), 0) }
                 }
-                val wxLess = Ui.text(this@MainActivity, 22f, Color.WHITE, 700).apply {
-                    text = "‹"; gravity = Gravity.CENTER; setPadding(px(4), 0, px(10), 0)
-                    background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT, intArrayOf(Color.argb(0, 24, 27, 33), Color.argb(235, 24, 27, 33)))
-                    isClickable = true; setOnClickListener { hs.smoothScrollBy(-px(160), 0) }
-                }
+                wxMore = arrowBtn("›", 160)
+                val wxLess = arrowBtn("‹", -160)
                 fun hint() {
-                    wxMore.visibility = if (hs.canScrollHorizontally(1)) View.VISIBLE else View.GONE
-                    wxLess.visibility = if (hs.canScrollHorizontally(-1)) View.VISIBLE else View.GONE
+                    wxMore.alpha = if (hs.canScrollHorizontally(1)) 1f else 0.3f
+                    wxLess.alpha = if (hs.canScrollHorizontally(-1)) 1f else 0.3f
                 }
                 hs.setOnScrollChangeListener { _, _, _, _, _ -> hint() }
                 hs.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> hint() }
-                addView(android.widget.FrameLayout(this@MainActivity).apply {
-                    addView(hs); addView(wxMore, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END))
-                    addView(wxLess, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.START))
-                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(wxLess, LinearLayout.LayoutParams(px(32), px(36)).apply { marginEnd = px(4) })
+                addView(hs, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(wxMore, LinearLayout.LayoutParams(px(32), px(36)).apply { marginStart = px(4) })
                 addView(Ui.text(this@MainActivity, 18f, MUTED).apply { text = "✕"; gravity = Gravity.CENTER; isClickable = true; background = Ui.pressable(this@MainActivity, Color.TRANSPARENT, 18); setOnClickListener { wxOpen = false; setWxLayer(null) } },
                     LinearLayout.LayoutParams(px(36), px(36)))
             })
@@ -1378,7 +1376,7 @@ class MainActivity : Activity() {
         if (l == null) return
         wxLegend.scale = wx.scale(l)
         wxSeek.max = (wx.hours - 1).coerceAtLeast(1); wxSeek.progress = wx.hour
-        wxTime.text = wx.error ?: wx.timeLabel()
+        wxTime.text = wx.error ?: (l.title + " · " + wx.timeLabel())
         val c = map.mapCenter
         wxValue.text = wx.describe(GeoPoint(c.latitude, c.longitude))?.let { "Map centre: $it" } ?: if (wx.isLoading) "Loading weather…" else ""
     }
