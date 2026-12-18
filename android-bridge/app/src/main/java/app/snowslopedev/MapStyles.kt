@@ -53,6 +53,21 @@ object MapStyles {
         }
         map.invalidate()
     }
+    /** Who draws the map, for the picker. */
+    fun provider(s: Style) = when (s.src) { "topo" -> "OpenTopoMap"; "satellite" -> "Esri World Imagery"; else -> "OpenStreetMap" + if (s.filter != null) " · recoloured" else "" }
+    /** One real tile of the given spot for the picker preview (zoom 13). */
+    fun previewUrl(s: Style, lat: Double, lon: Double, z: Int = 13): String {
+        val n = 1 shl z
+        val x = ((lon + 180) / 360 * n).toInt().coerceIn(0, n - 1)
+        val r = Math.toRadians(lat)
+        val y = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n).toInt().coerceIn(0, n - 1)
+        return when (s.src) {
+            "topo" -> "https://a.tile.opentopomap.org/$z/$x/$y.png"
+            "satellite" -> "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$z/$y/$x"
+            else -> "https://tile.openstreetmap.org/$z/$x/$y.png"
+        }
+    }
+    fun colorFilter(s: Style) = filter(s.filter)
     private fun filter(kind: String?): android.graphics.ColorFilter? {
         val m = android.graphics.ColorMatrix()
         when (kind) {

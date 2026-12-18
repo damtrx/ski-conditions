@@ -698,6 +698,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.82 · Map colours: real preview of each map at your spot, and which map service it uses",
         "0.4.81 · Performance increase",
         "0.4.80 · Performance increase",
         "0.4.79 · Mapbox removed: 2D map uses the same free maps as 3D (Topo is the new default, Satellite, OSM styles); smaller app",
@@ -2030,6 +2031,7 @@ class MainActivity : Activity() {
         favBtn.imageTintList = android.content.res.ColorStateList.valueOf(if (on) Color.rgb(250, 204, 21) else Ui.MUTED)
     }
 
+    private val previewCache = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
     /** Map colours: a grid of preview cards; tap one to switch at once. */
     private fun pickMapStyle() {
         val cur = MapStyles.chosen(this)
@@ -2042,13 +2044,29 @@ class MainActivity : Activity() {
                 background = Ui.pressable(this@MainActivity, if (sel) Ui.PRIMARY_C else Ui.SURFACE_HI, 16, if (sel) Ui.PRIMARY else 0)
                 isClickable = true
                 setOnClickListener { dlg.dismiss(); MapStyles.setCurrent(this@MainActivity, st.id); MapStyles.apply(this@MainActivity, map); toast("Map: ${st.title}") }
-                // preview: land with a lake and a piste-coloured stripe
+                // preview: a real tile of where the map is now (drawn colours until it arrives)
                 addView(object : View(this@MainActivity) {
                     val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                    var tile: android.graphics.Bitmap? = null
+                    init {
+                        val c = map.mapCenter; val url = MapStyles.previewUrl(st, c.latitude, c.longitude)
+                        previewCache[url]?.let { tile = it } ?: io.execute {
+                            val b = try { (java.net.URL(url).openConnection() as java.net.HttpURLConnection).run {
+                                setRequestProperty("User-Agent", org.osmdroid.config.Configuration.getInstance().userAgentValue); connectTimeout = 8000; readTimeout = 8000
+                                inputStream.use { android.graphics.BitmapFactory.decodeStream(it) } } } catch (e: Exception) { null }
+                            if (b != null) { previewCache[url] = b; post { tile = b; invalidate() } }
+                        }
+                    }
                     override fun onDraw(cv: android.graphics.Canvas) {
                         val w = width.toFloat(); val h = height.toFloat(); val r = px(10).toFloat()
                         val clip = android.graphics.Path().apply { addRoundRect(0f, 0f, w, h, r, r, android.graphics.Path.Direction.CW) }
                         cv.save(); cv.clipPath(clip)
+                        tile?.let { b ->   // centre crop, with the style's colour filter
+                            val sc = maxOf(w / b.width, h / b.height); val dw = b.width * sc; val dh = b.height * sc
+                            val p = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { colorFilter = MapStyles.colorFilter(st) }
+                            cv.drawBitmap(b, null, android.graphics.RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), p)
+                            cv.restore(); return
+                        }
                         pt.style = android.graphics.Paint.Style.FILL; pt.color = st.swatch[0]; cv.drawRect(0f, 0f, w, h, pt)
                         pt.color = st.swatch[2]; cv.drawCircle(w * 0.18f, h * 0.2f, h * 0.55f, pt)
                         pt.color = st.swatch[1]; cv.drawOval(w * 0.55f, h * 0.5f, w * 1.1f, h * 1.2f, pt)
@@ -2057,9 +2075,9 @@ class MainActivity : Activity() {
                         pt.color = Color.rgb(235, 30, 45); cv.drawLine(w * 0.35f, h * 0.9f, w * 0.7f, h * 0.25f, pt)
                         cv.restore()
                     }
-                }, LinearLayout.LayoutParams(MATCH_PARENT, px(64)))
-                addView(Ui.text(this@MainActivity, 14f, if (sel) Ui.ON_PRIMARY_C else Ui.ON, 500).apply { text = st.title; setPadding(px(2), px(8), 0, 0); maxLines = 1 })
-                addView(Ui.text(this@MainActivity, 12f, Ui.MUTED).apply { text = if (sel) "Selected" else st.sub; setPadding(px(2), px(2), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                }, LinearLayout.LayoutParams(MATCH_PARENT, px(96)))
+                addView(Ui.text(this@MainActivity, 14f, if (sel) Ui.ON_PRIMARY_C else Ui.ON, 500).apply { text = st.title + if (sel) "  ✓" else ""; setPadding(px(2), px(8), 0, 0); maxLines = 1 })
+                addView(Ui.text(this@MainActivity, 12f, Ui.MUTED).apply { text = MapStyles.provider(st); setPadding(px(2), px(2), 0, 0); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
             }
             grid.addView(card, android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED), android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)).apply {
                 width = 0; setMargins(px(4), px(4), px(4), px(4))
