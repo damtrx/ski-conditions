@@ -234,6 +234,8 @@ class MapLibreActivity : androidx.activity.ComponentActivity() {
         // small card (no popup): the map keeps moving, rotating and zooming; ✕ or a tap on empty map clears
         pickTitle.text = name
         pickText.text = listOfNotNull(kind.replaceFirstChar { it.uppercase() }, "%.1f km".format(e.length / 1000), st).joinToString(" · ")
+        val base = pickText.text.toString()
+        MainActivity.inst?.get()?.topBottom(m, e) { h -> if (h != null && pickTitle.text == name) pickText.text = "$base\n▲ ${h.first} m · ▼ ${h.second} m · ↕ ${h.first - h.second} m" }
         pickRoute = {
             clearPick()
             val main = MainActivity.inst?.get()
@@ -252,7 +254,7 @@ class MapLibreActivity : androidx.activity.ComponentActivity() {
     }
     private fun pickCard(): View {
         pickTitle = Ui.text(this, 15f, Ui.ON, 600).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        pickText = Ui.text(this, 13f, Ui.MUTED).apply { maxLines = 1 }
+        pickText = Ui.text(this, 13f, Ui.MUTED).apply { maxLines = 2 }
         pick = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE; background = Ui.shape(this@MapLibreActivity, Ui.SURFACE_HI, 20); elevation = px(6).toFloat()
             setPadding(px(14), px(8), px(8), px(8)); isClickable = true

@@ -861,6 +861,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.2 · 3D map: tapped run or lift shows its top and bottom height",
         "0.5.1 · Light theme by default, also at night (change it in Settings › Day / night)",
         "0.5.0 · Top tile shows the top height like Base; wind moved next to the temperature",
         "0.4.99 · Setup guide: location, notifications, watch and battery, each with an Allow button (also in Settings › Permissions)",
@@ -2746,6 +2747,18 @@ class MainActivity : Activity() {
     }
 
     private val eleCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
+    /** Top and bottom height (m) of a run / lift (all its parts with the same name); cached; answer on the main thread. Used by 2D and 3D. */
+    fun topBottom(m: ResortMap, e: Element, cb: (Pair<Int, Int>?) -> Unit) {
+        val key = e.name + "|" + e.kind + "|" + e.isLift + "|" + e.id.takeIf { e.name == "LIFT" || e.name == "RUN" }
+        if (eleCache.containsKey(key)) { cb(eleCache[key]); return }
+        val segs = if (e.name == "LIFT" || e.name == "RUN") listOf(e) else m.elements.filter { it.name == e.name && it.kind == e.kind && it.isLift == e.isLift }
+        val ends = segs.flatMap { listOf(it.lat.first() to it.lon.first(), it.lat.last() to it.lon.last()) }.distinct().take(40)
+        io.execute {
+            val h = try { OpenMeteo.elevations(ends).let { l -> l.max().toInt() to l.min().toInt() } } catch (x: Exception) { null }
+            if (h != null) eleCache[key] = h
+            main.post { cb(h) }
+        }
+    }
     /** GPS refresh slider (battery vs accuracy) + "turn GPS off while the phone is still". */
     private fun gpsSheet() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), 0, px(24), px(20)) }
@@ -2824,17 +2837,8 @@ class MainActivity : Activity() {
         val heights = Ui.text(this, 14f, Ui.ON).apply { setPadding(px(24), px(2), px(24), px(6)) }
         box.addView(heights)
         fun showH(h: Pair<Int, Int>?) { heights.text = if (h == null) "Top / bottom: no data" else "▲ Top ${h.first} m · ▼ Bottom ${h.second} m · ↕ ${h.first - h.second} m" }
-        val key = e.name + "|" + e.kind + "|" + e.isLift + "|" + e.id.takeIf { e.name == "LIFT" || e.name == "RUN" }
-        if (eleCache.containsKey(key)) showH(eleCache[key]) else {
-            heights.text = "Top / bottom: loading…"
-            val segs = if (e.name == "LIFT" || e.name == "RUN") listOf(e) else m.elements.filter { it.name == e.name && it.kind == e.kind && it.isLift == e.isLift }
-            val ends = segs.flatMap { listOf(it.lat.first() to it.lon.first(), it.lat.last() to it.lon.last()) }.distinct().take(40)
-            io.execute {
-                val h = try { OpenMeteo.elevations(ends).let { l -> l.max().toInt() to l.min().toInt() } } catch (x: Exception) { null }
-                if (h != null) eleCache[key] = h
-                main.post { showH(h) }
-            }
-        }
+        heights.text = "Top / bottom: loading…"
+        topBottom(m, e) { showH(it) }
         box.addView(View(this).apply { setBackgroundColor(Ui.OUTLINE) }, LinearLayout.LayoutParams(MATCH_PARENT, 1).apply { setMargins(px(24), px(4), px(24), px(4)) })
         box.addView(actionRow(R.drawable.ic_route, "Route here", "Lifts and runs to get you there") { dlg.dismiss(); setTarget(e); fitRoute() })
         box.addView(actionRow(R.drawable.ic_cam, "Webcams", "Live cameras at ${m.resort.name}") { dlg.dismiss(); openWebcams(m.resort) })
