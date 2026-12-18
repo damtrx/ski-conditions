@@ -127,10 +127,29 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
             setPadding(px(4), px(4), px(16), px(4))
             addView(Ui.iconButton(this@Map3DActivity, R.drawable.ic_back) { finish() })
             addView(Ui.text(this@Map3DActivity, 17f, Ui.ON, 600).apply { text = SkiData.lastResort(this@Map3DActivity)?.name ?: "3D map" })
+            addView(Ui.iconButton(this@Map3DActivity, R.drawable.ic_search) { search() }, LinearLayout.LayoutParams(px(40), px(40)).apply { marginStart = px(8) })
+        }
+        // route card under the bar: how to get there, step by step (tap = all steps, ✕ = clear)
+        routeTitle = Ui.text(this, 15f, Ui.ON, 600)
+        routeText = Ui.text(this, 14f, Ui.ON).apply { maxLines = 5; ellipsize = android.text.TextUtils.TruncateAt.END }
+        routeCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE; background = Ui.shape(this@Map3DActivity, Ui.SURFACE_HI, 20); elevation = px(6).toFloat()
+            setPadding(px(14), px(10), px(8), px(10)); isClickable = true
+            setOnClickListener { routeText.maxLines = if (routeText.maxLines == 5) 40 else 5 }
+            addView(LinearLayout(this@Map3DActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(routeTitle, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(Ui.text(this@Map3DActivity, 18f, Ui.MUTED).apply { text = "✕"; gravity = Gravity.CENTER; setOnClickListener { MainActivity.inst?.get()?.clearRoute(); drawRoute(); updateRouteCard() } }, LinearLayout.LayoutParams(px(36), px(28)))
+            })
+            addView(routeText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4) })
         }
         root.addView(FrameLayout(this).apply {
             Ui.insets(this, top = true, bottom = false)
-            addView(bar, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(px(12), px(8), px(12), 0) })
+            addView(LinearLayout(this@Map3DActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(bar, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                addView(routeCard, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8); marginEnd = px(72) })
+            }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(12), px(8), px(12), 0) })
         }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
         fun fab(t: String, f: () -> Unit) = Ui.text(this, 15f, Ui.ON, 700).apply {
             text = t; gravity = Gravity.CENTER; background = Ui.pressable(this@Map3DActivity, Ui.SURFACE_HI, 16); elevation = px(6).toFloat()
@@ -428,8 +447,28 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         val where = listOfNotNull(distTo(m.lat, m.lon), dirTo(m.lat, m.lon)).joinToString(" ")
         Ui.ask(this, "📍 " + m.group, listOf(m.note, where).filter { it.isNotBlank() }.joinToString("\n"), "Route", cancel = "Close") { routeTo(m.lat, m.lon, "📍 " + m.group); true }
     }
-    /** Route on the 2D map (routing lives there). */
+    private lateinit var routeCard: LinearLayout
+    private lateinit var routeTitle: android.widget.TextView
+    private lateinit var routeText: android.widget.TextView
+    private fun updateRouteCard() {
+        val rl = MainActivity.inst?.get()?.routeLines()
+        if (rl == null) { routeCard.visibility = View.GONE; return }
+        routeTitle.text = rl.first
+        routeText.text = rl.second.mapIndexed { i, x -> "${i + 1}. $x" }.joinToString("\n")
+        routeCard.visibility = View.VISIBLE
+    }
+    /** Search lifts, runs and places (from the 2D map's data); tap = fly there, then route. */
+    private fun search() {
+        val main = MainActivity.inst?.get() ?: run { toast("Open the resort on the 2D map first"); return }
+        main.searchAll(this) { lat, lon, name ->
+            mapView.mapboxMap.flyTo(CameraOptions.Builder().center(Point.fromLngLat(lon, lat)).zoom(maxOf(mapView.mapboxMap.cameraState.zoom, 15.5)).build(),
+                MapAnimationOptions.mapAnimationOptions { duration(800) })
+            Ui.ask(this, name, listOfNotNull(distTo(lat, lon), dirTo(lat, lon)).joinToString(" "), "Route here", cancel = "Close") { routeTo(lat, lon, name); true }
+        }
+    }
+    /** Routing lives in the 2D map; the route and its steps show here. */
     private fun routeTo(lat: Double, lon: Double, name: String) {
+        MainActivity.inst?.get()?.let { it.routeToSpot(lat, lon, name); drawRoute(); updateRouteCard(); return }
         startActivity(Intent(this, MainActivity::class.java).putExtra("routeLat", lat).putExtra("routeLon", lon).putExtra("routeName", name).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         finish()
     }
@@ -447,7 +486,7 @@ class Map3DActivity : androidx.activity.ComponentActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); drawRoute(); ticker.removeCallbacks(redraw); ticker.postDelayed(redraw, 30_000L) }
-    override fun onPause() { ticker.removeCallbacks(redraw); super.onPause() }
+    override fun onResume() { super.onResume(); MainActivity.routeListener = { drawRoute(); updateRouteCard() }; drawRoute(); updateRouteCard(); ticker.removeCallbacks(redraw); ticker.postDelayed(redraw, 30_000L) }
+    override fun onPause() { MainActivity.routeListener = null; ticker.removeCallbacks(redraw); super.onPause() }
     override fun onDestroy() { friendsRegs.forEach { it.remove() }; io.shutdownNow(); super.onDestroy() }
 }

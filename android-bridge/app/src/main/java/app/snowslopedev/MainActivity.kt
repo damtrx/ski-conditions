@@ -53,6 +53,10 @@ class MainActivity : Activity() {
         @Volatile var route3d: List<Pair<Double, Double>> = emptyList()
         @Volatile var approach3d: List<Pair<Double, Double>> = emptyList()
         private var askedName = false
+        /** The live 2D map, so the 3D map can search and route through it (routing lives here). */
+        @Volatile var inst: java.lang.ref.WeakReference<MainActivity>? = null
+        /** Called on the main thread when the route or its steps change (the 3D map redraws). */
+        var routeListener: (() -> Unit)? = null
     }
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -187,6 +191,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Ui.applyTheme(this)
         super.onCreate(savedInstanceState)
+        inst = java.lang.ref.WeakReference(this)
         MessageService.start(this)   // only if the always-on listener was turned on
         Push.register(this)
         Geek.init(this); Geek.count("starts"); CrashLog.install(this); window.decorView.postDelayed({ if (!isFinishing) CrashLog.showIfAny(this) }, 800)
@@ -674,6 +679,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.67 · 3D map: 🔍 search lifts, runs and places, route there, route card with the steps",
         "0.4.66 · 🔍 in the conditions bar searches lifts, runs and places; places download by themselves; route card with the steps",
         "0.4.65 · Places search in the resort (☰ › Places): huts, food, rental, parking, toilets, first aid; route there",
         "0.4.64 · Ski routing: down the runs, up the lifts, short walks only, open lifts first; numbered directions (tap the route line), route zooms into view",
@@ -1570,7 +1576,7 @@ class MainActivity : Activity() {
         c.drawText(name.take(1).uppercase(), n / 2f, n / 2f - (tp.descent() + tp.ascent()) / 2, tp)
         return b
     }
-    override fun onDestroy() { netCb?.let { try { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } catch (_: Exception) {} }; Nav.stopVoice(); main.removeCallbacks(minuteTick); (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { if (inst?.get() === this) inst = null; netCb?.let { try { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } catch (_: Exception) {} }; Nav.stopVoice(); main.removeCallbacks(minuteTick); (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener); io.shutdownNow(); super.onDestroy() }
 
     /** Battery: the compass only runs while something uses it (map turning with you, or friend arrows). */
     private fun updateCompass() {
@@ -2328,7 +2334,8 @@ class MainActivity : Activity() {
         }
     }
     /** One search for lifts, runs and places of the current resort, nearest first. */
-    private fun searchAll() {
+    /** host: the activity showing the sheet; pick: what a tap does there (null = this 2D map). */
+    fun searchAll(h: android.app.Activity = this, pick: ((Double, Double, String) -> Unit)? = null) {
         val m = resort ?: run { toast("No resort loaded"); return }
         val l = here
         fun d(lat: Double, lon: Double) = if (l == null) distanceM(m.resort.lat, m.resort.lon, lat, lon) else distanceM(l.latitude, l.longitude, lat, lon)
@@ -2340,25 +2347,25 @@ class MainActivity : Activity() {
             if (e.name.isBlank() || e.name == "LIFT" || e.name == "RUN" || !seen.add("${e.isLift}|${e.name}")) continue
             val k = e.lat.size / 2; val dd = d(e.lat[k], e.lon[k])
             val st = MainActivity.liveById[e.id]
-            val lead = Ui.icon(this, if (e.isLift) liftIcon(e.kind) else R.drawable.ic_run, if (e.isLift) Ui.ON else colour(e))
-            hits.add(Hit(e.name, (if (e.isLift) liftType(e) else diffName(e.kind)) + (if (st == 0) " · closed" else if (st == 1) " · open" else "") + " · " + km(dd), lead, dd) { focusOn(e.lat[k], e.lon[k]); liftTapped(e) })
+            val lead = Ui.icon(h, if (e.isLift) liftIcon(e.kind) else R.drawable.ic_run, if (e.isLift) Ui.ON else colour(e))
+            hits.add(Hit(e.name, (if (e.isLift) liftType(e) else diffName(e.kind)) + (if (st == 0) " · closed" else if (st == 1) " · open" else "") + " · " + km(dd), lead, dd) { if (pick != null) pick(e.lat[k], e.lon[k], e.name) else { focusOn(e.lat[k], e.lon[k]); liftTapped(e) } })
         }
         for (p in places.orEmpty()) {
             val dd = d(p.lat, p.lon)
-            hits.add(Hit(p.name, (if (p.name == p.type) "" else p.type + " · ") + km(dd), TextView(this).apply { text = p.emoji; textSize = 20f; gravity = Gravity.CENTER }, dd) { showPoi(p) })
+            hits.add(Hit(p.name, (if (p.name == p.type) "" else p.type + " · ") + km(dd), TextView(h).apply { text = p.emoji; textSize = 20f; gravity = Gravity.CENTER }, dd) { if (pick != null) pick(p.lat, p.lon, p.name) else showPoi(p) })
         }
         if (hits.isEmpty()) { toast("Nothing mapped here yet"); return }
         hits.sortBy { it.dist }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(12)) }
+        val box = LinearLayout(h).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(12)) }
         lateinit var dlg: android.app.Dialog
-        if (places == null) box.addView(Ui.text(this, 12f, MUTED).apply { text = "Places are still downloading…"; setPadding(px(24), px(4), px(24), px(8)) })
+        if (places == null) box.addView(Ui.text(h, 12f, MUTED).apply { text = "Places are still downloading…"; setPadding(px(24), px(4), px(24), px(8)) })
         for (h in hits) {
-            val row = Ui.row(this, h.title, h.sub, h.lead, null)
+            val row = Ui.row(h, h.title, h.sub, h.lead, null)
             row.isClickable = true; row.setOnClickListener { dlg.dismiss(); h.go() }
             row.tag = (h.title + " " + h.sub).lowercase()
             box.addView(row)
         }
-        dlg = Ui.sheet(this, "Search ${m.resort.name}", android.widget.ScrollView(this).apply { addView(box) }, tall = true, onSearch = { q ->
+        dlg = Ui.sheet(h, "Search ${m.resort.name}", android.widget.ScrollView(h).apply { addView(box) }, tall = true, onSearch = { q ->
             for (i in 0 until box.childCount) box.getChildAt(i).let { v -> if (v.tag != null) v.visibility = if (q.isEmpty() || (v.tag as String).contains(q.lowercase())) View.VISIBLE else View.GONE }
         }); dlg.show()
     }
@@ -2617,18 +2624,30 @@ class MainActivity : Activity() {
     }
     /** Card at the top of the sheet: how to get there, step by step. Tap = all steps, ✕ = clear the route. */
     private fun updateRouteCard() {
-        val t = target ?: run { routeCard.visibility = View.GONE; return }
-        routeCardTitle.text = "How to reach " + (routeFor ?: t.name)
+        val rl = routeLines() ?: run { routeCard.visibility = View.GONE; routeListener?.invoke(); return }
+        routeCardTitle.text = rl.first
+        val lines = rl.second
+        val sb = StringBuilder()
+        lines.take(5).forEachIndexed { i, x -> if (i > 0) sb.append("\n"); sb.append(i + 1).append(". ").append(x) }
+        if (lines.size > 5) sb.append("\n+${lines.size - 5} more · tap for all")
+        routeCardText.text = sb; routeCard.visibility = View.VISIBLE
+        routeListener?.invoke()
+    }
+    /** Title + steps of the current route (also shown on the 3D map), or null without a route. */
+    fun routeLines(): Pair<String, List<String>>? {
+        val t = target ?: return null
         val lines = ArrayList<String>()
         approach?.let { a -> lines.add(modeIcon(effMode(a.distM)) + " " + fmtLeg(a) + if (t.kind == "friend") "" else " to the slopes") }
         if (current === t) lines.add("You're on it")
         lines.addAll(steps())
         if (lines.isEmpty()) lines.add(if (route == null && !approachBusy && t.kind != "friend") "No way found on the mapped runs and lifts" else "Finding the way…")
-        val sb = StringBuilder()
-        lines.take(5).forEachIndexed { i, x -> if (i > 0) sb.append("\n"); sb.append(i + 1).append(". ").append(x) }
-        if (lines.size > 5) sb.append("\n+${lines.size - 5} more · tap for all")
-        routeCardText.text = sb; routeCard.visibility = View.VISIBLE
+        return ("How to reach " + (routeFor ?: t.name)) to lines
     }
+    /** Route to any spot (place, friend, meeting point), from the 3D map too. */
+    fun routeToSpot(lat: Double, lon: Double, name: String) {
+        routeToFriend(Chat.Friend("poi", name, lat, lon, System.currentTimeMillis(), "")); followUid = null; fitRoute(); updatePosition()
+    }
+    fun clearRoute() = clearTarget()
     private fun directionsSheet() {
         val t = target ?: return
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(16), px(4), px(16), px(16)) }
