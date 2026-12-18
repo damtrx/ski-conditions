@@ -82,6 +82,7 @@ class MainActivity : Activity() {
     private var navTurns: List<Nav.Turn> = emptyList()
     private var navSrc: Pair<Any?, Any?>? = null       // approach + route the turns were built from
     private var navIdx = 0; private var navSaidFar = -1; private var navSaidNear = -1; private var navOff = 0
+    private var navMin = Double.MAX_VALUE; private var navMinIdx = -1; private var pisteOff = 0
     private lateinit var linkPill: TextView
     private lateinit var linkBtn: TextView
     private lateinit var tiles: List<Pair<TextView, TextView>>
@@ -782,6 +783,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.96 · Navigation re-routes when you leave the planned runs, and moves on when you pass a turn",
         "0.4.95 · Fixed a crash when returning to the app (Android refused to start the background service)",
         "0.4.94 · Fixed a crash when joining a group with an empty code; crash notice says where to find the log",
         "0.4.93 · Layers panel: icons instead of words, clear ‹ › buttons",
@@ -2928,7 +2930,7 @@ class MainActivity : Activity() {
     private fun startNav() {
         val l = here ?: run { toast("Waiting for GPS"); return }
         if (target == null) return
-        navOn = true; navSrc = null; navIdx = 0; navSaidFar = -1; navSaidNear = -1; navOff = 0
+        navOn = true; navSrc = null; navIdx = 0; navSaidFar = -1; navSaidNear = -1; navOff = 0; navMinIdx = -1; pisteOff = 0
         Nav.startVoice(this); renderVoice()
         topCard.visibility = View.GONE; gearPill.visibility = View.GONE; navBanner.visibility = View.VISIBLE; navBtn.visibility = View.GONE
         routeCardSmall = true; updateRouteCard()
@@ -2964,7 +2966,7 @@ class MainActivity : Activity() {
                 val pistes = route?.takeIf { it.isNotEmpty() && t.kind != "friend" }?.let { Nav.fromPistes(it.filter { e -> e !== current }, t) } ?: emptyList()
                 if (onRoad && pistes.isNotEmpty()) road.filter { it.arrow != "🏁" } + pistes else road.ifEmpty { pistes }
             }.ifEmpty { listOf(Nav.Turn(t.lat.last(), t.lon.last(), "Go to ${t.name}", "⬆", "Head to ${t.name}", false)) }
-            navIdx = 0; navSaidFar = -1; navSaidNear = -1
+            navIdx = 0; navSaidFar = -1; navSaidNear = -1; navMinIdx = -1
         }
         val pass = if (car) 35.0 else 20.0
         // skip turns already behind you (also when a later one is closer)
@@ -2972,6 +2974,28 @@ class MainActivity : Activity() {
             val a = navTurns[navIdx]; val b = navTurns[navIdx + 1]
             val da = distanceM(l.latitude, l.longitude, a.lat, a.lon); val db = distanceM(l.latitude, l.longitude, b.lat, b.lon)
             if (da < pass || (a.road && db < da && distanceM(a.lat, a.lon, b.lat, b.lon) > db)) navIdx++ else break
+        }
+        // passed a turn without coming within `pass` of it: we got close, now it's getting further away -> next one
+        run {
+            val dn = distanceM(l.latitude, l.longitude, navTurns[navIdx].lat, navTurns[navIdx].lon)
+            if (navMinIdx != navIdx) { navMinIdx = navIdx; navMin = dn }
+            navMin = minOf(navMin, dn)
+            if (navIdx < navTurns.size - 1 && navMin < (if (car) 150.0 else 90.0) && dn > navMin + (if (car) 60.0 else 35.0)) { navIdx++; navMinIdx = -1 }
+        }
+        // off the planned runs and lifts for 3 fixes (missed a turn, took another way): route again from here
+        if (approach == null || !navTurns[navIdx].road) graph?.let { g ->
+            val r = route
+            if (r != null && t.kind != "friend") {
+                val off = (r + t).minOf { distToLine(l.latitude, l.longitude, it) }
+                pisteOff = if (off > 60) pisteOff + 1 else 0
+                if (pisteOff >= 3) {
+                    pisteOff = 0
+                    val from = g.start(l.latitude, l.longitude, current)
+                    val nr = from?.let { if (it.id == t.id) emptyList() else g.route(it, t) }
+                        ?: if (current == null) g.lifts(l.latitude, l.longitude).take(12).firstNotNullOfOrNull { s0 -> g.route(s0, t) } else null
+                    if (nr != null && nr != r) { route = nr; lastRouteFrom = from; Nav.say(this, "Rerouting"); toast("Rerouting"); drawRoute(l); updateRouteCard(); return }
+                }
+            }
         }
         val turn = navTurns[navIdx]
         val d = distanceM(l.latitude, l.longitude, turn.lat, turn.lon)
