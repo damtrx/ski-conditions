@@ -137,6 +137,7 @@ class MainActivity : Activity() {
     private lateinit var routeCard: LinearLayout
     private lateinit var routeCardTitle: TextView
     private lateinit var routeCardText: TextView
+    private var routeNavBtn: View? = null
     /** Places of the shown resort, downloaded in the background when it opens. */
     private var places: List<Poi.P>? = null
     private lateinit var condArrow: TextView
@@ -385,6 +386,10 @@ class MainActivity : Activity() {
                 addView(text(18f, MUTED).apply { text = "✕"; gravity = Gravity.CENTER; setOnClickListener { clearTarget() } }, LinearLayout.LayoutParams(px(32), px(28)))
             })
             addView(routeCardText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+            addView(LinearLayout(this@MainActivity).apply {   // start turn-by-turn, or drop the route
+                addView(Ui.button(this@MainActivity, "Navigate", 0, R.drawable.ic_navigation) { startNav() }.also { routeNavBtn = it }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
+                addView(Ui.button(this@MainActivity, "Cancel route", 2, R.drawable.ic_remove) { clearTarget() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) }
         }
         // Collapsible conditions: header (summary + ▾) always visible, the rest folds away
@@ -679,6 +684,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.71 · Route card: Navigate and Cancel route buttons",
         "0.4.70 · 3D map: tap a run or lift to route there; search grouped into lifts, runs and places",
         "0.4.69 · Routing from town tries the next lifts until one leads there; the first lift is step 1",
         "0.4.68 · Routing finds a way when the map has small gaps (falls back to a longer walk) and turns round runs mapped uphill",
@@ -2626,7 +2632,8 @@ class MainActivity : Activity() {
                 "Ski $name$closed"
             })
         }
-        if (out.isNotEmpty()) out[out.size - 1] = out.last() + " to reach " + (routeFor ?: target?.name ?: "there")
+        val dest = routeFor ?: target?.name ?: "there"
+        if (out.isNotEmpty() && !out.last().contains(dest)) out[out.size - 1] = out.last() + " to reach " + dest
         return out
     }
     /** Card at the top of the sheet: how to get there, step by step. Tap = all steps, ✕ = clear the route. */
@@ -2638,6 +2645,7 @@ class MainActivity : Activity() {
         lines.take(5).forEachIndexed { i, x -> if (i > 0) sb.append("\n"); sb.append(i + 1).append(". ").append(x) }
         if (lines.size > 5) sb.append("\n+${lines.size - 5} more · tap for all")
         routeCardText.text = sb; routeCard.visibility = View.VISIBLE
+        routeNavBtn?.visibility = if (navOn) View.GONE else View.VISIBLE
         routeListener?.invoke()
     }
     /** Title + steps of the current route (also shown on the 3D map), or null without a route. */
