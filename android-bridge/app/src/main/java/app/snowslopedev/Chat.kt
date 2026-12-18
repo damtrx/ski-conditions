@@ -291,10 +291,14 @@ object Chat {
             .addOnFailureListener { done(null, it.message) }
     }
 
-    fun join(ctx: Context, code: String, done: (String?) -> Unit) = signIn(ctx) { uid ->
-        if (uid == null) { done("Couldn't sign in. Check your internet."); return@signIn }
+    fun join(ctx: Context, code: String, done: (String?) -> Unit) {
         // invite token = 6-letter group code + invite key (groups whose link was reset); plain codes still work for older groups
         val t = code.trim().uppercase().filter { it.isLetterOrDigit() }
+        if (t.length < 6) { done("Enter the 6-letter group code"); return }   // an empty code crashed Firestore (document(""))
+        join2(ctx, t, done)
+    }
+    private fun join2(ctx: Context, t: String, done: (String?) -> Unit) = signIn(ctx) { uid ->
+        if (uid == null) { done("Couldn't sign in. Check your internet."); return@signIn }
         val c = t.take(6); val key = t.drop(6)
         db().collection("groups").document(c).update(mapOf("members" to FieldValue.arrayUnion(uid), "jk" to key))
             .addOnSuccessListener { addGroup(ctx, c, null); prefs(ctx).edit().remove("left_$c").apply(); groupName(ctx, c) {}; done(null) }

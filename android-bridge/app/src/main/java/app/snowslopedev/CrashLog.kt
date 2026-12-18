@@ -34,7 +34,7 @@ object CrashLog {
         val body = android.widget.ScrollView(a).apply {
             addView(Ui.text(a, 12f, Ui.MUTED).apply { text = txt.take(1500); typeface = android.graphics.Typeface.MONOSPACE })
         }
-        Ui.ask(a, "The app crashed last time", null, "Copy error", content = android.widget.FrameLayout(a).apply { addView(body, android.widget.FrameLayout.LayoutParams(-1, Ui.dp(a, 260))) }, cancel = "Close") {
+        Ui.ask(a, "The app crashed last time", "Sorry about that. You can copy the error now, or find it later in ⚙ Settings › About › Geek area (Last crash).", "Copy error", content = android.widget.FrameLayout(a).apply { addView(body, android.widget.FrameLayout.LayoutParams(-1, Ui.dp(a, 260))) }, cancel = "Close") {
             (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("crash", txt))
             android.widget.Toast.makeText(a, "Copied. Paste it to Claude.", android.widget.Toast.LENGTH_LONG).show(); true
         }
