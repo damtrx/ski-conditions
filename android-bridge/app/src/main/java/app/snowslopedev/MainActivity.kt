@@ -222,6 +222,15 @@ class MainActivity : Activity() {
             setMultiTouchControls(true)
             // two-finger rotate
             overlays.add(org.osmdroid.views.overlay.gestures.RotationGestureOverlay(this).apply { isEnabled = true })
+            // turning the map fires no scroll/zoom event: redraw the friend edge arrows and the buddy strip arrow when it turns
+            overlays.add(object : org.osmdroid.views.overlay.Overlay() {
+                var last = Float.NaN
+                override fun draw(c: android.graphics.Canvas?, mv: MapView?, shadow: Boolean) {
+                    val o = mv?.mapOrientation ?: return
+                    if (shadow || o == last) return
+                    last = o; main.post { if (::arrows.isInitialized) arrows.invalidate(); stripSoon() }
+                }
+            })
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             // dragging the map slides the resort card away (the mountain button brings it back)
             val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop * 2
@@ -773,6 +782,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.90 · Friend arrows turn with the map when you rotate it",
         "0.4.89 · Picked run or lift: brighter yellow with a dark edge, easy to see on Topo",
         "0.4.88 · Lifts stand out more on the map: thicker, white-edged and drawn over the runs (2D and 3D)",
         "0.4.87 · Layers button: map colours, weather on the map, show or hide friends and run names",
@@ -1373,8 +1383,8 @@ class MainActivity : Activity() {
                 chip.removeViewAt(1)
                 chip.addView(Ui.avatar(this, n.f.name, 26, n.f.uid), 1, LinearLayout.LayoutParams(px(26), px(26)).apply { marginEnd = px(8) })
             }
-            // ➤ points east at 0°: rotate to the bearing, minus the compass (or map north-up when no compass)
-            arrow.rotation = n.bearing - (if (heading.isNaN()) 0f else heading) - 90f
+            // ➤ points east at 0°: rotate to the bearing as drawn on the map (follows the map when you turn it)
+            arrow.rotation = n.bearing + map.mapOrientation - 90f
             val d = if (n.distM >= 1000) "%.1f km".format(n.distM / 1000) else "${(n.distM / 10).toInt() * 10} m"
             label.text = "${n.f.name}  $d" + if (n.ageMin >= 2) "  · ${n.ageMin} min" else ""
             chip.setOnClickListener { focusOn(n.f.lat, n.f.lon) }
