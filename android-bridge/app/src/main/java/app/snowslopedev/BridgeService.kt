@@ -231,13 +231,27 @@ class BridgeService : Service() {
         if (gpsOn && still && Gps.motionOff(this@BridgeService)) {
             gpsOn = false; offAt = System.currentTimeMillis(); Geek.count("still_off"); Log.i("SnowSlope-DEV", "still: GPS off")
             (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(locListener)
+            armWake()
         }
         main.postDelayed(this, 30_000L)
     } }
+    /** With the screen off the CPU sleeps and a normal accelerometer stops reporting, so GPS would stay off in a pocket.
+     *  Significant motion is a wake-up sensor: it wakes the phone when you start moving again. */
+    private val sigMotion = object : android.hardware.TriggerEventListener() {
+        override fun onTrigger(e: android.hardware.TriggerEvent?) {
+            if (instance !== this@BridgeService) return
+            lastMoveAt = System.currentTimeMillis()
+            if (!gpsOn) { gpsOn = true; Geek.count("still_off_ms", System.currentTimeMillis() - offAt); Log.i("SnowSlope-DEV", "significant motion: GPS on"); startLocation() }
+        }
+    }
+    private fun armWake() {
+        val sm = getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager
+        sm.getDefaultSensor(android.hardware.Sensor.TYPE_SIGNIFICANT_MOTION)?.let { try { sm.requestTriggerSensor(sigMotion, it) } catch (_: Exception) {} }
+    }
     private fun watchMotion() {
         val want = Gps.motionOff(this)
         val sm = getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager
-        if (want && !motionOn) sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)?.let {
+        if (want && !motionOn) (sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER, true) ?: sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER))?.let {   // wake-up version if the phone has one
             motionOn = sm.registerListener(motion, it, android.hardware.SensorManager.SENSOR_DELAY_NORMAL, 2_000_000)
             lastMoveAt = System.currentTimeMillis(); main.removeCallbacks(stillCheck); main.postDelayed(stillCheck, 30_000L)
         }

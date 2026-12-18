@@ -783,6 +783,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.98 · Tracking in your pocket: GPS wakes again when you move with the screen off; asks to run unrestricted",
         "0.4.97 · Your dot stays blue when you stand still (it turned grey after a minute without moving)",
         "0.4.96 · Navigation re-routes when you leave the planned runs, and moves on when you pass a turn",
         "0.4.95 · Fixed a crash when returning to the app (Android refused to start the background service)",
@@ -1566,6 +1567,16 @@ class MainActivity : Activity() {
     }
 
     /** Tap a person on the map: who, status, how fresh, and a private message. */
+    /** Phone in the pocket: Android (and Samsung's "sleeping apps") may pause the app unless its battery use is unrestricted. */
+    private fun askBatteryUnrestricted() {
+        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        if (pm.isIgnoringBatteryOptimizations(packageName)) return
+        Ui.confirm(this, "Keep tracking in your pocket", "With the screen off, Android may pause SnowSlope-DEV to save battery and your day stops counting. " +
+            "Allow it to run in the background? (Samsung: also Settings › Battery › Background usage limits, and keep SnowSlope-DEV out of sleeping apps.)", "Allow") {
+            try { startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) }
+            catch (e: Exception) { try { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {} }
+        }
+    }
     /** Ski day: tracking on/off (off by default: it keeps GPS fast) and today's totals. */
     private fun daySheet() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(16), 0, px(16), px(16)) }
@@ -1582,6 +1593,7 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(Ui.switch(this@MainActivity, on) { v ->
                     Tracker.setOn(this@MainActivity, v); BridgeService.sync(this@MainActivity); BridgeService.instance?.retrack()
+                    if (v) askBatteryUnrestricted()
                     toast(if (v) "Tracking your ski day" else "Tracking off"); fill()
                 })
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(12) })
