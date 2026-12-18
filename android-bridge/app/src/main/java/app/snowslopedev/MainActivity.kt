@@ -520,7 +520,84 @@ class MainActivity : Activity() {
         SkiData.lastResort(this)?.let { r -> io.execute { val m = try { SkiData.load(this, r, false) } catch (e: Exception) { null }; main.post { m?.let { show(it) } } } }
 
         val missing = perms.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1) else { startLocation(); autoLink() }
+        if (missing.isEmpty()) { startLocation(); autoLink() }
+        // first start, or something the app needs is off: a short guide (location always; the rest at most every 3 days)
+        val p = getSharedPreferences("ui", 0)
+        val due = System.currentTimeMillis() - p.getLong("setup_at", 0) > 3 * 86_400_000L
+        if (setupItems().any { !it.ok } && (due || !locOk())) window.decorView.postDelayed({ if (!isFinishing) setupSheet() }, 600)
+    }
+
+    // --- First-start guide: everything the app needs, each with its own Allow button ---
+    private class SetupItem(val icon: Int, val title: String, val why: String, val ok: Boolean, val fix: () -> Unit)
+    private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+    private fun locOk() = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+    /** Ask in the system dialog; if Android won't show it any more (denied twice), open the app's settings page. */
+    private fun askPerm(vararg ps: String) {
+        val asked = getSharedPreferences("ui", 0).getStringSet("asked", emptySet()) ?: emptySet()
+        if (ps.any { it in asked } && ps.none { shouldShowRequestPermissionRationale(it) }) {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))); return
+        }
+        getSharedPreferences("ui", 0).edit().putStringSet("asked", asked + ps).apply()
+        requestPermissions(arrayOf(*ps), 1)
+    }
+    private fun setupItems(): List<SetupItem> {
+        val l = mutableListOf(SetupItem(R.drawable.ic_my_location, "Precise location", "You on the map, routes, your ski day, and friends seeing you", locOk()) {
+            askPerm(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION) })
+        if (Build.VERSION.SDK_INT >= 33) l += SetupItem(R.drawable.ic_chat, "Notifications", "Chat messages, meet-ups, and the tracking notice that keeps GPS running in your pocket", granted(Manifest.permission.POST_NOTIFICATIONS)) {
+            askPerm(Manifest.permission.POST_NOTIFICATIONS) }
+        if (Build.VERSION.SDK_INT >= 31) l += SetupItem(R.drawable.ic_watch, "Nearby devices", "The link to your Suunto watch", granted(Manifest.permission.BLUETOOTH_CONNECT) && granted(Manifest.permission.BLUETOOTH_ADVERTISE)) {
+            askPerm(Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT) }
+        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        l += SetupItem(R.drawable.ic_update, "Unrestricted battery", "So Android doesn't pause tracking and sharing when the phone is in your pocket", pm.isIgnoringBatteryOptimizations(packageName)) {
+            try { startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) }
+            catch (e: Exception) { try { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {} } }
+        return l
+    }
+    /** "Allow all": goes through every missing item one after another (each system screen in turn). */
+    private var setupChain: MutableSet<String>? = null
+    private fun setupNext() {
+        val done = setupChain ?: return
+        val next = setupItems().firstOrNull { !it.ok && it.title !in done }
+        if (next == null) { setupChain = null; setupFill?.invoke(); return }
+        done += next.title; next.fix()
+    }
+    private val setupTick = Runnable { setupNext() }
+    private fun setupNextSoon() { if (setupChain != null) { main.removeCallbacks(setupTick); main.postDelayed(setupTick, 500) } }
+    private var setupDlg: android.app.Dialog? = null
+    private var setupFill: (() -> Unit)? = null
+    private fun setupSheet() {
+        if (setupDlg?.isShowing == true) return
+        getSharedPreferences("ui", 0).edit().putLong("setup_at", System.currentTimeMillis()).apply()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), 0, px(24), px(20)) }
+        fun fill() {
+            box.removeAllViews()
+            val items = setupItems()
+            box.addView(Ui.text(this, 14f, MUTED).apply {
+                text = if (items.all { it.ok }) "All set. SnowSlope-DEV has everything it needs." else "SnowSlope-DEV works best with these turned on. Tap Allow on each one."
+                setLineSpacing(0f, 1.2f); setPadding(0, 0, 0, px(10))
+            })
+            if (items.count { !it.ok } > 1) box.addView(Ui.button(this, "Allow all", 0, R.drawable.ic_settings) { setupChain = mutableSetOf(); setupNext() },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = px(6) })
+            for (it in items) box.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(10), 0, px(10))
+                addView(Ui.icon(this@MainActivity, it.icon, if (it.ok) Ui.PRIMARY else MUTED), LinearLayout.LayoutParams(px(24), px(24)).apply { marginEnd = px(16) })
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(Ui.text(this@MainActivity, 16f, Ui.ON, 500).apply { text = it.title })
+                    addView(Ui.text(this@MainActivity, 13f, MUTED).apply { text = it.why; setPadding(0, px(2), 0, 0) })
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                if (it.ok) addView(Ui.text(this@MainActivity, 18f, Ui.PRIMARY, 700).apply { text = "✓"; setPadding(px(12), 0, px(8), 0) })
+                else addView(Ui.button(this@MainActivity, "Allow", 0) { it.fix() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(8) })
+            })
+            if (Build.MANUFACTURER.equals("samsung", true)) box.addView(Ui.text(this, 12f, MUTED).apply {
+                text = "Samsung: also check Settings › Battery › Background usage limits, and keep SnowSlope-DEV out of Sleeping apps."
+                setPadding(0, px(12), 0, 0)
+            })
+        }
+        fill(); setupFill = { fill() }
+        setupDlg = Ui.sheet(this, "Set up SnowSlope-DEV", androidx.core.widget.NestedScrollView(this).apply { addView(box) }).apply {
+            setOnDismissListener { setupFill = null; setupDlg = null }; show()
+        }
     }
 
     // --- watch link switch (on by default) ---
@@ -607,6 +684,7 @@ class MainActivity : Activity() {
             renderLink()
         } as LinearLayout).apply { addView(sw) })
         if (linkWanted()) box.addView(actionRow(R.drawable.ic_more, "Watch link log", null) { go { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }() })
+        box.addView(actionRow(R.drawable.ic_settings, "Permissions", if (setupItems().all { it.ok }) "All set" else "Something is off · tap to fix") { go { setupSheet() }() })
         box.addView(actionRow(R.drawable.ic_download, "Offline maps", Offline.running?.let { "Downloading $it…" } ?: "Download a resort's 2D and 3D map for no signal") { go { offlineSheet() }() })
         box.addView(actionRow(R.drawable.ic_info, "About", "Version $ver · what's new · updates") { go { showAbout(ver) }() })
         box.addView(actionRow(R.drawable.ic_back, "Exit", "Close the app and stop the watch link", tint = Ui.DANGER) { go { confirmExit() }() })
@@ -783,6 +861,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.99 · Setup guide: location, notifications, watch and battery, each with an Allow button (also in Settings › Permissions)",
         "0.4.98 · Tracking in your pocket: GPS wakes again when you move with the screen off; asks to run unrestricted",
         "0.4.97 · Your dot stays blue when you stand still (it turned grey after a minute without moving)",
         "0.4.96 · Navigation re-routes when you leave the planned runs, and moves on when you pass a turn",
@@ -925,6 +1004,8 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        setupFill?.invoke()
+        setupNextSoon()
         autoLink()
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) startLocation()
         else where.text = "SnowSlope-DEV needs location permission."
@@ -1180,6 +1261,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume(); map.onResume()
+        setupFill?.invoke(); setupNextSoon()   // back from a settings screen of the setup guide
         BridgeService.listener = { _ -> runOnUiThread { renderLink() } }
         visible = true; showFriends(); listenChat()
         Avatars.attach(this); Avatars.watchGroups(this, Chat.codes(this))
