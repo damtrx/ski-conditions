@@ -861,6 +861,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.1 · Light theme by default, also at night (change it in Settings › Day / night)",
         "0.5.0 · Top tile shows the top height like Base; wind moved next to the temperature",
         "0.4.99 · Setup guide: location, notifications, watch and battery, each with an Allow button (also in Settings › Permissions)",
         "0.4.98 · Tracking in your pocket: GPS wakes again when you move with the screen off; asks to run unrestricted",

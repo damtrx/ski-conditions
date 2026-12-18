@@ -36,7 +36,11 @@ object Ui {
     val DANGER_C get() = dn(Color.rgb(255, 218, 214), Color.rgb(74, 30, 34))
 
     // --- Day / Night / Auto (sunrise-sunset where you are) ---
-    fun dayMode(c: Context) = c.getSharedPreferences("ui", 0).getString("daynight", "auto") ?: "auto"
+    fun dayMode(c: Context): String {   // light by default, even at night (user, 2026-12-18); "auto" saved before 0.5.1 goes back to light once
+        val p = c.getSharedPreferences("ui", 0)
+        if (!p.getBoolean("dn_reset1", false)) { p.edit().putBoolean("dn_reset1", true).apply { if (p.getString("daynight", null) == "auto") remove("daynight") }.apply() }
+        return p.getString("daynight", "day") ?: "day"
+    }
     fun setDayMode(c: Context, m: String) = c.getSharedPreferences("ui", 0).edit().putString("daynight", m).apply()
     fun wantDay(c: Context): Boolean = when (dayMode(c)) {
         "day" -> true; "night" -> false
