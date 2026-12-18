@@ -597,9 +597,84 @@ class MainActivity : Activity() {
             renderLink()
         } as LinearLayout).apply { addView(sw) })
         if (linkWanted()) box.addView(actionRow(R.drawable.ic_more, "Watch link log", null) { go { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }() })
+        box.addView(actionRow(R.drawable.ic_download, "Offline maps", Offline.running?.let { "Downloading $it…" } ?: "Download a resort's 2D and 3D map for no signal") { go { offlineSheet() }() })
         box.addView(actionRow(R.drawable.ic_info, "About", "Version $ver · what's new · updates") { go { showAbout(ver) }() })
         box.addView(actionRow(R.drawable.ic_back, "Exit", "Close the app and stop the watch link", tint = Ui.DANGER) { go { confirmExit() }() })
         dlg = Ui.sheet(this, "Settings", android.widget.ScrollView(this).apply { addView(box) }, tall = true); dlg.show()
+    }
+
+    /** Settings › Offline maps: download the current resort or any other; list of downloaded ones (Update / Remove). */
+    private fun offlineSheet() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), 0, px(24), px(24)) }
+        val status = Ui.text(this, 14f, Ui.ON)
+        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var dlg: android.app.Dialog
+        val df = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
+        fun render() {
+            val r = Offline.running
+            bar.visibility = if (r != null) View.VISIBLE else View.GONE
+            bar.isIndeterminate = r != null && Offline.total == 0
+            if (Offline.total > 0) bar.progress = 100 * Offline.done / Offline.total
+            status.text = when {
+                r != null -> if (Offline.total == 0) "Getting $r ready…" else "Downloading $r · ${Offline.done} / ${Offline.total}"
+                else -> Offline.lastResult?.let { (ok, t) -> if (t > 0 && ok < t) "Done, but ${t - ok} pieces failed. Try Update with better signal." else null } ?: ""
+            }
+            status.visibility = if (status.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+            list.removeAllViews()
+            val l = Offline.list(this)
+            if (l.isNotEmpty()) list.addView(Ui.text(this, 13f, MUTED, 600).apply { text = "ON THIS PHONE"; letterSpacing = 0.08f; setPadding(0, px(18), 0, px(4)) })
+            for ((k, o) in l) list.addView(Ui.row(this, o.optString("n"), "${o.optString("s")} · ${df.format(java.util.Date(o.optLong("t")))}", trail = null).apply {
+                setPadding(0, px(10), 0, px(10)); isClickable = true
+                setOnClickListener {
+                    Ui.menu(this@MainActivity, o.optString("n"), listOf(
+                        "Update" to { Offline.resortOf(o)?.let { Offline.download(this@MainActivity, it) } },
+                        "Remove" to { Offline.remove(this@MainActivity, k); render() }))
+                }
+            })
+        }
+        val cur = SkiData.lastResort(this)
+        if (cur != null) box.addView(Ui.button(this, "Download ${cur.name}", 0, R.drawable.ic_download) { if (Offline.running == null) Offline.download(this, cur) },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = px(8) })
+        box.addView(Ui.button(this, "Choose a resort", 1, R.drawable.ic_search) { if (Offline.running == null) offlinePick { Offline.download(this, it) } },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = px(12) })
+        box.addView(status); box.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        box.addView(list)
+        box.addView(Ui.text(this, 13f, MUTED).apply {
+            text = "Saves the pistes, lifts, places and the map (2D and 3D terrain) for the resort area, about 10-40 MB. " +
+                "Uses the Topo look, or Satellite if you picked it in Map colours (OpenStreetMap doesn't allow bulk downloads). Weather still needs signal."
+            setLineSpacing(0f, 1.25f); setPadding(0, px(18), 0, 0)
+        })
+        Offline.listener = { main.post { if (dlg.isShowing) render() } }
+        render()
+        dlg = Ui.sheet(this, "Offline maps", androidx.core.widget.NestedScrollView(this).apply { addView(box) }, tall = true)
+        dlg.setOnDismissListener { Offline.listener = null }
+        dlg.show()
+    }
+
+    /** Resort list for offline download: favourites, then nearest; the search bar searches every resort. */
+    private fun offlinePick(pick: (Resort) -> Unit) {
+        val l = here
+        io.execute {
+            val all = try { SkiData.bundledResorts(this) } catch (e: Exception) { emptyList() }
+            fun d(r: Resort) = if (l == null) 0f else FloatArray(1).also { android.location.Location.distanceBetween(l.latitude, l.longitude, r.lat, r.lon, it) }[0]
+            val favs = SkiData.favs(this)
+            val sorted = all.sortedWith(compareBy<Resort>({ it.osmType !in favs }, { if (l == null) 0f else d(it) }, { it.name }))
+            main.post {
+                lateinit var dlg: android.app.Dialog
+                val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                fun fill(q: String) {
+                    list.removeAllViews()
+                    val src = if (q.isBlank()) sorted.take(60) else sorted.filter { it.name.lowercase().contains(q.lowercase()) }.take(80)
+                    for (r in src) list.addView(Ui.row(this, r.name, listOfNotNull(SkiData.country(r), if (Offline.has(this, r)) "downloaded" else null).joinToString(" · ")).apply {
+                        isClickable = true; setOnClickListener { dlg.dismiss(); pick(r) }
+                    })
+                }
+                fill("")
+                dlg = Ui.sheet(this, "Choose a resort", android.widget.ScrollView(this).apply { addView(list) }, tall = true, onSearch = { q -> fill(q) })
+                dlg.show()
+            }
+        }
     }
 
     private fun showAbout(ver: String?) {
@@ -698,6 +773,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.83 · Offline maps (Settings): download your resort or any other, 2D and 3D, for no signal",
         "0.4.82 · Map colours: real preview of each map at your spot, and which map service it uses",
         "0.4.81 · Performance increase",
         "0.4.80 · Performance increase",

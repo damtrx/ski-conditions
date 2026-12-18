@@ -112,6 +112,8 @@ class MapLibreActivity : androidx.activity.ComponentActivity() {
 
         val r = SkiData.lastResort(this)
         web.webViewClient = object : android.webkit.WebViewClient() {
+            override fun shouldInterceptRequest(v: WebView?, req: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? =
+                req?.url?.toString()?.let { Offline.intercept(this@MapLibreActivity, it) }
             override fun onPageFinished(v: WebView?, url: String?) {
                 web.evaluateJavascript("init(${r?.lat ?: 41.8}, ${r?.lon ?: 23.45}, '${look()}', true)", null)
             }

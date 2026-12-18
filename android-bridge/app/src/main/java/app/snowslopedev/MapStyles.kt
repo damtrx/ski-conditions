@@ -36,10 +36,10 @@ object MapStyles {
     fun setCurrent(c: Context, id: String) = prefs(c).edit().putString("map_style", id).apply()
     @Volatile var lastCheck = "free tiles (no account)"
 
-    private val TOPO = org.osmdroid.tileprovider.tilesource.XYTileSource("OpenTopoMap", 0, 17, 256, ".png",
+    internal val TOPO = org.osmdroid.tileprovider.tilesource.XYTileSource("OpenTopoMap", 0, 17, 256, ".png",
         arrayOf("https://a.tile.opentopomap.org/", "https://b.tile.opentopomap.org/", "https://c.tile.opentopomap.org/"), "© OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)")
     /** Esri tiles are z/y/x. */
-    private val SAT = object : OnlineTileSourceBase("EsriWorldImagery", 0, 18, 256, "", arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"), "Imagery © Esri, Maxar, Earthstar Geographics") {
+    internal val SAT = object : OnlineTileSourceBase("EsriWorldImagery", 0, 18, 256, "", arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"), "Imagery © Esri, Maxar, Earthstar Geographics") {
         override fun getTileURLString(i: Long) = baseUrl + MapTileIndex.getZoom(i) + "/" + MapTileIndex.getY(i) + "/" + MapTileIndex.getX(i)
     }
 
