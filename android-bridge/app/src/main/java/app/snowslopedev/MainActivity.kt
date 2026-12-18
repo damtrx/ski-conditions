@@ -782,6 +782,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.95 · Fixed a crash when returning to the app (Android refused to start the background service)",
         "0.4.94 · Fixed a crash when joining a group with an empty code; crash notice says where to find the log",
         "0.4.93 · Layers panel: icons instead of words, clear ‹ › buttons",
         "0.4.92 · Layers panel: ‹ and › arrows show there is more to scroll either way",

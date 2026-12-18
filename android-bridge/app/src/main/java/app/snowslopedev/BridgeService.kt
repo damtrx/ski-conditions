@@ -51,8 +51,15 @@ class BridgeService : Service() {
         fun pushFriends() { instance?.let { s -> s.main.post { s.lastFriendCount = -1; s.sendFriends() } } }
         fun start(ctx: Context) {
             val i = Intent(ctx, BridgeService::class.java)
-            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+            // Android 12+ refuses a foreground-service start when it thinks the app isn't in the foreground
+            // (e.g. onResume behind the lock screen): don't crash, try once more a bit later.
+            try { if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) }
+            catch (e: Exception) {
+                android.util.Log.w("BridgeService", "start refused: $e")
+                if (!retried) { retried = true; android.os.Handler(Looper.getMainLooper()).postDelayed({ try { if (!running) sync(ctx) } catch (_: Exception) {} finally { retried = false } }, 5000) }
+            }
         }
+        @Volatile private var retried = false
         fun stop(ctx: Context) = ctx.stopService(Intent(ctx, BridgeService::class.java))
         fun linkWanted(ctx: Context) = ctx.getSharedPreferences("ui", 0).getBoolean("link", true)
         /** Location goes to friends in the background while sharing is on, you have a name and are in a group or chat. */
