@@ -242,7 +242,7 @@ class MainActivity : Activity() {
         // Top bar: menu, resort (tap to change) + where you are + route, webcams
         title = text(19f, Ui.ON, bold = true).apply { text = "Finding you…  ▾"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         where = text(14f, MUTED).apply { maxLines = 2 }
-        routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { chooseMode() } }
+        routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { directionsSheet() } }
         navBtn = pill("Navigate", ACCENT, R.drawable.ic_navigation) { startNav() }.apply { visibility = View.GONE }
         menuBtn = Ui.iconButton(this, R.drawable.ic_settings) { v -> openMenu(v) }
         camBtn = Ui.iconButton(this, R.drawable.ic_cam) { openWebcams() }.apply { visibility = View.GONE }
@@ -645,6 +645,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.64 · Ski routing: down the runs, up the lifts, short walks only, open lifts first; numbered directions (tap the route line), route zooms into view",
         "0.4.63 · Updates and world maps now download from snowslope-dev.web.app",
         "0.4.62 · About › Geek area: GPS fixes, crashes, battery, permissions, storage (Copy all)",
         "0.4.61 · Lifts / slopes lists: no explanation text, straight to the list",
@@ -2007,7 +2008,11 @@ class MainActivity : Activity() {
 
     private fun show(m: ResortMap) {
         resort = m; renderFav(); graph = null
-        io.execute { val g = SkiGraph(m); main.post { if (resort === m) { graph = g; updatePosition() } } }   // heavy for big resorts: off the main thread
+        io.execute {   // heavy for big resorts: off the main thread; terrain heights (cached) cap uphill walks
+            val cached = Elevations.cached(this, m)
+            val g = SkiGraph(m, cached); main.post { if (resort === m) { graph = g; updatePosition() } }
+            if (cached == null && online()) Elevations.fetch(this, m)?.let { e -> val g2 = SkiGraph(m, e); main.post { if (resort === m) { graph = g2; lastRouteFrom = null; updatePosition() } } }
+        }
         // the watch link follows the resort shown here (it used to keep its own, so the watch could get another one)
         if (BridgeService.chosen != m.resort) { BridgeService.chosen = m.resort; BridgeService.chosenChanged = true }
         current = null; target = null; route = null
@@ -2136,7 +2141,10 @@ class MainActivity : Activity() {
             sb.append("\n").append(modeIcon(effMode(a.distM))).append(" ").append(fmtLeg(a)).append(if (t.kind == "friend") "  ·  tap to change" else " to the slopes  ·  tap to change")
         }
         if (current === t) sb.append(" · you're on it")
-        else route?.firstOrNull { it !== current }?.let { sb.append("\nNext: ").append(if (it.isLift) "lift " else "run ").append(it.name) }
+        else steps().let { st ->
+            st.take(4).forEachIndexed { i, x -> sb.append("\n").append(i + 1).append(". ").append(x) }
+            if (st.size > 4) sb.append("\n+${st.size - 4} more · tap for all")
+        }
         routeText.text = sb; routeText.visibility = View.VISIBLE
         navBtn.visibility = if (navOn) View.GONE else View.VISIBLE
     }
@@ -2405,7 +2413,7 @@ class MainActivity : Activity() {
             }
         }
         box.addView(View(this).apply { setBackgroundColor(Ui.OUTLINE) }, LinearLayout.LayoutParams(MATCH_PARENT, 1).apply { setMargins(px(24), px(4), px(24), px(4)) })
-        box.addView(actionRow(R.drawable.ic_route, "Route here", "Lifts and runs to get you there") { dlg.dismiss(); setTarget(e) })
+        box.addView(actionRow(R.drawable.ic_route, "Route here", "Lifts and runs to get you there") { dlg.dismiss(); setTarget(e); fitRoute() })
         box.addView(actionRow(R.drawable.ic_cam, "Webcams", "Live cameras at ${m.resort.name}") { dlg.dismiss(); openWebcams(m.resort) })
         box.addView(actionRow(if (e.isLift) R.drawable.ic_lift_gondola else R.drawable.ic_run, if (e.isLift) "All lifts" else "All slopes", "Open and closed today") { dlg.dismiss(); showStatusList(e.isLift) })
         val title = if (e.name == "LIFT" || e.name == "RUN") (if (e.isLift) "Unnamed lift" else "Unnamed run") else e.name
@@ -2430,7 +2438,8 @@ class MainActivity : Activity() {
     private fun routeToFriend(f: Chat.Friend) {
         val e = nearestElement(f.lat, f.lon)
         if (graph != null && e != null && distToLine(f.lat, f.lon, e) <= 400) {
-            setTarget(e); followUid = f.uid
+            setTarget(e); followUid = f.uid; routeFor = f.name
+            fitRoute()
             toast("Route to ${f.name}, near ${e.name.takeUnless { it == "LIFT" || it == "RUN" } ?: if (e.isLift) "a lift" else "a run"}")
             return
         }
@@ -2443,6 +2452,12 @@ class MainActivity : Activity() {
         drawRoute(l); updatePosition(); map.invalidate()
         toast("Route to ${f.name} (${modeName(effMode(distanceM(l.latitude, l.longitude, f.lat, f.lon)))})")
     }
+    /** Zoom out so the whole highlighted route is in view. */
+    private fun fitRoute() {
+        val pts = route3d.map { GeoPoint(it.first, it.second) } + listOfNotNull(here?.let { GeoPoint(it.latitude, it.longitude) })
+        if (pts.size < 2) return
+        try { map.zoomToBoundingBox(org.osmdroid.util.BoundingBox.fromGeoPoints(pts).increaseByScale(1.3f), true) } catch (_: Exception) {}
+    }
     private fun modeName(m: String) = when (m) { "car" -> "by car"; "bike" -> "by bike"; else -> "on foot" }
     /** Called with fresh friend positions: re-route when the followed friend has moved. */
     private fun followFriend(list: List<Chat.Friend>) {
@@ -2453,15 +2468,51 @@ class MainActivity : Activity() {
             return
         }
         val e = nearestElement(f.lat, f.lon) ?: return
-        if (e !== t && distToLine(f.lat, f.lon, e) <= 400) { setTarget(e); followUid = f.uid }
+        if (e !== t && distToLine(f.lat, f.lon, e) <= 400) { setTarget(e); followUid = f.uid; routeFor = f.name }
+    }
+
+    /** Who/what the route is for, shown in the last step ("to reach Mitko"). */
+    private var routeFor: String? = null
+    /** Numbered directions: consecutive pieces of the same run/lift merged, e.g. "Take the chairlift Plato", "Ski Tomba (red)". */
+    private fun steps(): List<String> {
+        val r = route ?: return emptyList()
+        val out = ArrayList<String>(); var last: Element? = null
+        for (e in r) {
+            if (e === current) continue
+            if (last != null && last.isLift == e.isLift && last.name == e.name && e.name != "RUN" && e.name != "LIFT") continue
+            last = e
+            val closed = if (MainActivity.liveById[e.id] == 0) " (closed now)" else ""
+            out.add(if (e.isLift) {
+                val type = liftType(e).substringBefore(" ·").substringBefore(",")
+                if (e.name == "LIFT" || e.name.isBlank()) "Take the $type$closed" else "Take the lift ${e.name} ($type)$closed"
+            } else {
+                val c = when (e.kind) { "novice" -> "green"; "easy" -> "blue"; "intermediate" -> "red"; "advanced" -> "black"; "expert" -> "double black"; "freeride" -> "freeride"; else -> "" }
+                val name = if (e.name == "RUN" || e.name.isBlank()) "the ${c.ifBlank { "" }} run".replace("  ", " ") else "${e.name}${if (c.isNotBlank()) " ($c)" else ""}"
+                "Ski $name$closed"
+            })
+        }
+        if (out.isNotEmpty()) out[out.size - 1] = out.last() + " to reach " + (routeFor ?: target?.name ?: "there")
+        return out
+    }
+    private fun directionsSheet() {
+        val t = target ?: return
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(16), px(4), px(16), px(16)) }
+        val st = steps()
+        if (approachTo != null) list.addView(Ui.text(this, 15f, Ui.ON).apply { text = "0. Get to the slopes " + modeName(effMode(approach?.distM ?: 0.0)) + (approach?.let { "  ·  " + fmtLeg(it) } ?: ""); setPadding(0, px(8), 0, px(8)) })
+        if (current === t) list.addView(Ui.text(this, 15f, Ui.ON).apply { text = "You're on it"; setPadding(0, px(8), 0, px(8)) })
+        st.forEachIndexed { i, x -> list.addView(Ui.text(this, 15f, Ui.ON).apply { text = "${i + 1}. $x"; setPadding(0, px(8), 0, px(8)) }) }
+        if (st.isEmpty() && current !== t) list.addView(Ui.text(this, 14f, MUTED).apply { text = "No way found on the mapped runs and lifts" })
+        lateinit var d: android.app.Dialog
+        if (approachTo != null) list.addView(Ui.button(this, "Way to the slopes", 1, R.drawable.ic_route) { d.dismiss(); chooseMode() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8) })
+        d = Ui.sheet(this, "Directions to ${routeFor ?: t.name}", android.widget.ScrollView(this).apply { addView(list) })
     }
 
     private fun setTarget(t: Element) {
-        followUid = null
+        followUid = null; routeFor = null
         val l = here ?: run { toast("Waiting for GPS"); return }
         val g = graph ?: run { toast("Still preparing routes, try again in a moment"); return }
         target = t
-        val from = current ?: g.nearest(l.latitude, l.longitude)
+        val from = g.start(l.latitude, l.longitude, current)
         route = from?.let { if (it === t) emptyList() else g.route(it, t) }
         lastRouteFrom = from
         if (route == null) toast("No way found to ${t.name} on the mapped runs")
@@ -2660,7 +2711,9 @@ class MainActivity : Activity() {
         val r = route
         // on the slopes: runs and lifts from the piste graph
         val pts = ArrayList<GeoPoint>()
-        if (r != null) for (e in r) for (i in e.lat.indices) pts.add(GeoPoint(e.lat[i], e.lon[i]))
+        val g = graph
+        if (r != null && g != null) for ((la, lo) in g.polyline(l.latitude, l.longitude, lastRouteFrom, r)) pts.add(GeoPoint(la, lo))
+        else if (r != null) for (e in r) for (i in e.lat.indices) pts.add(GeoPoint(e.lat[i], e.lon[i]))
         route3d = pts.map { it.latitude to it.longitude }
         if (pts.isNotEmpty()) {
             routeCase = casing(pts, 24f); map.overlays.add(routeCase)

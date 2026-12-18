@@ -237,33 +237,81 @@ object SkiData {
 }
 
 /** Route over runs and lifts: from the end of one element you can join a lift's bottom station or any point of a run. */
-class SkiGraph(private val m: ResortMap) {
-    private val adj: List<List<Pair<Int, Double>>>
-    private val JOIN = 120.0
-    private val WALK = 450.0
+/**
+ * Ski routing: runs go one way (top to bottom), lifts the other way (bottom to top), joined by short skates/walks.
+ * Costs are rough seconds: ski ~7 m/s, lifts by type plus a wait, walking in boots ~1 m/s and climbing is expensive,
+ * so a route takes a lift and the next run instead of hiking uphill. Closed lifts/runs (live status) cost an extra hour.
+ * ele: optional terrain height of each element's start [2*id] and end [2*id+1] (Open-Meteo), used to cap uphill walks.
+ */
+class SkiGraph(private val m: ResortMap, private val ele: FloatArray? = null) {
+    private class Edge(val to: Int, val cost: Double)
+    private val adj: List<List<Edge>>
+    private val JOIN = 120.0     // skate onto a run / to a lift without effort
+    private val WALK = 300.0     // longest walk to a lift station
+    private val CLIMB = 25.0     // most metres up we ask you to walk
+    /** Metres from vertex i to the end of each element. */
+    private val suf: List<DoubleArray> = m.elements.map { e ->
+        val r = DoubleArray(e.lat.size)
+        for (i in e.lat.size - 2 downTo 0) r[i] = r[i + 1] + distanceM(e.lat[i], e.lon[i], e.lat[i + 1], e.lon[i + 1])
+        r
+    }
+
+    private fun dead(e: Element) = e.osmStatus in setOf("disused", "abandoned", "proposed", "planned", "construction")
+    private fun h(id: Int, end: Boolean): Double? = ele?.getOrNull(2 * id + if (end) 1 else 0)?.toDouble()?.takeIf { !it.isNaN() }
+    private fun speed(e: Element) = when (e.kind) {
+        "gondola", "cable_car", "funitel", "mixed_lift" -> 5.0
+        "drag_lift", "t-bar", "j-bar", "platter", "rope_tow", "magic_carpet", "zip_line" -> 2.5
+        else -> 3.5
+    }
+    /** Seconds to ride the lift, or to ski the run from vertex j. */
+    private fun ride(e: Element, j: Int = 0): Double =
+        if (e.isLift) 60 + e.length / speed(e)
+        else suf[e.id][j] / 7.0 * when (e.kind) { "advanced" -> 1.2; "expert", "freeride", "extreme" -> 2.0; else -> 1.0 }
 
     init {
         val n = m.elements.size
-        adj = List(n) { ArrayList<Pair<Int, Double>>() }
+        adj = List(n) { ArrayList<Edge>() }
         // bounding box per element, grown by WALK, so far-away pairs skip the per-point distance (big resorts froze the app here)
         val g = WALK / 111_320.0
         val box = m.elements.map { e -> doubleArrayOf(e.lat.min() - g, e.lat.max() + g,
             e.lon.min() - g / Math.cos(Math.toRadians(e.lat[0])).coerceAtLeast(0.2), e.lon.max() + g / Math.cos(Math.toRadians(e.lat[0])).coerceAtLeast(0.2)) }
         for (a in m.elements) {
-            val eLat = a.lat.last(); val eLon = a.lon.last()
+            if (dead(a)) continue
+            val eLat = a.lat.last(); val eLon = a.lon.last(); val ha = h(a.id, true)
             for (b in m.elements) {
-                if (a === b) continue
+                if (a === b || dead(b)) continue
                 val bb = box[b.id]
                 if (eLat < bb[0] || eLat > bb[1] || eLon < bb[2] || eLon > bb[3]) continue
-                val d = if (b.isLift) distanceM(eLat, eLon, b.lat[0], b.lon[0]) else distToLine(eLat, eLon, b)
-                if (d <= JOIN) (adj[a.id] as ArrayList).add(b.id to (b.length * (if (b.isLift) 0.3 else 1.0) + d))
-                else if (b.isLift && d <= WALK) (adj[a.id] as ArrayList).add(b.id to (b.length * 0.3 + d * 6))
+                val edge = if (b.isLift) {
+                    val d = distanceM(eLat, eLon, b.lat[0], b.lon[0])
+                    val climb = h(b.id, false)?.let { hb -> ha?.let { hb - it } } ?: 0.0
+                    when {
+                        d <= JOIN && climb <= CLIMB -> d / 1.5 + climb.coerceAtLeast(0.0) * 15
+                        d <= WALK && climb <= CLIMB -> d + climb.coerceAtLeast(0.0) * 15
+                        else -> null
+                    }
+                } else {
+                    val j = nearestVertex(b, eLat, eLon)
+                    val d = distanceM(eLat, eLon, b.lat[j], b.lon[j]).coerceAtMost(distToLine(eLat, eLon, b) + 15)
+                    val hs = h(b.id, false)
+                    when {
+                        d <= JOIN -> d / 2
+                        // a longer traverse is fine when the run starts below us
+                        j == 0 && d <= WALK && ha != null && hs != null && hs <= ha - 5 -> d / 2
+                        else -> null
+                    }
+                }
+                if (edge != null) (adj[a.id] as ArrayList).add(Edge(b.id, edge))
             }
         }
     }
 
-    /** Elements to follow from `from` (exclusive) to `to` (inclusive), or null. */
+    fun nearestVertex(e: Element, lat: Double, lon: Double): Int =
+        e.lat.indices.minByOrNull { distanceM(lat, lon, e.lat[it], e.lon[it]) } ?: 0
+
+    /** Elements to follow from `from` (exclusive) to `to` (inclusive), or null. Open lifts and runs win over closed ones. */
     fun route(from: Element, to: Element): List<Element>? {
+        val live = MainActivity.liveById
         val dist = HashMap<Int, Double>(); val prev = HashMap<Int, Int>()
         val pq = java.util.PriorityQueue<Pair<Double, Int>>(compareBy { it.first })
         dist[from.id] = 0.0; pq.add(0.0 to from.id)
@@ -271,9 +319,12 @@ class SkiGraph(private val m: ResortMap) {
             val (d, v) = pq.poll()
             if (v == to.id) break
             if (d > (dist[v] ?: Double.MAX_VALUE)) continue
-            for ((u, w) in adj[v]) {
-                val nd = d + w
-                if (nd < (dist[u] ?: Double.MAX_VALUE)) { dist[u] = nd; prev[u] = v; pq.add(nd to u) }
+            val ve = m.elements[v]
+            for (e in adj[v]) {
+                val u = m.elements[e.to]
+                val j = if (u.isLift) 0 else nearestVertex(u, ve.lat.last(), ve.lon.last())
+                val nd = d + e.cost + ride(u, j) + if (live[u.id] == 0) 3600.0 else 0.0
+                if (nd < (dist[e.to] ?: Double.MAX_VALUE)) { dist[e.to] = nd; prev[e.to] = v; pq.add(nd to e.to) }
             }
         }
         if (to.id != from.id && prev[to.id] == null) return null
@@ -284,6 +335,53 @@ class SkiGraph(private val m: ResortMap) {
 
     /** Off piste: start from the element nearest to us. */
     fun nearest(lat: Double, lon: Double): Element? = m.elements.minByOrNull { distToLine(lat, lon, it) }
+
+    /** Where a route starts: the run/lift we're on, one close by, else (in town) the nearest working lift's bottom station. */
+    fun start(lat: Double, lon: Double, current: Element?): Element? {
+        current?.let { return it }
+        val n = nearest(lat, lon) ?: return null
+        if (distToLine(lat, lon, n) <= 150) return n
+        return m.elements.filter { it.isLift && !dead(it) && MainActivity.liveById[it.id] != 0 }
+            .minByOrNull { distanceM(lat, lon, it.lat[0], it.lon[0]) }
+            ?.takeIf { distanceM(lat, lon, it.lat[0], it.lon[0]) < 5000 } ?: n
+    }
+
+    /** The line to draw: from us along the rest of `from`, then each lift whole and each run from where we join it. */
+    fun polyline(lat: Double, lon: Double, from: Element?, path: List<Element>): List<Pair<Double, Double>> {
+        val pts = ArrayList<Pair<Double, Double>>()
+        var pLat = lat; var pLon = lon
+        if (from != null) {
+            val k = if (distToLine(lat, lon, from) <= 150) { pts.add(lat to lon); nearestVertex(from, lat, lon) } else 0
+            for (i in k until from.lat.size) pts.add(from.lat[i] to from.lon[i])
+            pLat = from.lat.last(); pLon = from.lon.last()
+        }
+        for (e in path) {
+            val j = if (e.isLift) 0 else nearestVertex(e, pLat, pLon)
+            for (i in j until e.lat.size) pts.add(e.lat[i] to e.lon[i])
+            pLat = e.lat.last(); pLon = e.lon.last()
+        }
+        return pts
+    }
+}
+
+/** Terrain height of every run's and lift's two ends, from Open-Meteo, cached per resort (one fetch, then offline). */
+object Elevations {
+    fun cached(ctx: android.content.Context, m: ResortMap): FloatArray? {
+        val f = java.io.File(ctx.filesDir, "ele/${m.resort.osmType}_${m.resort.osmId}.txt")
+        if (!f.exists()) return null
+        val v = try { f.readText().split(",").map { it.toFloat() } } catch (e: Exception) { return null }
+        return if (v.size == 2 * m.elements.size) v.toFloatArray() else null
+    }
+    fun fetch(ctx: android.content.Context, m: ResortMap): FloatArray? {
+        val pts = m.elements.flatMap { listOf(it.lat.first() to it.lon.first(), it.lat.last() to it.lon.last()) }
+        if (pts.isEmpty() || pts.size > 6000) return null
+        val out = ArrayList<Float>(pts.size)
+        try { for (c in pts.chunked(100)) out.addAll(OpenMeteo.elevations(c).map { it.toFloat() }) } catch (e: Exception) { return null }
+        if (out.size != pts.size) return null
+        val f = java.io.File(ctx.filesDir, "ele/${m.resort.osmType}_${m.resort.osmId}.txt")
+        f.parentFile?.mkdirs(); f.writeText(out.joinToString(","))
+        return out.toFloatArray()
+    }
 }
 
 /** GPX route the Suunto app can import (then it syncs to the watch and shows on its map). */
