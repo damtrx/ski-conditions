@@ -139,6 +139,9 @@ class MainActivity : Activity() {
     private lateinit var routeCardTitle: TextView
     private lateinit var routeCardText: TextView
     private var routeNavBtn: View? = null
+    private var routeCardBtns: View? = null
+    /** Route card folded to its title line (▾ / ▴). */
+    private var routeCardSmall = false
     /** Places of the shown resort, downloaded in the background when it opens. */
     private var places: List<Poi.P>? = null
     private lateinit var condArrow: TextView
@@ -376,21 +379,21 @@ class MainActivity : Activity() {
             isIndeterminate = true; visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, px(4)).apply { bottomMargin = px(6) }
         }
-        routeCardText = text(14f, Ui.ON)
+        routeCardText = text(14f, MUTED).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         routeCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; visibility = View.GONE; background = Ui.pressable(this@MainActivity, Ui.SURFACE_HI, 20)
             setPadding(px(14), px(10), px(14), px(10)); isClickable = true; setOnClickListener { directionsSheet() }
             addView(LinearLayout(this@MainActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(Ui.icon(this@MainActivity, R.drawable.ic_route, ACCENT), LinearLayout.LayoutParams(px(20), px(20)).apply { marginEnd = px(8) })
-                addView(text(15f, Ui.ON, bold = true).also { routeCardTitle = it }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                addView(text(18f, MUTED).apply { text = "✕"; gravity = Gravity.CENTER; setOnClickListener { clearTarget() } }, LinearLayout.LayoutParams(px(32), px(28)))
+                addView(text(15f, Ui.ON, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }.also { routeCardTitle = it }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(text(18f, MUTED).apply { text = "▾"; gravity = Gravity.CENTER; setOnClickListener { routeCardSmall = !routeCardSmall; text = if (routeCardSmall) "▴" else "▾"; updateRouteCard() } }, LinearLayout.LayoutParams(px(40), px(32)))
             })
             addView(routeCardText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
             addView(LinearLayout(this@MainActivity).apply {   // start turn-by-turn, or drop the route
                 addView(Ui.button(this@MainActivity, "Navigate", 0, R.drawable.ic_navigation) { startNav() }.also { routeNavBtn = it }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
-                addView(Ui.button(this@MainActivity, "Cancel route", 2, R.drawable.ic_remove) { clearTarget() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
+                addView(Ui.button(this@MainActivity, "Cancel", 2, R.drawable.ic_remove) { clearTarget() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }.also { routeCardBtns = it }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) }
         }
         // Collapsible conditions: header (summary + ▾) always visible, the rest folds away
@@ -685,6 +688,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.74 · Simpler route: one compact card (where to, next step, Navigate, Cancel; tap for all steps, ▾ folds it); hidden while navigating; no route lines in the top card",
         "0.4.73 · Route drawn in violet with a glow, so it stands out from blue runs (2D and 3D)",
         "0.4.72 · Tapping the route card opens all the steps",
         "0.4.71 · Route card: Navigate and Cancel route buttons",
@@ -2176,7 +2180,7 @@ class MainActivity : Activity() {
         }
         val t = target
         if (t == null) { routeText.visibility = View.GONE; navBtn.visibility = View.GONE; routeCard.visibility = View.GONE; return }
-        navBtn.visibility = if (navOn) View.GONE else View.VISIBLE
+        navBtn.visibility = View.GONE
         val g = graph
         if (g != null && cur != null && cur !== lastRouteFrom && t.kind != "friend") {   // moved to another run/lift: route again from here
             lastRouteFrom = cur
@@ -2191,9 +2195,9 @@ class MainActivity : Activity() {
             sb.append("\n").append(modeIcon(effMode(a.distM))).append(" ").append(fmtLeg(a)).append(if (t.kind == "friend") "  ·  tap to change" else " to the slopes  ·  tap to change")
         }
         if (current === t) sb.append(" · you're on it")
-        routeText.text = sb; routeText.visibility = View.VISIBLE
+        routeText.text = sb; routeText.visibility = View.GONE   // route lives in the route card now
         updateRouteCard()
-        navBtn.visibility = if (navOn) View.GONE else View.VISIBLE
+        navBtn.visibility = View.GONE
     }
 
     // --- lifts / slopes list with open-closed status ---
@@ -2641,13 +2645,16 @@ class MainActivity : Activity() {
     }
     /** Card at the top of the sheet: how to get there, step by step. Tap = all steps, ✕ = clear the route. */
     private fun updateRouteCard() {
-        val rl = routeLines() ?: run { routeCard.visibility = View.GONE; routeListener?.invoke(); return }
-        routeCardTitle.text = rl.first
+        val rl = routeLines()
+        if (rl == null || navOn) { routeCard.visibility = View.GONE; routeListener?.invoke(); return }   // while navigating the banner is enough
+        val t = target
+        val km = if (t != null) here?.let { "  ·  %.1f km".format(distanceM(it.latitude, it.longitude, t.lat[0], t.lon[0]) / 1000) } ?: "" else ""
+        routeCardTitle.text = "➜ " + (routeFor ?: t?.name ?: "") + km
         val lines = rl.second
-        val sb = StringBuilder()
-        lines.take(5).forEachIndexed { i, x -> if (i > 0) sb.append("\n"); sb.append(i + 1).append(". ").append(x) }
-        if (lines.size > 5) sb.append("\n+${lines.size - 5} more · tap for all")
-        routeCardText.text = sb; routeCard.visibility = View.VISIBLE
+        routeCardText.text = "Next: " + lines.first() + if (lines.size > 1) "  (+${lines.size - 1} steps · tap)" else ""
+        routeCardText.visibility = if (routeCardSmall) View.GONE else View.VISIBLE
+        routeCardBtns?.visibility = if (routeCardSmall) View.GONE else View.VISIBLE
+        routeCard.visibility = View.VISIBLE
         routeNavBtn?.visibility = if (navOn) View.GONE else View.VISIBLE
         routeListener?.invoke()
     }
@@ -2741,7 +2748,7 @@ class MainActivity : Activity() {
         if (target == null) return
         navOn = true; navSrc = null; navIdx = 0; navSaidFar = -1; navSaidNear = -1; navOff = 0
         Nav.startVoice(this); renderVoice()
-        topCard.visibility = View.GONE; gearPill.visibility = View.GONE; navBanner.visibility = View.VISIBLE; navBtn.visibility = View.GONE
+        topCard.visibility = View.GONE; gearPill.visibility = View.GONE; navBanner.visibility = View.VISIBLE; navBtn.visibility = View.GONE; routeCard.visibility = View.GONE
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         headingUp = false
         map.controller.setZoom(if (approach != null && effMode(approach!!.distM) == "car") 16.5 else 17.5)
@@ -2757,7 +2764,7 @@ class MainActivity : Activity() {
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         map.mapOrientation = 0f; updateNorth()
         Nav.stopVoice()
-        if (target != null) navBtn.visibility = View.VISIBLE
+        updateRouteCard()
         if (byUser) toast("Navigation stopped · the route stays on the map")
     }
 
