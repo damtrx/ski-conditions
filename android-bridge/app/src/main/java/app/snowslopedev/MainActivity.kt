@@ -773,6 +773,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.88 · Lifts stand out more on the map: thicker, white-edged and drawn over the runs (2D and 3D)",
         "0.4.87 · Layers button: map colours, weather on the map, show or hide friends and run names",
         "0.4.86 · 3D map: tapping a run or lift shows a small card, so you can still move, turn and zoom the map",
         "0.4.85 · 3D map: the run or lift you tap glows yellow",
@@ -2241,7 +2242,7 @@ class MainActivity : Activity() {
         val idx = (e.lat.indices step step).toMutableList().also { if (it.last() != e.lat.lastIndex) it += e.lat.lastIndex }
         setPoints(idx.map { GeoPoint(e.lat[it], e.lon[it]) })
         outlinePaint.color = col; outlinePaint.strokeWidth = width; outlinePaint.strokeCap = Paint.Cap.ROUND
-        if (e.isLift && tap) outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 10f), 0f)
+        if (e.isLift && tap) outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(22f, 9f), 0f)
         title = (if (e.isLift) "Lift: " else "Run: ") + e.name + (if (!e.isLift && e.kind.isNotBlank()) " (${e.kind})" else "")
         setOnClickListener { _, _, _ -> if (tap) { liftTapped(e); true } else false }
     }
@@ -2256,11 +2257,12 @@ class MainActivity : Activity() {
             if (p.n < bb.latSouth - dLat || p.s > bb.latNorth + dLat || p.east < bb.lonWest - dLon || p.w > bb.lonEast + dLon) continue
             val e = p.e
             if (detail) {
-                casings += p.casing ?: pistePoly(e, 1, if (e.isLift) 9f else 15f, Color.WHITE, false).also { p.casing = it }
-                lines += p.line ?: pistePoly(e, 1, if (e.isLift) 5f else 9f, colour(e), true).also { p.line = it }
+                casings += p.casing ?: pistePoly(e, 1, if (e.isLift) 14f else 15f, Color.WHITE, false).also { p.casing = it }
+                lines += p.line ?: pistePoly(e, 1, if (e.isLift) 7f else 9f, colour(e), true).also { p.line = it }
             } else lines += p.coarse ?: pistePoly(e, maxOf(1, e.lat.size / 12), if (e.isLift) 3f else 5f, colour(e), true).also { p.coarse = it }
         }
-        val now = casings + lines
+        fun lift(p: Polyline) = p.title.startsWith("Lift")
+        val now = casings.filterNot(::lift) + lines.filterNot(::lift) + casings.filter(::lift) + lines.filter(::lift)   // lifts (white-cased) drawn over runs
         if (now == attachedPistes) return
         map.overlays.removeAll(attachedPistes.toSet()); map.overlays.addAll(0, now); attachedPistes = now
         if (hlLines.isNotEmpty()) { map.overlays.removeAll(hlLines.toSet()); map.overlays.addAll(0, hlLines) }   // highlight stays under the pistes
