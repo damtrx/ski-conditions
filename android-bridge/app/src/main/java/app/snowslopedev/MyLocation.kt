@@ -40,7 +40,7 @@ class MyLocation(private val density: Float) : Overlay() {
             val r = pr.metersToPixels(l.accuracy, l.latitude, pr.zoomLevel)
             if (r > density * 10) { c.drawCircle(x, y, r, fill); c.drawCircle(x, y, r, edge) }
         }
-        val stale = System.currentTimeMillis() - l.time > 60_000
+        val stale = System.currentTimeMillis() - l.time > 180_000   // no fix for 3 min (indoors, no signal): grey
         val col = if (stale) Color.rgb(140, 146, 156) else blue
         // direction: GPS course when moving, else the compass
         val dir = if (l.hasBearing() && l.hasSpeed() && l.speed > 1.5f) l.bearing else heading

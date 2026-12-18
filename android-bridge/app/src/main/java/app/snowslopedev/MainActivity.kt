@@ -783,6 +783,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.97 · Your dot stays blue when you stand still (it turned grey after a minute without moving)",
         "0.4.96 · Navigation re-routes when you leave the planned runs, and moves on when you pass a turn",
         "0.4.95 · Fixed a crash when returning to the app (Android refused to start the background service)",
         "0.4.94 · Fixed a crash when joining a group with an empty code; crash notice says where to find the log",
@@ -1764,7 +1765,7 @@ class MainActivity : Activity() {
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             try {
                 if (lm.isProviderEnabled(p)) {
-                    lm.requestLocationUpdates(p, 3000L, 5f, locListener, Looper.getMainLooper())
+                    lm.requestLocationUpdates(p, 3000L, 0f, locListener, Looper.getMainLooper())
                     lm.getLastKnownLocation(p)?.let { if (here == null) onLocation(it) }
                 }
             } catch (_: Exception) {}
