@@ -317,7 +317,7 @@ class MainActivity : Activity() {
                 background = Ui.shape(this@MainActivity, Ui.SURFACE_HI, 16)
                 foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), null, Ui.shape(this@MainActivity, Color.WHITE, 16))
                 elevation = px(6).toFloat(); isClickable = true; contentDescription = "3D map"
-                setOnClickListener { startActivity(Intent(this@MainActivity, Map3DActivity::class.java)) }
+                setOnClickListener { startActivity(Intent(this@MainActivity, MapLibreActivity::class.java)) }
                 layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply { setMargins(0, px(5), 0, px(5)) }
             })
             addView(fab(R.drawable.ic_layers) { if (wx.layer == null) setWxLayer(WeatherLayer.Layer.WIND) else setWxLayer(null) })
@@ -577,7 +577,7 @@ class MainActivity : Activity() {
                 "Night (dark)" to { Ui.setDayMode(this, "night"); recreate() },
                 "Auto (sunrise to sunset)" to { Ui.setDayMode(this, "auto"); recreate() }))
         }() })
-        box.addView(actionRow(R.drawable.ic_terrain, "3D map", "Mapbox terrain, pistes and friends") { go { startActivity(Intent(this, Map3DActivity::class.java)) }() })
+        box.addView(actionRow(R.drawable.ic_terrain, "3D map", "Free 3D terrain, pistes and friends") { go { startActivity(Intent(this, MapLibreActivity::class.java)) }() })
         box.addView(actionRow(R.drawable.ic_near_me, if (showNorth()) "Hide north arrow" else "Show north arrow", null) {
             go { getSharedPreferences("ui", 0).edit().putBoolean("north", !showNorth()).apply(); updateNorth() }() })
         header("App")
@@ -693,6 +693,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.78 · New free 3D map (MapLibre, no Mapbox account): terrain, Topo/Streets/Satellite, pistes, route, friends, falling snow",
         "0.4.77 · Weather strip retries when the forecast service is busy; terrain heights asked for far fewer points",
         "0.4.76 · Map tiles kept for a month (fewer downloads); if Mapbox refuses tiles the map switches to OpenStreetMap and says why",
         "0.4.75 · Route card: small arrow (navigate) and ✕ (cancel) buttons, 3 steps shown; while navigating it stays folded, ▴ opens it",
