@@ -873,6 +873,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.4 · Layers panel: each icon has its name under it; gusts got their own icon",
         "0.5.3 · Geek area: last crash shows its version and time, with Copy and Clear; an update clears it",
         "0.5.2 · 3D map: tapped run or lift shows its top and bottom height",
         "0.5.1 · Light theme by default, also at night (change it in Settings › Day / night)",
@@ -1395,13 +1396,17 @@ class MainActivity : Activity() {
     private lateinit var wxRow: View
     /** First chip: the map itself, cycles Satellite -> Topo -> OpenStreetMap. */
     private val MAP_CYCLE = listOf("satellite", "topo", "osm-classic")
-    private fun mapChipText() = when (MapStyles.chosen(this).id) { "satellite" -> "🛰"; "topo" -> "⛰"; else -> "🗺" }
+    /** Chip = big icon over a small word, so similar icons (wind / gusts) are easy to tell apart. */
+    private fun chip(icon: String, word: String): CharSequence = android.text.SpannableString("$icon\n$word").apply {
+        setSpan(android.text.style.RelativeSizeSpan(0.5f), icon.length + 1, length, 0)
+    }
+    private fun mapChipText() = when (MapStyles.chosen(this).id) { "satellite" -> chip("🛰", "Satellite"); "topo" -> chip("⛰", "Topo"); else -> chip("🗺", "OSM") }
     private fun mapName() = when (MapStyles.chosen(this).id) { "satellite" -> "Satellite"; "topo" -> "Topo"; "osm-classic" -> "OpenStreetMap"; else -> MapStyles.chosen(this).title }
-    private fun wxIcon(l: WeatherLayer.Layer) = when (l) { WeatherLayer.Layer.WIND -> "💨"; WeatherLayer.Layer.GUST -> "🌬"; WeatherLayer.Layer.TEMP -> "🌡"; WeatherLayer.Layer.SNOW -> "❄"; WeatherLayer.Layer.RAIN -> "🌧"; WeatherLayer.Layer.CLOUD -> "☁" }
+    private fun wxIcon(l: WeatherLayer.Layer) = when (l) { WeatherLayer.Layer.WIND -> "💨"; WeatherLayer.Layer.GUST -> "🌪"; WeatherLayer.Layer.TEMP -> "🌡"; WeatherLayer.Layer.SNOW -> "❄"; WeatherLayer.Layer.RAIN -> "🌧"; WeatherLayer.Layer.CLOUD -> "☁" }
     private fun buildWxPanel() {
         wxChips = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         wxChips.addView(Ui.text(this, 13f, Ui.ON, 600).apply {
-            text = mapChipText(); tag = "map"; textSize = 20f; gravity = Gravity.CENTER; setPadding(px(12), px(4), px(12), px(4)); contentDescription = "Map"
+            text = mapChipText(); tag = "map"; textSize = 20f; gravity = Gravity.CENTER; setLineSpacing(0f, 0.85f); setPadding(px(10), px(4), px(10), px(4)); contentDescription = "Map"
             isClickable = true
             setOnClickListener {
                 val i = MAP_CYCLE.indexOf(MapStyles.chosen(this@MainActivity).id)
@@ -1410,7 +1415,8 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(10) })
         for (l in WeatherLayer.Layer.values()) wxChips.addView(Ui.text(this, 13f, Ui.ON, 600).apply {
-            text = wxIcon(l); tag = l; textSize = 20f; gravity = Gravity.CENTER; setPadding(px(12), px(4), px(12), px(4)); contentDescription = l.title
+            text = chip(wxIcon(l), when (l) { WeatherLayer.Layer.TEMP -> "Temp"; WeatherLayer.Layer.SNOW -> "Snow"; else -> l.title }); tag = l; textSize = 20f; gravity = Gravity.CENTER
+            setLineSpacing(0f, 0.85f); setPadding(px(10), px(4), px(10), px(4)); contentDescription = l.title
             isClickable = true; setOnClickListener { setWxLayer(if (wx.layer == l) null else l); if (wx.layer == l) toast(l.title) }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
         wxLegend = WeatherLayer.Legend(this)
