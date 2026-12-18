@@ -504,6 +504,7 @@ class MainActivity : Activity() {
         header("Ski")
         box.addView(actionRow(R.drawable.ic_search, "Ski resorts", resort?.resort?.name?.let { "Now: $it" }) { go { pickResort() }() })
         box.addView(actionRow(R.drawable.ic_route, "Route to a lift or run", null, resort != null) { go { pickLift() }() })
+        box.addView(actionRow(R.drawable.ic_search, "Places in the resort", "Huts, food, rental, parking, toilets, first aid", resort != null) { go { poiSheet() }() })
         if (target != null) box.addView(actionRow(R.drawable.ic_remove, "Clear route", target?.name, tint = Ui.DANGER) { go { clearTarget() }() })
         box.addView(actionRow(R.drawable.ic_cloud, "Weather", "14-day forecast and graphs") { go { openForecast() }() })
         box.addView(actionRow(R.drawable.ic_cam, "Webcams", if (camUrl == null) "None found for this resort" else null, camUrl != null) { go { openWebcams() }() })
@@ -645,6 +646,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.65 · Places search in the resort (☰ › Places): huts, food, rental, parking, toilets, first aid; route there",
         "0.4.64 · Ski routing: down the runs, up the lifts, short walks only, open lifts first; numbered directions (tap the route line), route zooms into view",
         "0.4.63 · Updates and world maps now download from snowslope-dev.web.app",
         "0.4.62 · About › Geek area: GPS fixes, crashes, battery, permissions, storage (Copy all)",
@@ -2258,6 +2260,54 @@ class MainActivity : Activity() {
         }); dlg.show()
     }
     private fun diffOrder(k: String) = listOf("novice", "easy", "intermediate", "advanced", "expert", "freeride", "extreme").indexOf(k).let { if (it < 0) 9 else it }
+
+    // --- Places (POI) in the current resort ---
+    private var poiMarker: Marker? = null
+    private fun poiSheet() {
+        val m = resort ?: run { toast("No resort loaded"); return }
+        toast("Loading places…")
+        io.execute {
+            val r = try { Result.success(Poi.load(this, m)) } catch (e: Exception) { Result.failure(e) }
+            main.post {
+                if (resort !== m || isFinishing) return@post
+                val list = r.getOrElse { toast(it.message ?: "Couldn't load places"); return@post }
+                if (list.isEmpty()) { toast("No places mapped in ${m.resort.name}"); return@post }
+                val l = here
+                fun d(p: Poi.P) = if (l == null) distanceM(m.resort.lat, m.resort.lon, p.lat, p.lon) else distanceM(l.latitude, l.longitude, p.lat, p.lon)
+                val sorted = list.sortedBy { d(it) }
+                val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(12)) }
+                lateinit var dlg: android.app.Dialog
+                for (p in sorted) {
+                    val icon = TextView(this).apply { text = p.emoji; textSize = 22f; gravity = Gravity.CENTER }
+                    val dist = d(p).let { if (it < 1000) "%.0f m".format(it) else "%.1f km".format(it / 1000) }
+                    val row = Ui.row(this, p.name, if (p.name == p.type) dist else "${p.type} · $dist", icon, null)
+                    row.isClickable = true; row.setOnClickListener { dlg.dismiss(); showPoi(p) }
+                    row.tag = (p.name + " " + p.type).lowercase()
+                    box.addView(row)
+                }
+                dlg = Ui.sheet(this, "Places · ${m.resort.name}", android.widget.ScrollView(this).apply { addView(box) }, tall = true, onSearch = { q ->
+                    for (i in 0 until box.childCount) box.getChildAt(i).let { v -> v.visibility = if (q.isEmpty() || (v.tag as? String)?.contains(q.lowercase()) == true) View.VISIBLE else View.GONE }
+                }); dlg.show()
+            }
+        }
+    }
+    private fun showPoi(p: Poi.P) {
+        poiMarker?.let { map.overlays.remove(it) }
+        poiMarker = Marker(map).apply {
+            position = GeoPoint(p.lat, p.lon); title = "${p.emoji} ${p.name}"; snippet = p.type
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+            setOnMarkerClickListener { _, _ -> poiActions(p); true }
+        }
+        map.overlays.add(poiMarker); focusOn(p.lat, p.lon); map.invalidate()
+        poiActions(p)
+    }
+    private fun poiActions(p: Poi.P) {
+        lateinit var dlg: android.app.Dialog
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(12)) }
+        box.addView(actionRow(R.drawable.ic_route, "Route here", "Down the runs and up the lifts") { dlg.dismiss(); routeToFriend(Chat.Friend("poi", p.name, p.lat, p.lon, System.currentTimeMillis(), "")); followUid = null; fitRoute() })
+        box.addView(actionRow(R.drawable.ic_remove, "Remove the marker", null, tint = Ui.DANGER) { dlg.dismiss(); poiMarker?.let { map.overlays.remove(it) }; poiMarker = null; map.invalidate() })
+        dlg = Ui.sheet(this, "${p.emoji} ${p.name}", box); dlg.show()
+    }
 
     private fun pickLift() {
         val m = resort ?: run { toast("No resort loaded"); return }
