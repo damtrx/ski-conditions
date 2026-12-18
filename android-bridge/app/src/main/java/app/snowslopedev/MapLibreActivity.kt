@@ -226,7 +226,11 @@ class MapLibreActivity : androidx.activity.ComponentActivity() {
         val st = when (MainActivity.liveById[e.id]) { 1 -> "Open"; 0 -> "Closed"; else -> null }
         val kind = if (e.isLift) e.kind.replace('_', ' ').ifBlank { "lift" } else e.kind.ifBlank { "run" }
         val name = e.name.takeUnless { it.isBlank() || it == "LIFT" || it == "RUN" } ?: if (e.isLift) "Lift" else "Run"
-        Ui.ask(this, name, listOfNotNull(kind.replaceFirstChar { it.uppercase() }, "%.1f km".format(e.length / 1000), st).joinToString(" · "), "Route here", cancel = "Close") {
+        // yellow glow on the whole run / lift (all parts with the same name), like the 2D map; Close clears it
+        MainActivity.selectedIds = (if (name == e.name) m.elements.filter { it.name == e.name && it.kind == e.kind && it.isLift == e.isLift } else listOf(e)).map { it.id }.toSet()
+        loadPistes()
+        Ui.ask(this, name, listOfNotNull(kind.replaceFirstChar { it.uppercase() }, "%.1f km".format(e.length / 1000), st).joinToString(" · "), "Route here", cancel = "Close",
+            onCancel = { MainActivity.selectedIds = emptySet(); loadPistes() }) {
             val main = MainActivity.inst?.get()
             if (main != null && main.routeToElement(m, e.id)) { drawRoute(); updateRouteCard() } else { val k = e.lat.size / 2; routeTo(e.lat[k], e.lon[k], name) }
             true

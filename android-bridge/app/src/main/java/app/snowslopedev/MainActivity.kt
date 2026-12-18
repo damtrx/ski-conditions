@@ -773,6 +773,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.85 · 3D map: the run or lift you tap glows yellow",
         "0.4.84 · Offline maps: retries busy map servers, Update gets only missing pieces",
         "0.4.83 · Offline maps (Settings): download your resort or any other, 2D and 3D, for no signal",
         "0.4.82 · Map colours: real preview of each map at your spot, and which map service it uses",
