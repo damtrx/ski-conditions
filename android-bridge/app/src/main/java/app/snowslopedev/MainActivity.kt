@@ -693,6 +693,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.80 · Performance increase",
         "0.4.79 · Mapbox removed: 2D map uses the same free maps as 3D (Topo is the new default, Satellite, OSM styles); smaller app",
         "0.4.78 · New free 3D map (MapLibre, no Mapbox account): terrain, Topo/Streets/Satellite, pistes, route, friends, falling snow",
         "0.4.77 · Weather strip retries when the forecast service is busy; terrain heights asked for far fewer points",

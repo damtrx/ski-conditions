@@ -125,4 +125,41 @@ function snowTick(){
   });
   requestAnimationFrame(snowTick);
 }
+// meteors: chunks streaking in with fiery tails, a flash where they land
+var met = [], booms = [], metOn = false;
+function setMeteors(on){ if (on && !metOn) { metOn = true; requestAnimationFrame(metTick); } if (!on) { metOn = false; met = []; booms = []; } }
+function metTick(){
+  if (!metOn) return;
+  var w = cv.width = innerWidth, h = cv.height = innerHeight;
+  if (met.length < 7 && Math.random() < 0.06) {
+    var tx = w * (0.15 + Math.random() * 0.7), ty = h * (0.35 + Math.random() * 0.5);
+    met.push({x:tx - h * 0.9, y:ty - h * 1.1, tx:tx, ty:ty, r:11 + Math.random() * 9, v:0.012 + Math.random() * 0.01, t:0, sx:tx - h * 0.9, sy:ty - h * 1.1, spin:Math.random()*6});
+  }
+  cx.clearRect(0,0,w,h);
+  met = met.filter(function(m){
+    m.t += m.v; m.spin += 0.2;
+    var e = m.t * m.t; m.x = m.sx + (m.tx - m.sx) * e; m.y = m.sy + (m.ty - m.sy) * e;
+    var dx = m.tx - m.sx, dy = m.ty - m.sy, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, tail = 60 + 140 * m.t;
+    var g = cx.createLinearGradient(m.x, m.y, m.x - ux * tail, m.y - uy * tail);
+    g.addColorStop(0, 'rgba(255,220,120,0.95)'); g.addColorStop(0.3, 'rgba(255,120,30,0.6)'); g.addColorStop(1, 'rgba(255,60,0,0)');
+    cx.strokeStyle = g; cx.lineWidth = m.r * 1.6; cx.lineCap = 'round';
+    cx.beginPath(); cx.moveTo(m.x, m.y); cx.lineTo(m.x - ux * tail, m.y - uy * tail); cx.stroke();
+    cx.save(); cx.translate(m.x, m.y); cx.rotate(m.spin);
+    cx.fillStyle = '#5a3a28'; cx.beginPath();
+    for (var k = 0; k < 7; k++) { var a = k / 7 * 6.283, rr = m.r * (0.75 + 0.35 * Math.sin(k * 2.3)); cx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    cx.closePath(); cx.fill(); cx.strokeStyle = '#ffb347'; cx.lineWidth = 1.5; cx.stroke(); cx.restore();
+    if (m.t >= 1) { booms.push({x:m.tx, y:m.ty, t:0, r:m.r}); return false; }
+    return true;
+  });
+  booms = booms.filter(function(b){
+    b.t += 0.035;
+    var R = b.r * (2 + 10 * b.t), a = 1 - b.t;
+    var g = cx.createRadialGradient(b.x, b.y, 0, b.x, b.y, R);
+    g.addColorStop(0, 'rgba(255,255,220,' + a + ')'); g.addColorStop(0.4, 'rgba(255,140,30,' + a * 0.8 + ')'); g.addColorStop(1, 'rgba(120,40,0,0)');
+    cx.fillStyle = g; cx.beginPath(); cx.arc(b.x, b.y, R, 0, 6.283); cx.fill();
+    cx.strokeStyle = 'rgba(80,50,40,' + a * 0.7 + ')'; cx.lineWidth = 2; cx.beginPath(); cx.arc(b.x, b.y, R * 1.2, 0, 6.283); cx.stroke();
+    return b.t < 1;
+  });
+  requestAnimationFrame(metTick);
+}
 </script></body></html>

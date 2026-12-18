@@ -161,7 +161,10 @@ class MapLibreActivity : androidx.activity.ComponentActivity() {
             snowNow = v; runOnUiThread { applySnow() }
         }
     }
-    private fun applySnow() = js("setSnow(${if (snowOn()) snowNow ?: 0.0 else 0.0})")
+    private fun applySnow() {
+        if (SkiData.lastResort(this)?.name?.lowercase()?.contains("bansko") == true) { js("setSnow(0);setMeteors(true)"); return }   // special weather
+        js("setSnow(${if (snowOn()) snowNow ?: 0.0 else 0.0})")
+    }
 
     // ---- pistes ----
     private fun colour(e: Element): String = if (e.isLift) "#19191e" else when (e.kind) {
