@@ -129,6 +129,12 @@ class MainActivity : Activity() {
     private lateinit var arrows: FriendArrows
     private lateinit var condBody: LinearLayout
     private lateinit var condSummary: TextView
+    private lateinit var poiBar: android.widget.ProgressBar
+    private lateinit var routeCard: LinearLayout
+    private lateinit var routeCardTitle: TextView
+    private lateinit var routeCardText: TextView
+    /** Places of the shown resort, downloaded in the background when it opens. */
+    private var places: List<Poi.P>? = null
     private lateinit var condArrow: TextView
     private lateinit var friendStrip: LinearLayout
     private var lastConeAt = 0L
@@ -242,7 +248,7 @@ class MainActivity : Activity() {
         // Top bar: menu, resort (tap to change) + where you are + route, webcams
         title = text(19f, Ui.ON, bold = true).apply { text = "Finding you…  ▾"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         where = text(14f, MUTED).apply { maxLines = 2 }
-        routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { directionsSheet() } }
+        routeText = text(14f, ACCENT).apply { visibility = View.GONE; setOnClickListener { chooseMode() } }
         navBtn = pill("Navigate", ACCENT, R.drawable.ic_navigation) { startNav() }.apply { visibility = View.GONE }
         menuBtn = Ui.iconButton(this, R.drawable.ic_settings) { v -> openMenu(v) }
         camBtn = Ui.iconButton(this, R.drawable.ic_cam) { openWebcams() }.apply { visibility = View.GONE }
@@ -359,12 +365,34 @@ class MainActivity : Activity() {
         for (k in 2..5) (tiles[k].first.parent as View).apply { isClickable = true; background = Ui.pressable(this@MainActivity, Ui.SURFACE_HI, 20); setOnClickListener { refreshConditions() } }
         fcRow = LinearLayout(this).apply { setPadding(0, px(2), 0, px(4)); visibility = View.GONE }
         hint = text(12f, Color.rgb(150, 158, 170)).apply { text = "Loading conditions…"; setPadding(px(3), px(6), 0, px(6)); setOnClickListener { refreshConditions() } }
+        poiBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true; visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, px(4)).apply { bottomMargin = px(6) }
+        }
+        routeCardText = text(14f, Ui.ON)
+        routeCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE; background = Ui.pressable(this@MainActivity, Ui.SURFACE_HI, 20)
+            setPadding(px(14), px(10), px(14), px(10)); isClickable = true; setOnClickListener { directionsSheet() }
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(Ui.icon(this@MainActivity, R.drawable.ic_route, ACCENT), LinearLayout.LayoutParams(px(20), px(20)).apply { marginEnd = px(8) })
+                addView(text(15f, Ui.ON, bold = true).also { routeCardTitle = it }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(text(18f, MUTED).apply { text = "✕"; gravity = Gravity.CENTER; setOnClickListener { clearTarget() } }, LinearLayout.LayoutParams(px(32), px(28)))
+            })
+            addView(routeCardText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) }
+        }
         // Collapsible conditions: header (summary + ▾) always visible, the rest folds away
         condSummary = text(14f, Ui.ON, bold = true).apply { text = "Conditions"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         condArrow = text(16f, MUTED).apply { gravity = Gravity.CENTER }
         val condHead = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(px(4), px(2), px(4), px(8))
-            addView(condSummary, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(condArrow, LinearLayout.LayoutParams(px(32), px(28)))
+            addView(condSummary, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(FrameLayout(this@MainActivity).apply {   // search lifts, runs and places
+                background = Ui.pressable(this@MainActivity, Ui.SURFACE_HI, 16); isClickable = true; setOnClickListener { searchAll() }
+                addView(Ui.icon(this@MainActivity, R.drawable.ic_search, Ui.ON), FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(px(40), px(32)).apply { marginStart = px(8) })
+            addView(condArrow, LinearLayout.LayoutParams(px(32), px(28)))
             setOnClickListener { setExpanded(!expanded()) }
         }
         condBody = LinearLayout(this).apply {
@@ -412,7 +440,7 @@ class MainActivity : Activity() {
             setPadding(px(16), px(10), px(16), px(8)); elevation = px(8).toFloat()
             addView(View(this@MainActivity).apply { background = round(Ui.OUTLINE, 3f) },
                 LinearLayout.LayoutParams(px(32), px(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(8) })
-            addView(condHead); addView(condBody)
+            addView(routeCard); addView(condHead); addView(poiBar); addView(condBody)
         }
         // Bottom bar: the main actions, always one tap away
         chatBadge = Ui.badge(this)
@@ -646,6 +674,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.66 · 🔍 in the conditions bar searches lifts, runs and places; places download by themselves; route card with the steps",
         "0.4.65 · Places search in the resort (☰ › Places): huts, food, rental, parking, toilets, first aid; route there",
         "0.4.64 · Ski routing: down the runs, up the lifts, short walks only, open lifts first; numbered directions (tap the route line), route zooms into view",
         "0.4.63 · Updates and world maps now download from snowslope-dev.web.app",
@@ -2013,6 +2042,7 @@ class MainActivity : Activity() {
         io.execute {   // heavy for big resorts: off the main thread; terrain heights (cached) cap uphill walks
             val cached = Elevations.cached(this, m)
             val g = SkiGraph(m, cached); main.post { if (resort === m) { graph = g; updatePosition() } }
+            loadPlaces(m)
             if (cached == null && online()) Elevations.fetch(this, m)?.let { e -> val g2 = SkiGraph(m, e); main.post { if (resort === m) { graph = g2; lastRouteFrom = null; updatePosition() } } }
         }
         // the watch link follows the resort shown here (it used to keep its own, so the watch could get another one)
@@ -2127,7 +2157,7 @@ class MainActivity : Activity() {
             else -> "Off piste"
         }
         val t = target
-        if (t == null) { routeText.visibility = View.GONE; navBtn.visibility = View.GONE; return }
+        if (t == null) { routeText.visibility = View.GONE; navBtn.visibility = View.GONE; routeCard.visibility = View.GONE; return }
         navBtn.visibility = if (navOn) View.GONE else View.VISIBLE
         val g = graph
         if (g != null && cur != null && cur !== lastRouteFrom && t.kind != "friend") {   // moved to another run/lift: route again from here
@@ -2143,11 +2173,8 @@ class MainActivity : Activity() {
             sb.append("\n").append(modeIcon(effMode(a.distM))).append(" ").append(fmtLeg(a)).append(if (t.kind == "friend") "  ·  tap to change" else " to the slopes  ·  tap to change")
         }
         if (current === t) sb.append(" · you're on it")
-        else steps().let { st ->
-            st.take(4).forEachIndexed { i, x -> sb.append("\n").append(i + 1).append(". ").append(x) }
-            if (st.size > 4) sb.append("\n+${st.size - 4} more · tap for all")
-        }
         routeText.text = sb; routeText.visibility = View.VISIBLE
+        updateRouteCard()
         navBtn.visibility = if (navOn) View.GONE else View.VISIBLE
     }
 
@@ -2263,14 +2290,23 @@ class MainActivity : Activity() {
 
     // --- Places (POI) in the current resort ---
     private var poiMarker: Marker? = null
+    /** Background download (cached 7 days) with a thin progress bar under the conditions header. */
+    private fun loadPlaces(m: ResortMap) {
+        places = null
+        main.post { poiBar.visibility = View.VISIBLE }
+        val p = try { Poi.load(this, m) } catch (e: Exception) { null }
+        main.post { if (resort === m) { places = p; poiBar.visibility = View.GONE } }
+    }
     private fun poiSheet() {
         val m = resort ?: run { toast("No resort loaded"); return }
-        toast("Loading places…")
+        val ready = places
+        if (ready == null) toast("Loading places…")
         io.execute {
-            val r = try { Result.success(Poi.load(this, m)) } catch (e: Exception) { Result.failure(e) }
+            val r = if (ready != null) Result.success(ready) else try { Result.success(Poi.load(this, m)) } catch (e: Exception) { Result.failure(e) }
             main.post {
                 if (resort !== m || isFinishing) return@post
                 val list = r.getOrElse { toast(it.message ?: "Couldn't load places"); return@post }
+                places = list
                 if (list.isEmpty()) { toast("No places mapped in ${m.resort.name}"); return@post }
                 val l = here
                 fun d(p: Poi.P) = if (l == null) distanceM(m.resort.lat, m.resort.lon, p.lat, p.lon) else distanceM(l.latitude, l.longitude, p.lat, p.lon)
@@ -2290,6 +2326,41 @@ class MainActivity : Activity() {
                 }); dlg.show()
             }
         }
+    }
+    /** One search for lifts, runs and places of the current resort, nearest first. */
+    private fun searchAll() {
+        val m = resort ?: run { toast("No resort loaded"); return }
+        val l = here
+        fun d(lat: Double, lon: Double) = if (l == null) distanceM(m.resort.lat, m.resort.lon, lat, lon) else distanceM(l.latitude, l.longitude, lat, lon)
+        fun km(x: Double) = if (x < 1000) "%.0f m".format(x) else "%.1f km".format(x / 1000)
+        class Hit(val title: String, val sub: String, val lead: View, val dist: Double, val go: () -> Unit)
+        val hits = ArrayList<Hit>()
+        val seen = HashSet<String>()
+        for (e in m.elements) {
+            if (e.name.isBlank() || e.name == "LIFT" || e.name == "RUN" || !seen.add("${e.isLift}|${e.name}")) continue
+            val k = e.lat.size / 2; val dd = d(e.lat[k], e.lon[k])
+            val st = MainActivity.liveById[e.id]
+            val lead = Ui.icon(this, if (e.isLift) liftIcon(e.kind) else R.drawable.ic_run, if (e.isLift) Ui.ON else colour(e))
+            hits.add(Hit(e.name, (if (e.isLift) liftType(e) else diffName(e.kind)) + (if (st == 0) " · closed" else if (st == 1) " · open" else "") + " · " + km(dd), lead, dd) { focusOn(e.lat[k], e.lon[k]); liftTapped(e) })
+        }
+        for (p in places.orEmpty()) {
+            val dd = d(p.lat, p.lon)
+            hits.add(Hit(p.name, (if (p.name == p.type) "" else p.type + " · ") + km(dd), TextView(this).apply { text = p.emoji; textSize = 20f; gravity = Gravity.CENTER }, dd) { showPoi(p) })
+        }
+        if (hits.isEmpty()) { toast("Nothing mapped here yet"); return }
+        hits.sortBy { it.dist }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, px(12)) }
+        lateinit var dlg: android.app.Dialog
+        if (places == null) box.addView(Ui.text(this, 12f, MUTED).apply { text = "Places are still downloading…"; setPadding(px(24), px(4), px(24), px(8)) })
+        for (h in hits) {
+            val row = Ui.row(this, h.title, h.sub, h.lead, null)
+            row.isClickable = true; row.setOnClickListener { dlg.dismiss(); h.go() }
+            row.tag = (h.title + " " + h.sub).lowercase()
+            box.addView(row)
+        }
+        dlg = Ui.sheet(this, "Search ${m.resort.name}", android.widget.ScrollView(this).apply { addView(box) }, tall = true, onSearch = { q ->
+            for (i in 0 until box.childCount) box.getChildAt(i).let { v -> if (v.tag != null) v.visibility = if (q.isEmpty() || (v.tag as String).contains(q.lowercase())) View.VISIBLE else View.GONE }
+        }); dlg.show()
     }
     private fun showPoi(p: Poi.P) {
         poiMarker?.let { map.overlays.remove(it) }
@@ -2543,6 +2614,20 @@ class MainActivity : Activity() {
         }
         if (out.isNotEmpty()) out[out.size - 1] = out.last() + " to reach " + (routeFor ?: target?.name ?: "there")
         return out
+    }
+    /** Card at the top of the sheet: how to get there, step by step. Tap = all steps, ✕ = clear the route. */
+    private fun updateRouteCard() {
+        val t = target ?: run { routeCard.visibility = View.GONE; return }
+        routeCardTitle.text = "How to reach " + (routeFor ?: t.name)
+        val lines = ArrayList<String>()
+        approach?.let { a -> lines.add(modeIcon(effMode(a.distM)) + " " + fmtLeg(a) + if (t.kind == "friend") "" else " to the slopes") }
+        if (current === t) lines.add("You're on it")
+        lines.addAll(steps())
+        if (lines.isEmpty()) lines.add(if (route == null && !approachBusy && t.kind != "friend") "No way found on the mapped runs and lifts" else "Finding the way…")
+        val sb = StringBuilder()
+        lines.take(5).forEachIndexed { i, x -> if (i > 0) sb.append("\n"); sb.append(i + 1).append(". ").append(x) }
+        if (lines.size > 5) sb.append("\n+${lines.size - 5} more · tap for all")
+        routeCardText.text = sb; routeCard.visibility = View.VISIBLE
     }
     private fun directionsSheet() {
         val t = target ?: return
