@@ -773,6 +773,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.4.89 · Picked run or lift: brighter yellow with a dark edge, easy to see on Topo",
         "0.4.88 · Lifts stand out more on the map: thicker, white-edged and drawn over the runs (2D and 3D)",
         "0.4.87 · Layers button: map colours, weather on the map, show or hide friends and run names",
         "0.4.86 · 3D map: tapping a run or lift shows a small card, so you can still move, turn and zoom the map",
@@ -2661,9 +2662,15 @@ class MainActivity : Activity() {
         val group = if (e == null || m == null) emptyList() else if (e.name == "LIFT" || e.name == "RUN" || e.name.isBlank()) listOf(e)
             else m.elements.filter { it.name == e.name && it.kind == e.kind && it.isLift == e.isLift }
         selectedIds = group.map { it.id }.toSet()
+        for (g in group) hlLines += Polyline(map).apply {     // dark edge first, so the yellow shows on light (topo/snow) maps too
+            setPoints(g.lat.indices.map { GeoPoint(g.lat[it], g.lon[it]) })
+            outlinePaint.color = Color.argb(150, 26, 20, 0); outlinePaint.strokeWidth = 19 * dp
+            outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND; outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+            infoWindow = null; setOnClickListener { _, _, _ -> false }
+        }
         for (g in group) hlLines += Polyline(map).apply {
             setPoints(g.lat.indices.map { GeoPoint(g.lat[it], g.lon[it]) })
-            outlinePaint.color = Color.argb(150, 255, 214, 0); outlinePaint.strokeWidth = 12 * dp
+            outlinePaint.color = Color.argb(245, 255, 214, 0); outlinePaint.strokeWidth = 14 * dp
             outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND; outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
             infoWindow = null; setOnClickListener { _, _, _ -> false }
         }

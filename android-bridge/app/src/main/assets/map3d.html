@@ -41,7 +41,8 @@ function style(look){
     layers:[
       {id:'base',type:'raster',source:'base'},
       {id:'hill',type:'hillshade',source:'shade',paint:{'hillshade-exaggeration':look==='satellite'?0.15:0.35,'hillshade-shadow-color':'#3a4250'}},
-      {id:'sel',type:'line',source:'ski',filter:['==',['get','sel'],true],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffd600','line-width':11,'line-opacity':0.6,'line-blur':1.5}},
+      {id:'sel-case',type:'line',source:'ski',filter:['==',['get','sel'],true],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#1a1400','line-width':19,'line-opacity':0.55,'line-blur':2}},
+      {id:'sel',type:'line',source:'ski',filter:['==',['get','sel'],true],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffd600','line-width':14,'line-opacity':0.95}},
       {id:'runs-case',type:'line',source:'ski',filter:['==',['get','lift'],false],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':6}},
       {id:'runs',type:'line',source:'ski',filter:['==',['get','lift'],false],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':3.6,'line-opacity':['match',['get','st'],0,0.35,1]}},
       {id:'lifts-case',type:'line',source:'ski',filter:['==',['get','lift'],true],layout:{'line-cap':'round'},paint:{'line-color':'#fff','line-width':7,'line-opacity':['match',['get','st'],0,0.5,1]}},
