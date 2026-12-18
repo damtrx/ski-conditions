@@ -55,7 +55,7 @@ object Offline {
 
     /** Resort area: all runs and lifts, plus ~1 km around. */
     fun bbox(m: ResortMap): DoubleArray {
-        val la = m.elements.flatMap { it.lat }; val lo = m.elements.flatMap { it.lon }
+        val la = m.elements.flatMap { it.lat.toList() }; val lo = m.elements.flatMap { it.lon.toList() }
         if (la.isEmpty()) return doubleArrayOf(m.resort.lat - 0.03, m.resort.lon - 0.04, m.resort.lat + 0.03, m.resort.lon + 0.04)
         return doubleArrayOf(la.min() - 0.01, lo.min() - 0.013, la.max() + 0.01, lo.max() + 0.013)
     }
