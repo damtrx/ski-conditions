@@ -117,6 +117,8 @@ class MainActivity : Activity() {
     private var approachBusy = false
     private var route: List<Element>? = null
     private var centred = false
+    /** The map keeps your dot in the middle until you drag it; the my-location button turns this back on. */
+    private var follow = true
     private var loading = false
     private var camUrl: String? = null
     private var lastRouteFrom: Element? = null
@@ -239,7 +241,7 @@ class MainActivity : Activity() {
             setOnTouchListener { _, e ->
                 when (e.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y }
-                    android.view.MotionEvent.ACTION_MOVE -> if (Math.hypot((e.x - x0).toDouble(), (e.y - y0).toDouble()) > slop) hideTopCard()
+                    android.view.MotionEvent.ACTION_MOVE -> if (Math.hypot((e.x - x0).toDouble(), (e.y - y0).toDouble()) > slop) { hideTopCard(); follow = false }   // you moved the map: stop following
                 }
                 false
             }
@@ -331,7 +333,7 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply { setMargins(0, px(5), 0, px(5)) }
             })
             addView(fab(R.drawable.ic_layers) { wxOpen = !(wxOpen || wx.layer != null); if (!wxOpen) setWxLayer(null) else renderWx() })
-            addView(fab(R.drawable.ic_my_location) { here?.let { focusOn(it.latitude, it.longitude) } ?: toast("Waiting for GPS") })
+            addView(fab(R.drawable.ic_my_location) { follow = true; here?.let { focusOn(it.latitude, it.longitude) } ?: toast("Waiting for GPS") })
             syncBtn = Ui.text(this@MainActivity, 12f, Ui.ON, 700).apply {
                 gravity = Gravity.CENTER; setLineSpacing(0f, 0.9f)
                 background = Ui.shape(this@MainActivity, Ui.SURFACE_HI, 16)
@@ -873,6 +875,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.5 · Map follows your dot until you drag it (my-location button follows again); status bubble no longer flips back and forth",
         "0.5.4 · Layers panel: each icon has its name under it; gusts got their own icon",
         "0.5.3 · Geek area: last crash shows its version and time, with Copy and Clear; an update clears it",
         "0.5.2 · 3D map: tapped run or lift shows its top and bottom height",
@@ -1307,8 +1310,11 @@ class MainActivity : Activity() {
     }
 
     // --- status bubble on your dot ---
+    private var stLast: Element? = null; private var stLastAt = 0L
     private fun myStatusLine(l: Location?): String {
-        val c = current
+        // a GPS fix that briefly misses the run/lift must not flip the bubble to a generic line: keep the last one for 90 s
+        val now = System.currentTimeMillis()
+        val c = current?.also { stLast = it; stLastAt = now } ?: stLast?.takeIf { now - stLastAt < 90_000 }
         val run = if (c != null && !c.isLift) c.name.ifBlank { (if (c.kind.isBlank()) "a" else (if (c.kind.first().lowercaseChar() in "aeiou") "an " else "a ") + c.kind) + " run" } else null
         return Chat.statusLine(this, if (c?.isLift == true) c.name.ifBlank { "the lift" } else null, run, l?.speed ?: 0f)
     }
@@ -1898,6 +1904,7 @@ class MainActivity : Activity() {
         // keep the dot above pistes, routes and friends
         if (map.overlays.lastOrNull() !== m) { map.overlays.remove(m); map.overlays.add(m) }
         if (!centred) { map.controller.setCenter(p); centred = true }
+        else if (follow && !navOn) map.controller.animateTo(p)   // follow you while you move (navigation has its own camera)
         if (Math.abs(l.latitude - lastPlaceLat) > 0.5) { lastPlaceLat = l.latitude; Ui.rememberPlace(this, l.latitude, l.longitude) }
         // top speed on the run you're on (GPS speed; spikes and poor fixes ignored); starts again on the next run
         val onRun = current?.takeIf { !it.isLift }
