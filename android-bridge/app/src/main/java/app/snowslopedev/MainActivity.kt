@@ -887,6 +887,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.11 · My snow day updates live every 10 s while it's open",
         "0.5.10 · Smarter lift / run detection: speed, direction along the cable and climbing; a stopped lift keeps you on it",
         "0.5.9 · My day: a lift that stops halfway is one ride, and a run made of several pieces is one run",
         "0.5.8 · Friends list: distance and how old the position is come first (status under it); old ones say 'N days ago'",
@@ -1783,7 +1784,12 @@ class MainActivity : Activity() {
         }
         fill()
         box.setOnClickListener { dlg.dismiss() }   // tap the open sheet (not a button) = close it
-        dlg = Ui.sheet(this, "My snow day", androidx.core.widget.NestedScrollView(this).apply { addView(box) }); dlg.show()   // nested: scrolls back up before the sheet drags
+        val sv = androidx.core.widget.NestedScrollView(this).apply { addView(box) }
+        dlg = Ui.sheet(this, "My snow day", sv); dlg.show()   // nested: scrolls back up before the sheet drags
+        // live: refresh the numbers every 10 s while the sheet is open (keeps where you scrolled to)
+        val tick = object : Runnable { override fun run() { if (!dlg.isShowing) return; val y = sv.scrollY; fill(); sv.post { sv.scrollTo(0, y) }; main.postDelayed(this, 10_000L) } }
+        main.postDelayed(tick, 10_000L)
+        dlg.setOnDismissListener { main.removeCallbacks(tick) }
     }
 
     // --- landscape: only the map and the buddies; tapping a buddy goes back to portrait with all controls ---
