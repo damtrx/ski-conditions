@@ -887,6 +887,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.12 · My snow day: runs count, time on snow, and today's runs by name with how many times",
         "0.5.11 · My snow day updates live every 10 s while it's open",
         "0.5.10 · Smarter lift / run detection: speed, direction along the cable and climbing; a stopped lift keeps you on it",
         "0.5.9 · My day: a lift that stops halfway is one ride, and a run made of several pieces is one run",
@@ -1734,10 +1735,23 @@ class MainActivity : Activity() {
             }
             val rows = listOf(listOf(km(d.skiM) to "SKIED", "${d.downM.toInt()} m" to "DESCENT"),
                 listOf(km(d.liftM) to "ON LIFTS", "${d.upM.toInt()} m" to "ASCENT"),
-                listOf("${d.rides}" to "LIFT RIDES", (if (d.maxKmh > 0) "${d.maxKmh} km/h" else "–") to "TOP SPEED"))
+                listOf("${d.rides}" to "LIFT RIDES", (if (d.maxKmh > 0) "${d.maxKmh} km/h" else "–") to "TOP SPEED"),
+                listOf("${d.nRuns}" to "RUNS", (if (d.activeS > 0) "${d.activeS / 3600} h ${(d.activeS % 3600) / 60} min" else "–") to "TIME ON SNOW"))
             for (r in rows) box.addView(LinearLayout(this).apply {
                 for ((v, l) in r) addView(tile(v, l), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
             })
+            // today's runs by name, most skied first
+            if (d.runs.isNotEmpty()) {
+                box.addView(Ui.text(this, 13f, MUTED, 600).apply { text = "RUNS TODAY"; letterSpacing = 0.08f; setPadding(px(4), px(14), px(4), px(4)) })
+                box.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; background = round(Ui.SURFACE_HI, 16f); setPadding(px(14), px(8), px(14), px(8))
+                    for ((n, c) in d.runs.entries.sortedByDescending { it.value }) addView(LinearLayout(this@MainActivity).apply {
+                        setPadding(0, px(4), 0, px(4))
+                        addView(Ui.text(this@MainActivity, 14f, Ui.ON).apply { text = "🎿 $n"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                        addView(Ui.text(this@MainActivity, 14f, Ui.ON, 700).apply { text = "×$c" })
+                    })
+                })
+            } else if (d.nRuns > 0) box.addView(Ui.text(this, 12f, MUTED).apply { text = "Runs without a name on the map are counted but not listed."; setPadding(px(4), px(8), px(4), 0) })
             if (d.wAt > 0) box.addView(Ui.text(this, 13f, Ui.ON).apply {
                 text = "⌚ Watch exercise: ${km(d.wDistM.toDouble())} · ↑ ${d.wUpM} m · ↓ ${d.wDownM} m"; setPadding(px(4), px(12), px(4), 0) })
             // last 7 days
