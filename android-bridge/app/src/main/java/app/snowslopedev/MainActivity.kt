@@ -887,6 +887,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.8 · Friends list: distance and how old the position is come first (status under it); old ones say 'N days ago'",
         "0.5.7 · Ski-day tracking and sharing in the background also ignore the rough network location while GPS works",
         "0.5.6 · Steadier position: the dot no longer jumps to the rough network location when GPS drops for a moment",
         "0.5.5 · Map follows your dot until you drag it (my-location button follows again); status bubble no longer flips back and forth",
@@ -1601,7 +1602,7 @@ class MainActivity : Activity() {
         for (f in list) {
             val d = l?.let { val r = FloatArray(1); Location.distanceBetween(it.latitude, it.longitude, f.lat, f.lon, r); r[0] }
             val sub = listOfNotNull(d?.let { if (it >= 1000) "%.1f km".format(it / 1000) else "${(it / 10).toInt() * 10} m" }, f.on.ifBlank { null }, ago(now - f.ts)).joinToString(" · ")
-                .let { if (f.st.isNotBlank()) "💬 " + f.st + "\n" + it else it }   // their status bubble on top
+                .let { if (f.st.isNotBlank()) it + "\n💬 " + f.st else it }   // where/when first (the row shows 2 lines), then their status
             val row = Ui.row(this, f.name, sub, Ui.avatar(this, f.name, 40, f.uid))
             row.isClickable = true; row.setOnClickListener { dlg.dismiss(); focusOn(f.lat, f.lon) }
             if (f.uid != Chat.TEST_UID) row.setOnLongClickListener { dlg.dismiss(); confirmRemoveFriend(f.uid, f.name); true }
@@ -1861,7 +1862,7 @@ class MainActivity : Activity() {
         dlg = Ui.sheet(this, "Removed friends", android.widget.ScrollView(this).apply { addView(box) }); dlg.show()
     }
 
-    private fun ago(ms: Long): String { val m = ms / 60000; return when { m < 2 -> "just now"; m < 60 -> "$m min ago"; else -> "${m / 60} h ${m % 60} min ago" } }
+    private fun ago(ms: Long): String { val m = ms / 60000; return when { m < 2 -> "just now"; m < 60 -> "$m min ago"; m < 48 * 60 -> "${m / 60} h ${m % 60} min ago"; else -> "${m / 1440} days ago" } }
     private val minuteTick = object : Runnable {
         override fun run() {
             if (!visible || isFinishing || isDestroyed) return
