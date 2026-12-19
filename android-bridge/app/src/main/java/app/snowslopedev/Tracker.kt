@@ -77,7 +77,7 @@ object Tracker {
     fun reset(c: Context) { val h = p(c).getString("hist", "[]"); p(c).edit().clear().putBoolean("on", on(c)).putString("day", today()).putString("hist", h).apply(); last = null; refAlt = Double.NaN }
 
     // --- barometer height ---
-    @Volatile private var baroAlt = Double.NaN
+    @Volatile var baroAlt = Double.NaN; private set
     private var sm: SensorManager? = null
     private val baro = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) { val a = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, e.values[0]).toDouble()

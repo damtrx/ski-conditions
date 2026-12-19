@@ -434,3 +434,66 @@ object Gpx {
     }
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 }
+
+/**
+ * Which run or lift you're on, from more than the nearest line: the last ~25 s of fixes give speed, course and
+ * climb rate. Riding a lift = moving along its line at 1-7 m/s while climbing; a lift that stops halfway keeps you
+ * on it until you're near its top. Going down, or faster than any lift, points to a run.
+ * One instance per caller (the map and the background service keep their own history).
+ */
+class OnPiste {
+    private class Fix(val t: Long, val lat: Double, val lon: Double, val alt: Double)
+    private val hist = ArrayDeque<Fix>()
+    var speed = 0.0; private set      // m/s over the window
+    var climb = 0.0; private set      // m/s, + = up
+    private var course = Double.NaN   // degrees
+
+    private fun bearing(la1: Double, lo1: Double, la2: Double, lo2: Double): Double {
+        val r = FloatArray(2); android.location.Location.distanceBetween(la1, lo1, la2, lo2, r); return r[1].toDouble()
+    }
+    private fun dist(la1: Double, lo1: Double, la2: Double, lo2: Double): Double {
+        val r = FloatArray(1); android.location.Location.distanceBetween(la1, lo1, la2, lo2, r); return r[0].toDouble()
+    }
+
+    fun locate(m: ResortMap, l: android.location.Location, prev: Element?, baroAlt: Double = Double.NaN): Element? {
+        val alt = if (!baroAlt.isNaN()) baroAlt else if (l.hasAltitude()) l.altitude else Double.NaN
+        if (hist.lastOrNull()?.t != l.time && l.accuracy <= 40f) {
+            hist.addLast(Fix(l.time, l.latitude, l.longitude, alt))
+            while (hist.size > 2 && l.time - hist.first().t > 25_000) hist.removeFirst()
+            val a = hist.first(); val b = hist.last(); val dt = (b.t - a.t) / 1000.0
+            if (dt >= 6) {
+                val d = dist(a.lat, a.lon, b.lat, b.lon)
+                speed = d / dt
+                course = if (d > 8) bearing(a.lat, a.lon, b.lat, b.lon) else Double.NaN
+                climb = if (!a.alt.isNaN() && !b.alt.isNaN()) (b.alt - a.alt) / dt else 0.0
+            }
+        }
+        var best: Element? = null; var bs = Double.MAX_VALUE
+        for (e in m.elements) {
+            val d = distToLine(l.latitude, l.longitude, e)
+            if (d > 90) continue
+            var s = d
+            if (e === prev) s -= 15
+            // the line's direction where you are
+            var k = 0; var kd = Double.MAX_VALUE
+            for (i in e.lat.indices) { val x = dist(l.latitude, l.longitude, e.lat[i], e.lon[i]); if (x < kd) { kd = x; k = i } }
+            val j = if (k < e.lat.lastIndex) k + 1 else k - 1
+            val along = if (j >= 0 && !course.isNaN()) Math.abs(Math.cos(Math.toRadians(course - bearing(e.lat[minOf(k, j)], e.lon[minOf(k, j)], e.lat[maxOf(k, j)], e.lon[maxOf(k, j)])))) else 0.0
+            if (e.isLift) {
+                if (speed in 0.8..7.5 && along > 0.9) s -= 20            // moving along the cable at lift speed
+                if (climb > 0.4) s -= 20 else if (climb < -0.6) s += 40  // lifts go up
+                if (speed > 9) s += 35                                     // faster than any lift
+                if (e === prev) {
+                    // stopped halfway or slow: stay on it until close to either station
+                    val ends = minOf(dist(l.latitude, l.longitude, e.lat.first(), e.lon.first()), dist(l.latitude, l.longitude, e.lat.last(), e.lon.last()))
+                    if (ends > 40 && d < 60 && climb > -0.6) s -= 35
+                }
+            } else {
+                if (climb < -0.5) s -= 10
+                if (climb > 0.6 && speed in 0.8..7.5) s += 20            // climbing steadily: not skiing this
+            }
+            if (s < bs) { bs = s; best = e }
+        }
+        return if (best != null && bs <= 45 && distToLine(l.latitude, l.longitude, best) <= 90) best else null
+    }
+}

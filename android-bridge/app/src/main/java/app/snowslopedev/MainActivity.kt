@@ -887,6 +887,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.10 · Smarter lift / run detection: speed, direction along the cable and climbing; a stopped lift keeps you on it",
         "0.5.9 · My day: a lift that stops halfway is one ride, and a run made of several pieces is one run",
         "0.5.8 · Friends list: distance and how old the position is come first (status under it); old ones say 'N days ago'",
         "0.5.7 · Ski-day tracking and sharing in the background also ignore the rough network location while GPS works",
@@ -1326,6 +1327,7 @@ class MainActivity : Activity() {
     }
 
     // --- status bubble on your dot ---
+    private val onPiste = OnPiste()   // run / lift detection from speed, course and climb, not only the nearest line
     private var stLast: Element? = null; private var stLastAt = 0L
     private fun myStatusLine(l: Location?): String {
         // a GPS fix that briefly misses the run/lift must not flip the bubble to a generic line: keep the last one for 90 s
@@ -2471,7 +2473,7 @@ class MainActivity : Activity() {
         title.text = m.resort.name + (if (autoPick) "" else "  ·  pinned") + "  ▾"
         if (l == null) { where.text = "Waiting for GPS…"; return }
         val far = distanceM(l.latitude, l.longitude, m.resort.lat, m.resort.lon)
-        current = SkiData.locate(m, l.latitude, l.longitude, current)
+        current = onPiste.locate(m, l, current)
         val cur = current
         val w = when {
             cur != null -> Packets.where(cur.name, if (cur.isLift) "LIFT" else cur.kind.ifBlank { "RUN" })

@@ -109,10 +109,11 @@ class BridgeService : Service() {
     }
     @Volatile private var trackMap: ResortMap? = null
     private var trackEl: Element? = null
+    private val onPiste = OnPiste()
     private fun track(l: Location) {
         if (!Tracker.on(this)) return
         val m = trackMap
-        trackEl = if (m != null && !slowGps) SkiData.locate(m, l.latitude, l.longitude, trackEl) else null
+        trackEl = if (m != null && !slowGps) onPiste.locate(m, l, trackEl, Tracker.baroAlt) else null
         Tracker.resortName = m?.resort?.name ?: ""
         Tracker.onFix(this, l, trackEl)
     }
