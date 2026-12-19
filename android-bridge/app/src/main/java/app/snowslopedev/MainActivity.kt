@@ -887,6 +887,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.13 · Lifts / slopes list: title uses the resort's own count (same as the summary) and explains grey ones",
         "0.5.12 · My snow day: runs count, time on snow, and today's runs by name with how many times",
         "0.5.11 · My snow day updates live every 10 s while it's open",
         "0.5.10 · Smarter lift / run detection: speed, direction along the cable and climbing; a stopped lift keeps you on it",
@@ -2618,6 +2619,7 @@ class MainActivity : Activity() {
             else -> "No open/closed report for this resort today. Grey = not known."
         }
         lateinit var dlg: android.app.Dialog
+        list.addView(Ui.text(this, 13f, MUTED).apply { text = head; setLineSpacing(0f, 1.2f); setPadding(px(24), 0, px(24), px(10)) })
         for (i in order) {
             val (e, len) = els[i]; val s = st[i]
             val col = when (s) { 1 -> Color.rgb(46, 204, 113); 0 -> Color.rgb(239, 68, 68); else -> Color.rgb(120, 126, 138) }
@@ -2637,7 +2639,13 @@ class MainActivity : Activity() {
             row.tag = (name + " " + sub).lowercase()
             list.addView(row)
         }
-        val title = if (lifts) "Lifts · $open open" + (if (closed > 0) " · $closed closed" else "") else "Slopes · $open open" + (if (closed > 0) " · $closed closed" else "")
+        // the resort's own total wins over what we could match lift by lift (e.g. 8 of 12 open, but only 2 matched by name)
+        val title = when {
+            lifts && live?.liftsOpen != null -> "Lifts · ${live.liftsOpen} of ${live.liftsTotal ?: els.size} open"
+            !lifts && live?.runsOpen != null -> "Slopes · ${live.runsOpen} of ${live.runsTotal ?: els.size} open"
+            !lifts && live?.kmOpen != null -> "Slopes · ${live.kmOpen} of ${live.kmTotal} km open"
+            else -> (if (lifts) "Lifts · $open open" else "Slopes · $open open") + (if (closed > 0) " · $closed closed" else "")
+        }
         dlg = Ui.sheet(this, title, android.widget.ScrollView(this).apply { addView(list) }, tall = true, onSearch = { q ->
             for (i in 1 until list.childCount) list.getChildAt(i).let { v -> v.visibility = if (q.isEmpty() || (v.tag as? String)?.contains(q.lowercase()) == true) View.VISIBLE else View.GONE }
         }); dlg.show()
