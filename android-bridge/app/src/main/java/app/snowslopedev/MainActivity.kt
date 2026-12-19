@@ -887,6 +887,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.14 · The map no longer turns when you turn the phone (also in navigation: it follows your direction of travel)",
         "0.5.13 · Lifts / slopes list: title uses the resort's own count (same as the summary) and explains grey ones",
         "0.5.12 · My snow day: runs count, time on snow, and today's runs by name with how many times",
         "0.5.11 · My snow day updates live every 10 s while it's open",
@@ -2227,8 +2228,7 @@ class MainActivity : Activity() {
         when {
             headingUp -> { headingUp = false; map.mapOrientation = 0f; toast("North up") }
             Math.abs(map.mapOrientation % 360) > 0.5f -> map.mapOrientation = 0f
-            (getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager).getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR) == null -> toast("No compass on this phone")
-            else -> { headingUp = true; toast("Map turns with you · tap again for north up") }
+            else -> toast("North up · turn the map with two fingers")   // no compass-driven turning (user, 2026-12-19)
         }
         updateNorth()
         updateCompass()
@@ -3195,7 +3195,7 @@ class MainActivity : Activity() {
         val eta = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(System.currentTimeMillis() + (restM / speed * 1000).toLong()))
         navRest.text = "${Nav.distText(restM)} · ${if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"} · arrive $eta"
         // follow: centre on you, way ahead up (GPS course when moving, else compass)
-        val course = if (l.hasBearing() && l.speed > 1.5f) l.bearing else heading
+        val course = if (l.hasBearing() && l.speed > 1.5f) l.bearing else Float.NaN   // GPS course only: turning the phone doesn't turn the map
         map.controller.animateTo(GeoPoint(l.latitude, l.longitude))
         if (!course.isNaN()) map.mapOrientation = -course
         updateNorth()
