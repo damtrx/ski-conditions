@@ -194,7 +194,19 @@ class MainActivity : Activity() {
         return p.toTypedArray()
     }
 
-    private val locListener = LocationListener { Geek.count("fix_map"); onLocation(it) }
+    private val locListener = LocationListener { if (goodFix(it)) { Geek.count("fix_map"); onLocation(it) } }
+    private var lastGps: Location? = null
+    /** GPS and the coarse network location both report: when GPS drops for a moment, keep the last GPS spot
+     *  instead of jumping to the network guess (hundreds of metres off), and skip much worse fixes. */
+    private fun goodFix(l: Location): Boolean {
+        val now = System.currentTimeMillis()
+        if (l.provider == LocationManager.GPS_PROVIDER) { lastGps = l; return true }
+        val g = lastGps ?: return true
+        if (now - g.time < 45_000) return false                                   // GPS was fine a moment ago: wait for it
+        val h = here
+        if (h != null && now - h.time < 120_000 && l.accuracy > 3 * h.accuracy.coerceAtLeast(10f)) return false
+        return true
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Ui.applyTheme(this)
@@ -875,6 +887,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.6 · Steadier position: the dot no longer jumps to the rough network location when GPS drops for a moment",
         "0.5.5 · Map follows your dot until you drag it (my-location button follows again); status bubble no longer flips back and forth",
         "0.5.4 · Layers panel: each icon has its name under it; gusts got their own icon",
         "0.5.3 · Geek area: last crash shows its version and time, with Copy and Clear; an update clears it",
