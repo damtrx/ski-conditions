@@ -12,8 +12,8 @@ android {
         applicationId = "app.snowslopedev"   // matches the Firebase app (google-services.json)
         minSdk = 26
         targetSdk = 34
-        versionCode = 263
-        versionName = "0.5.6"
+        versionCode = 264
+        versionName = "0.5.7"
         buildConfigField("String", "KLIPY_KEY", "\"" + (System.getenv("KLIPY_KEY") ?: "") + "\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

@@ -100,7 +100,13 @@ class BridgeService : Service() {
     private var startedAt = 0L
 
     private var slowGps = false
-    private val locListener = LocationListener { loc -> Geek.count("fix_bg"); here = loc; refresh(); adaptGps(); share(loc); track(loc) }
+    private val locListener = LocationListener { loc -> if (goodFix(loc)) { Geek.count("fix_bg"); here = loc; refresh(); adaptGps(); share(loc); track(loc) } }
+    private var lastGpsAt = 0L
+    /** Same as the map: ignore the rough network location while GPS answered in the last 45 s (no jumps in tracking or sharing). */
+    private fun goodFix(l: Location): Boolean {
+        if (l.provider == LocationManager.GPS_PROVIDER) { lastGpsAt = System.currentTimeMillis(); return true }
+        return System.currentTimeMillis() - lastGpsAt > 45_000
+    }
     @Volatile private var trackMap: ResortMap? = null
     private var trackEl: Element? = null
     private fun track(l: Location) {

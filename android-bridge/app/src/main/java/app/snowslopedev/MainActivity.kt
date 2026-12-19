@@ -887,6 +887,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.7 · Ski-day tracking and sharing in the background also ignore the rough network location while GPS works",
         "0.5.6 · Steadier position: the dot no longer jumps to the rough network location when GPS drops for a moment",
         "0.5.5 · Map follows your dot until you drag it (my-location button follows again); status bubble no longer flips back and forth",
         "0.5.4 · Layers panel: each icon has its name under it; gusts got their own icon",
