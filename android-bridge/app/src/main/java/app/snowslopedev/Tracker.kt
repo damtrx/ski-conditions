@@ -39,6 +39,7 @@ object Tracker {
         val t = today()
         val prev = p(c).getString("day", "") ?: ""
         if (prev != t) {
+            liftKey = null; descSinceLift = 999.0; skiSinceLift = 999.0; descended = false; namesThisDescent.clear()   // new day: first ride counts
             // keep the finished day (if anything was skied) for the 7-day history
             val hist = history(c).filter { it.first != prev }.toMutableList()
             val d = rawDay(c)
@@ -94,6 +95,8 @@ object Tracker {
     private var last: Location? = null
     private var refAlt = Double.NaN
     private var lastEl: Element? = null
+    private var liftKey: String? = null; private var descSinceLift = 999.0; private var skiSinceLift = 999.0
+    private var descended = false; private val namesThisDescent = HashSet<String>()
 
     /** One GPS fix; `el` = run or lift you are on (null = off piste / not at a resort). */
     fun onFix(c: Context, l: Location, el: Element?) {
@@ -128,13 +131,23 @@ object Tracker {
         if (!alt.isNaN()) {
             if (refAlt.isNaN()) refAlt = alt
             if (alt - refAlt > 6) { if (el?.isLift == true) e.putFloat("up", (s.getFloat("up", 0f) + (alt - refAlt)).toFloat()); refAlt = alt }
-            else if (refAlt - alt > 6) { if (el?.isLift != true) e.putFloat("down", (s.getFloat("down", 0f) + (refAlt - alt)).toFloat()); refAlt = alt }
+            else if (refAlt - alt > 6) { if (el?.isLift != true) { e.putFloat("down", (s.getFloat("down", 0f) + (refAlt - alt)).toFloat()); descSinceLift += refAlt - alt }; refAlt = alt }
         }
-        if (el != null && el !== lastEl && el.isLift) { e.putInt("rides", s.getInt("rides", 0) + 1); lastRunName = null }
-        // runs: a new one each time you get onto a run with another name (or after a lift)
-        if (el != null && !el.isLift && el !== lastEl && el.name != lastRunName) {
-            lastRunName = el.name; e.putInt("nruns", s.getInt("nruns", 0) + 1)
-            if (el.name != "RUN" && el.name.isNotBlank()) { val m = runsOf(s.getString("runs", "{}")).toMutableMap(); m[el.name.trim()] = (m[el.name.trim()] ?: 0) + 1; e.putString("runs", runsJson(m)) }
+        // lift rides: a stop in the middle, or the GPS touching a nearby run for a moment, is still the same ride.
+        // A new ride = another lift, or the same lift again after skiing down (40 m lower, or 300 m skied).
+        if (el?.isLift == true) {
+            val key = el.name + "|" + el.kind
+            if (key != liftKey || descSinceLift > 40 || skiSinceLift > 300) {
+                e.putInt("rides", s.getInt("rides", 0) + 1); liftKey = key; descended = false; namesThisDescent.clear()
+            }
+            descSinceLift = 0.0; skiSinceLift = 0.0
+        } else if (el != null && prev != null && l.accuracy <= 30f) skiSinceLift += prev.distanceTo(l).coerceAtMost(400f)
+        // runs: one per descent between lifts (a run made of several pieces, or crossing another, is still one);
+        // each run name you ski counts once per descent in "top runs"
+        if (el != null && !el.isLift) {
+            if (!descended) { descended = true; e.putInt("nruns", s.getInt("nruns", 0) + 1) }
+            val n = el.name.trim()
+            if (n != "RUN" && n.isNotBlank() && namesThisDescent.add(n)) { val m = runsOf(s.getString("runs", "{}")).toMutableMap(); m[n] = (m[n] ?: 0) + 1; e.putString("runs", runsJson(m)) }
         }
         if (el != null) lastEl = el
         if (el?.isLift == false && l.hasSpeed() && l.accuracy < 25f) {

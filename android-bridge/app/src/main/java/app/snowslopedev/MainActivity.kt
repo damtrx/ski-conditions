@@ -887,6 +887,7 @@ class MainActivity : Activity() {
     }
 
     private val WHATS_NEW = listOf(
+        "0.5.9 · My day: a lift that stops halfway is one ride, and a run made of several pieces is one run",
         "0.5.8 · Friends list: distance and how old the position is come first (status under it); old ones say 'N days ago'",
         "0.5.7 · Ski-day tracking and sharing in the background also ignore the rough network location while GPS works",
         "0.5.6 · Steadier position: the dot no longer jumps to the rough network location when GPS drops for a moment",
